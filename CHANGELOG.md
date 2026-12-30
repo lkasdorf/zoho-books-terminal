@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-30
+
 ### Added
 
 - Bank matching (list 3.6): the statement lines of all bank accounts that nobody has booked yet. Enter or code Z shows the bookings Zoho suggests for a line and matches one or several of them, F8 shows all bookings of the account.
@@ -152,6 +154,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - Start in read mode. Every booking is preceded by a preview, a search for duplicates and a typed confirmation. It is sent exactly once, then read back, and everything is logged.
 - Logins come from Proton Pass only and are never stored.
 
-[Unreleased]: https://github.com/lkasdorf/zoho-books-terminal/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/lkasdorf/zoho-books-terminal/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/lkasdorf/zoho-books-terminal/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/lkasdorf/zoho-books-terminal/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/lkasdorf/zoho-books-terminal/releases/tag/v0.2.0
