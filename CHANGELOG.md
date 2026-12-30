@@ -16,6 +16,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 - Menu group 5 is now called "Time and master data".
 
+### Fixed
+
+- After a line of a bill, an invoice or a journal was entered or changed, the table of the lines could show its columns cut off, for example `170,0` for `170,000.00`. Only the display was wrong, the preview and the booking had the full values.
+
 ## [0.7.1] - 2026-12-30
 
 ### Changed

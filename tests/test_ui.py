@@ -949,6 +949,20 @@ async def test_a_bill_starts_from_the_last_one_of_the_vendor(writing, zoho, tmp_
     assert isinstance(ui.screen, MenuScreen)
 
 
+async def test_a_line_is_shown_in_full_after_it_was_edited(writing):
+    ui = writing
+    await ui.go("2.1+")
+    await ui.type("Savanne", "enter")
+    table = ui.screen.query_one("#lines", DataTable)
+    table.focus()
+    await ui.keys("enter", "enter", "enter")
+    assert ui.app.focused.id == "f-rate"
+    await ui.type("85000*2", "enter", "enter")
+    assert isinstance(ui.screen, FormScreen)
+    drawn = "".join(part.text for part in table.render_line(1))
+    assert "2010_Büromaterial" in drawn and "170.000,00" in drawn
+
+
 async def test_another_vendor_brings_another_template(ui):
     await ui.go("2.1+")
     await ui.type("Savanne", "enter")

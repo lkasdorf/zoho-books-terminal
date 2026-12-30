@@ -513,16 +513,17 @@ class FormScreen(FieldsMixin, BaseScreen):
         table = self.query_one("#lines", DataTable)
         row = table.cursor_row
         table.clear(columns=True)
-        for spec in self.form.lines:
-            table.add_column(spec.label, key=spec.key)
+        rows = []
         for line in self.lines:
             gaps = self.missing(line)
-            table.add_row(
-                *[
-                    f"[bold red]{t('fehlt')}[/]" if f.key in gaps else escape(self.cell(f, line.get(f.key)))
-                    for f in self.form.lines
-                ]
-            )
+            rows.append([None if f.key in gaps else self.cell(f, line.get(f.key)) for f in self.form.lines])
+        missing = t("fehlt")
+        for i, spec in enumerate(self.form.lines):
+            # Set here, because the table may draw the rows before it has measured them, and then cuts them off.
+            width = max(len(spec.label), *(len(missing if row[i] is None else row[i]) for row in rows), 1)
+            table.add_column(spec.label, key=spec.key, width=width)
+        for row_text in rows:
+            table.add_row(*[f"[bold red]{missing}[/]" if text is None else escape(text) for text in row_text])
         if self.lines:
             table.move_cursor(row=min(row, len(self.lines) - 1))
         self.query_one("#sums", Static).update(self.sums())
