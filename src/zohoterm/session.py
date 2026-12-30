@@ -10,7 +10,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from .ahead import Ahead
-from .api import ZohoClient
+from .api import ApiError, ZohoClient
 from .config import LOCKED, WRITE, Company, ConfigError, Settings
 from .i18n import t
 from .journal import BookingLog
@@ -313,7 +313,12 @@ def _fits(module: Module, query: Query, row: dict) -> bool:
 def load_record(session: Session, module: Module, row: dict) -> dict:
     if not module.detail:
         return row
-    body = session.client.get(module.record_path().format(id=row[module.id_field]), product=module.product)
+    try:
+        body = session.client.get(module.record_path().format(id=row[module.id_field]), product=module.product)
+    except ApiError as exc:
+        if module.key == "banktransactions" and str(exc.code) == "1045":
+            return row  # in this list, but kept as an expense, a payment or a refund: only the row tells about it here
+        raise
     record = body.get(module.wrapper)
     if not isinstance(record, dict):
         return row

@@ -370,7 +370,9 @@ class Books:
         row = next((r for r in self.bank_rows() if r["transaction_id"] == record_id), None)
         if row is None:
             raise Refusal(404, 1002, "Resource does not exist.")
-        stored = dict(self.table("books", "banktransactions").get(record_id, {}))  # in the currency it was entered in
+        if record_id not in self.table("books", "banktransactions"):  # an expense or a payment has its own path
+            raise Refusal(400, 1045, "The transaction ID provided is invalid.")
+        stored = dict(self.table("books", "banktransactions")[record_id])  # in the currency it was entered in
         stored.pop("last_modified_time", None)
         now = {key: row[key] for key in ("status", "imported_transaction_id")}
         return {**row, **stored, **now, "imported_transactions": self.imported(row["imported_transaction_id"])}

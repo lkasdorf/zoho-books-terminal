@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Fixed
 
+- Taking a statement line back out of an expense, a payment or a refund (3.2, F9) failed with "The transaction ID provided is invalid" (code 1045), and so did opening such a refund there. Zoho does not know these bookings among those of the bank, the program now goes by the row of the list.
 - Excluded statement lines were missing in 3.6 after F7 with status Excluded, so they could not be opened again there. Zoho gives them another status than the one it is asked for.
 - If Zoho refuses a search with F7, the list no longer keeps the rows of the search before under the new heading.
 - After matching a statement line the program could report a difference although all was well, because the lists of Zoho were a moment behind. It now reads them again, up to twice within six seconds, before it says so.
