@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-30
+
 ### Changed
 
 - For other money in, the choice of the account follows the type: income accounts for interest and other income, equity for an owner contribution, expense accounts for the refund of an expense. A deposit still offers every account, and any other account can still be typed.
@@ -217,7 +219,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - Start in read mode. Every booking is preceded by a preview, a search for duplicates and a typed confirmation. It is sent exactly once, then read back, and everything is logged.
 - Logins come from Proton Pass only and are never stored.
 
-[Unreleased]: https://github.com/lkasdorf/zoho-books-terminal/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/lkasdorf/zoho-books-terminal/compare/v0.7.1...HEAD
+[0.7.1]: https://github.com/lkasdorf/zoho-books-terminal/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/lkasdorf/zoho-books-terminal/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/lkasdorf/zoho-books-terminal/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/lkasdorf/zoho-books-terminal/compare/v0.4.0...v0.5.0
