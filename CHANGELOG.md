@@ -12,6 +12,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - Quotes can be sent by email, with code 7 in list 1.2 or with F9. It works like sending an invoice, with a preview of the whole email and the words `MUSTER SEND`. Sending marks a draft as sent.
 - A quote can be converted to an invoice, with code R in list 1.2 or with F9. Lines, prices, currency and subject come from the quote, note, terms and template from the customer's last invoice. The preview warns if the quote is not accepted or if the lines differ from it. Afterwards the program checks that Zoho lists the quote as invoiced.
 - The view of a quote shows net, tax, exchange rate, subject, note and whether it was sent by email.
+- Credit notes for customers (list 1.4) and vendor credits (list 2.5) can be entered, edited, copied, deleted and voided. A credit note is created as a draft and counts only once it is opened, a vendor credit is booked at once.
+- Credits can be applied to open invoices or bills, with code V in lists 1.4 and 2.5 or with F9, to several at once and with part of the amount. The program compares afterwards what is left of the credit. F9 also undoes this.
+- F9 on an invoice or a bill enters a credit for it, with its lines, prices and exchange rate. If the document is still open, applying the credit follows as a second step with its own preview.
+- Credit notes can be sent by email, with code 7 in list 1.4 or with F9. The program finds the email afterwards in the list that Zoho keeps.
+- The lists of credit notes and vendor credits can be filtered by status and period. The view of a credit shows what it was applied to.
 
 ### Changed
 

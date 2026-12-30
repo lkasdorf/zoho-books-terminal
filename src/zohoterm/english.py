@@ -230,8 +230,8 @@ ENGLISH: dict[str, str] = {
     "noch ein Entwurf": "still a draft",
     "{} per Mail senden": "Send {} by email",
     "{} {} per Mail senden": "Send {} {} by email",
-    "Per Mail gehen von hier nur Rechnungen und Angebote hinaus": "Only invoices and quotes are sent by email from "
-    "here",
+    "Per Mail gehen von hier nur Rechnungen, Angebote und Gutschriften hinaus": "Only invoices, quotes and credit "
+    "notes are sent by email from here",
     "In Rechnung umwandeln": "Convert to invoice",
     "In eine Rechnung umwandeln lassen sich nur Angebote": "Only quotes can be converted to an invoice",
     "Zoho bereitet die Mail vor ...": "Zoho prepares the email ...",
@@ -761,6 +761,64 @@ ENGLISH: dict[str, str] = {
     "paid is open again.",
     "Der vorhandene Beleg wird ersetzt: {}": "The receipt that is there will be replaced: {}",
     "Ein Beleg mit diesem Namen hängt schon dran: {}": "A receipt with this name is already attached: {}",
+    # credits
+    "Gutschrift dazu erfassen": "Enter a credit for it",
+    "Verrechnen": "Apply credit",
+    "Verrechnung": "Applying credit",
+    "Verrechnung lösen": "Undo applied credit",
+    "Welche Verrechnung lösen?": "Which one should be undone?",
+    "Verrechnen lassen sich nur offene Gutschriften": "Only open credits can be applied",
+    "Diese Gutschrift ist mit keiner Rechnung verrechnet": "This credit is not applied to any document",
+    "{} hat keine offene Rechnung in {}": "{} has no open document in {}",
+    "Öffnen (zählt in den Büchern)": "Open (counts in the books)",
+    "Storno aufheben, wieder Entwurf": "Undo void, back to draft",
+    "Geschlossen": "Closed",
+    "Verrechnet mit": "Applied to",
+    "Verrechnet": "Applied",
+    "leer: so viel wie möglich": "empty: as much as possible",
+    "Offen bisher": "Open before",
+    "Bleibt offen": "Stays open",
+    "Danach offen": "Open afterwards",
+    "Verrechnet {}   Bleibt offen {}": "Applied {}   Stays open {}",
+    "{} verrechnen": "Apply: {}",
+    "{} {} verrechnen": "Apply: {} {}",
+    "{}: Verrechnung lösen": "{}: undo applied credit",
+    "{}, {} über {} {}, davon offen {}": "{}, {} for {} {}, of which open {}",
+    "{} über {} {}, offen {}": "{} for {} {}, open {}",
+    "Die Gutschrift wird als Entwurf angelegt. Erst nach dem Öffnen zählt sie in den Büchern.": "The credit note is "
+    "created as a draft. It counts in the books only once it is opened.",
+    "Die Gutschrift gilt sofort und zählt in den Büchern.": "The credit note is valid at once and counts in the books.",
+    "Die Gutschrift ist sofort gebucht, einen Entwurf legt Zoho hier nicht an.": "The credit is booked at once, Zoho "
+    "makes no draft here.",
+    "Die Gutschrift ist höher als {} über {} {}": "The credit is higher than {} for {} {}",
+    "Die Verrechnung mit {} folgt danach als zweiter Schritt und bekommt eine eigene Vorschau.": "Applying it to {} "
+    "follows as a second step with its own preview.",
+    "Die Gutschrift ist schon verrechnet. Fällt sie weg, sind die Rechnungen wieder offen.": "The credit is already "
+    "applied. Without it, what it covered is open again.",
+    "{} ist schon bezahlt. Die Gutschrift bleibt als Guthaben stehen.": "{} is already paid. The amount stays as a "
+    "credit.",
+    "Der Betrag ist danach in der Gutschrift und in der Rechnung wieder offen.": "The amount is open again "
+    "afterwards, in the credit as well as in the document.",
+    "{} {} ist nicht gültig, dazu gibt es keine Gutschrift": "{} {} is not valid, there is no credit for it",
+    "{} gehört zu {}, der Kontakt muss bleiben": "{} belongs to {}, the contact has to stay",
+    "{} ist in {}, die Währung muss bleiben": "{} is in {}, the currency has to stay",
+    "{} ist noch ein Entwurf. Zuerst mit F9 öffnen": "{} is still a draft. Open it with F9 first",
+    "{} hat nichts mehr zu verrechnen": "{} has nothing left to apply",
+    "{} ist mit den Zeilen davor schon aufgebraucht": "{} is used up by the lines before",
+    "Mindestens eine Rechnung angeben": "Enter at least one document",
+    "Zeile {}: Rechnung in {}, Gutschrift in {}": "Line {}: document in {}, credit in {}",
+    "Verrechnet würden {}, offen sind nur {}": "{} would be applied, but only {} is open",
+    "nicht wie gewünscht verrechnet: {}": "not applied as wanted: {}",
+    "Zoho nennt diese Verrechnung nicht vollständig, bitte dort lösen": "Zoho does not name all of this entry, please "
+    "undo it there",
+    "Eine stornierte Gutschrift wird nicht versendet": "A void credit note is not sent",
+    "Die Gutschrift ist noch ein Entwurf. Ob Zoho sie mit dem Versand öffnet, ist ungewiss.": "The credit note is "
+    "still a draft. Whether Zoho opens it by sending is uncertain.",
+    "Zoho nennt die versendeten Mails nicht. Ob diese hinausging, zeigt danach nur Zoho selbst.": "Zoho does not name "
+    "the emails sent. Whether this one went out can be seen only in Zoho itself.",
+    "Mail vom {} an {}: {}": "Email of {} to {}: {}",
+    "in Zoho noch nicht verzeichnet, bitte dort nachsehen, bevor noch einmal gesendet wird": "not listed in Zoho yet, "
+    "please look there before sending again",
     # booking and reading back
     " LÖSCHEN": " DELETE",
     " DOPPELT": " DUPLICATE",

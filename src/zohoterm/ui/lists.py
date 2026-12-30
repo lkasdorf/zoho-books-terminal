@@ -14,9 +14,23 @@ from textual.widgets import DataTable, Static
 
 from ..cashflow import spans
 from ..export import free_path, save
-from ..forms import FORMS, FormSpec, delete_plan, for_month, from_estimate, load, no_change, status_plan
+from ..forms import (
+    CREDIT_FORMS,
+    FORMS,
+    OFFSETS,
+    FormSpec,
+    credit_for,
+    delete_plan,
+    for_month,
+    from_estimate,
+    load,
+    no_change,
+    set_off_rows,
+    status_plan,
+    undo_plan,
+)
 from ..i18n import language, t
-from ..mail import MAIL, PATHS, REMINDER, draft_in
+from ..mail import CREDIT_MAIL, MAIL, REMINDER, fetch_draft
 from ..masters import Choice
 from ..modules import GLOBAL_SEARCH, MODULES, Column, Module, label_of, module_of, parts_of
 from ..months import Month, spoken
@@ -24,7 +38,7 @@ from ..session import Listing, Query, load_next, load_page, load_record, load_re
 from ..tables import Table, falls, from_list, from_records
 from ..values import InputError, days_until, dig, is_void, owed, show, show_amount, show_date, to_decimal, unpaid
 from .base import BaseScreen, append_rows, count, fill_table, key
-from .booking import FormScreen, MailScreen, PreviewScreen, attach
+from .booking import FormScreen, MailScreen, PreviewScreen, SetOffScreen, attach
 from .dialogs import MenuDialog, QueryDialog
 
 SOON = 7  # days
@@ -40,6 +54,7 @@ CODES = {
     "9": "Erinnern",
     "N": "Nächster Monat",
     "R": "In Rechnung umwandeln",
+    "V": "Verrechnen",
 }
 ACCOUNTS = {"vendors": "vendoraccount", "customers": "customeraccount"}
 
@@ -68,6 +83,17 @@ def sums(rows: list[dict], key: str) -> str:
         code = row.get("currency_code") or ""
         found[code] = found.get(code, 0) + (to_decimal(dig(row, key)) or 0)
     return "  ".join(f"{show_amount(v)} {k}".strip() for k, v in sorted(found.items()) if v)
+
+
+def origin_of(module: Module, record: dict) -> str:
+    """Where the lines of a form come from."""
+    return t(
+        "nach {} vom {} über {} {}",
+        record.get(module.name_field),
+        show_date(record.get("date")),
+        show_amount(record.get("total")),
+        record.get("currency_code") or "",
+    )
 
 
 def due_sums(module: Module, rows: list[dict]) -> list[str]:
@@ -107,14 +133,14 @@ class RecordActions:
             self.say(t("Eine Kontoübersicht gibt es nur bei Lieferanten und Kunden"), "warn")
             after(None)
         elif code == "7" and module.mail:
-            self.write_mail(module, row, after)
+            self.write_mail(module, row, after, CREDIT_MAIL if module.key == "creditnotes" else MAIL)
         elif code == "9" and module.key == "invoices" and unpaid(row):
             self.write_mail(module, row, after, REMINDER)
         elif code == "9":
             self.say(t("Erinnern lässt sich nur an offene Rechnungen"), "warn")
             after(None)
         elif code == "7":
-            self.say(t("Per Mail gehen von hier nur Rechnungen und Angebote hinaus"), "warn")
+            self.say(t("Per Mail gehen von hier nur Rechnungen, Angebote und Gutschriften hinaus"), "warn")
             after(None)
         elif code == "R" and module.key == "estimates" and row.get("status") == "invoiced":
             self.say(t("Angebot {} ist schon abgerechnet", row.get("estimate_number")), "warn")
@@ -123,6 +149,11 @@ class RecordActions:
             self.to_invoice(module, row, after)
         elif code == "R":
             self.say(t("In eine Rechnung umwandeln lassen sich nur Angebote"), "warn")
+            after(None)
+        elif code == "V" and module.key in OFFSETS and unpaid(row):
+            self.set_off(module, row, after)
+        elif code == "V":
+            self.say(t("Verrechnen lassen sich nur offene Gutschriften"), "warn")
             after(None)
         elif code == "N" and module.key != "journals":
             self.say(t("Für den nächsten Monat anlegen lassen sich nur Journale"), "warn")
@@ -195,24 +226,94 @@ class RecordActions:
 
         def ready(found: tuple[dict, tuple[dict, list[dict]]]) -> None:
             record, (values, lines) = found
-            origin = t(
-                "nach {} vom {} über {} {}",
-                record.get("estimate_number"),
-                show_date(record.get("date")),
-                show_amount(record.get("total")),
-                record.get("currency_code") or "",
-            )
-            self.app.push_screen(FormScreen("invoice", values, lines, origin=origin), after)
+            self.app.push_screen(FormScreen("invoice", values, lines, origin=origin_of(module, record)), after)
 
         self.job(prepare, ready, t("Auswahllisten werden geladen ..."))
+
+    def take_back(self, module: Module, row: dict, after: Callable) -> None:
+        """The form of a credit with this invoice or bill in it."""
+        session = self.session
+
+        def prepare() -> tuple[dict, tuple[dict, list[dict]]]:
+            record = load_record(session, module, row)
+            return record, credit_for(module, record, session.masters)
+
+        def ready(found: tuple[dict, tuple[dict, list[dict]]]) -> None:
+            record, (values, lines) = found
+            form = CREDIT_FORMS[module.key]
+            self.app.push_screen(FormScreen(form, values, lines, origin=origin_of(module, record)), after)
+
+        self.job(prepare, ready, t("Auswahllisten werden geladen ..."))
+
+    def set_off(self, module: Module, row: dict, after: Callable) -> None:
+        """Set a credit off. The document it names, or the only open one, is already filled in."""
+        session, offset = self.session, OFFSETS[module.key]
+        doc, party, wanted = offset.doc, offset.party, offset.form.lines[0].lookup
+
+        def prepare() -> tuple[dict, list[Choice]]:
+            record = load_record(session, module, row)
+            who = Choice(str(record[f"{party}_id"]), "")
+            found = session.masters.choices(wanted, {party: who})
+            return record, [c for c in found if c.data.get("currency_code") == record.get("currency_code")]
+
+        def ready(found: tuple[dict, list[Choice]]) -> None:
+            record, choices = found
+            if not choices:
+                name, code = record.get(f"{party}_name"), record.get("currency_code")
+                self.say(t("{} hat keine offene Rechnung in {}", name, code), "warn")
+                after(None)
+                return
+            named = [c for c in choices if c.data.get(f"{doc}_number") == record.get("reference_number")]
+            fits = named or choices
+            line = {doc: fits[0]} if len(fits) == 1 else None
+            self.app.push_screen(SetOffScreen(module, record, line), after)
+
+        self.job(prepare, ready, t("Auswahllisten werden geladen ..."))
+
+    def undo_set_off(self, module: Module, row: dict, after: Callable) -> None:
+        """Take one invoice or bill back out of a credit."""
+        session, offset = self.session, OFFSETS[module.key]
+
+        def prepare() -> tuple[dict, list[dict]]:
+            record = load_record(session, module, row)
+            return record, set_off_rows(module, record, session.masters)
+
+        def ready(found: tuple[dict, list[dict]]) -> None:
+            record, rows = found
+
+            def chosen(number: str | None) -> None:
+                if number is None:
+                    after(None)
+                    return
+                try:
+                    plan = undo_plan(module, record, rows[int(number)], session.company)
+                except InputError as exc:
+                    self.say(str(exc), "error")
+                    after(None)
+                    return
+                self.app.push_screen(PreviewScreen(plan, module), after)
+
+            if not rows:
+                self.say(t("Diese Gutschrift ist mit keiner Rechnung verrechnet"), "warn")
+                after(None)
+            elif len(rows) == 1:
+                chosen("0")
+            else:
+                code = record.get("currency_code") or ""
+                actions = [
+                    (str(i), f"{r.get(f'{offset.doc}_number')}, {show_amount(r.get('amount'))} {code}")
+                    for i, r in enumerate(rows)
+                ]
+                self.app.push_screen(MenuDialog(t("Welche Verrechnung lösen?"), actions), chosen)
+
+        self.job(prepare, ready)
 
     def write_mail(self, module: Module, row: dict, after: Callable, form: FormSpec = MAIL) -> None:
         """The mail as Zoho has prepared it, to be checked and sent."""
 
         def fetch() -> tuple[dict, dict]:
             record = load_record(self.session, module, row)
-            path = f"{module.path}/{row[module.id_field]}/{PATHS[form.key]}"
-            return record, draft_in(self.session.client.get(path, product=module.product))
+            return record, fetch_draft(self.session.client, module, str(row[module.id_field]), form)
 
         self.job(
             fetch,
@@ -302,6 +403,13 @@ class RecordActions:
         out += [(a.key, a.title) for a in module.actions if a.fits(row)]
         if module.key in ("bills", "invoices") and unpaid(row):
             out.append(("pay", t("Zahlung erfassen")))
+        if module.key in CREDIT_FORMS and row and row.get("status") not in ("draft", "void"):
+            out.append(("credit", t("Gutschrift dazu erfassen")))
+        if module.key in OFFSETS and (unpaid(row) or not row):  # without a row: what the list can do at all
+            out.append(("V", t(CODES["V"])))
+        used = (to_decimal(row.get("total")) or 0) > (to_decimal(row.get("balance")) or 0)
+        if module.key in OFFSETS and used and row.get("status") not in ("draft", "void"):
+            out.append(("undo", t("Verrechnung lösen")))
         if module.attachment:
             out.append(("8", self.receipt_word()))
         if module.pdf:
@@ -310,7 +418,7 @@ class RecordActions:
             out.append(("7", t(CODES["7"])))
         if module.key == "estimates" and row.get("status") != "invoiced":
             out.append(("R", t(CODES["R"])))
-        if module.key == "invoices" and (unpaid(row) or not row):  # without a row: what the list can do at all
+        if module.key == "invoices" and (unpaid(row) or not row):
             out.append(("9", t("Zahlungserinnerung senden")))
         if module.deletable:
             out.append(("4", t("Löschen")))
@@ -329,6 +437,10 @@ class RecordActions:
                 self.save_pdf(module, row)
             elif code == "statement":
                 self.open_statement(row)
+            elif code == "credit":
+                self.take_back(module, row, after)
+            elif code == "undo":
+                self.undo_set_off(module, row, after)
             elif code:
                 self.run_code(code, row, after)
 
@@ -890,8 +1002,8 @@ class ReceiptScreen(Sortable, BaseScreen):
             return
         place = self.places[event.cursor_row]
         document, base = documents[place], module.record_path().format(id=self.row[module.id_field])
-        # only these two have a path per file, the others hand out one file per record
-        single = module.key in ("invoices", "ze_expenses")
+        # only these have a path per file, the others hand out one file per record
+        single = module.key in ("invoices", "creditnotes", "ze_expenses")
         if not single and place:
             self.say(t("Zoho gibt hier über die API nur die erste Datei heraus"), "warn")
             return

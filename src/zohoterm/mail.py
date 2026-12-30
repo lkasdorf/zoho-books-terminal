@@ -1,4 +1,7 @@
-"""Invoices, quotes and reminders by mail. Zoho writes and sends it, here it is only read, checked and released."""
+"""Invoices, quotes, credit notes and reminders by mail.
+
+Zoho writes and sends it, here it is only read, checked and released.
+"""
 
 from __future__ import annotations
 
@@ -6,13 +9,13 @@ import re
 from html.parser import HTMLParser
 from urllib.parse import urlsplit
 
-from .api import Request
+from .api import ApiError, Request, ZohoClient
 from .config import Company
 from .forms import FormField, FormSpec, _need, target_of, write_field
 from .i18n import t
 from .modules import Module
 from .values import InputError, days_until, find_mails, show, show_amount, show_date, show_days, unpaid
-from .writes import Plan
+from .writes import Plan, Search
 
 MAIL = FormSpec(
     "mail",
@@ -27,8 +30,11 @@ MAIL = FormSpec(
     editable=False,
 )
 REMINDER = FormSpec("reminder", "Zahlungserinnerung", "invoices", MAIL.fields[:3], editable=False)
-LETTERS = {form.key: form for form in (MAIL, REMINDER)}
-PATHS = {"mail": "email", "reminder": "paymentreminder"}  # under the record, to read as well as to send
+CREDIT_MAIL = FormSpec("credit_mail", "Mail", "creditnotes", MAIL.fields[:3], editable=False)
+LETTERS = {form.key: form for form in (MAIL, REMINDER, CREDIT_MAIL)}
+# under the record, to read as well as to send
+PATHS = {"mail": "email", "reminder": "paymentreminder", "credit_mail": "email"}
+HISTORY = "email_history"
 RECENT = 7  # days in which a second reminder is worth a warning
 
 
@@ -76,8 +82,29 @@ def plain(html: str) -> str:
 
 
 def draft_in(answer: dict) -> dict:
-    """The mail in Zoho's answer. For invoices it is under "data", for quotes it is documented without."""
-    return answer.get("data") or answer
+    """The mail in Zoho's answer.
+
+    For invoices it is under "data", for credit notes that is a list, for quotes it is documented without.
+    """
+    data = answer.get("data") or answer
+    return data[0] if isinstance(data, list) else data
+
+
+def _history(client: ZohoClient, path: str) -> list[dict] | None:
+    """The mails that went out for a record, None if Zoho does not tell."""
+    try:
+        return list(client.pages(path, HISTORY))
+    except ApiError:
+        return None
+
+
+def fetch_draft(client: ZohoClient, module: Module, record_id: str, form: FormSpec) -> dict:
+    """The mail as Zoho has prepared it. For a credit note also what went out before, its record does not say."""
+    base = f"{module.path}/{record_id}"
+    draft = draft_in(client.get(f"{base}/{PATHS[form.key]}", product=module.product))
+    if form is CREDIT_MAIL:
+        draft = {**draft, HISTORY: _history(client, f"{base}/emailhistory")}
+    return draft
 
 
 def _sendable(record: dict) -> list[dict]:
@@ -146,8 +173,9 @@ def _letter(form: FormSpec, module: Module, record: dict, draft: dict, values: d
         tuple(preview),
         target=target_of(module),
         record_id=record_id,
-        expect=parts["expect"],
+        expect=parts.get("expect", {}),
         before=record,
+        search=parts.get("search"),
         notes=(*(str(e) for e in draft.get("error_list") or []), *parts["notes"]),
         text=plain(draft["body"]),
         sends=True,
@@ -163,7 +191,7 @@ def _money(record: dict, name: str) -> str:
 
 
 def letter_plan(form: FormSpec, *what) -> Plan:
-    return (reminder_plan if form is REMINDER else mail_plan)(*what)
+    return {"reminder": reminder_plan, "credit_mail": credit_mail_plan}.get(form.key, mail_plan)(*what)
 
 
 def mail_plan(module: Module, record: dict, draft: dict, values: dict, company: Company) -> Plan:
@@ -219,6 +247,47 @@ def mail_plan(module: Module, record: dict, draft: dict, values: dict, company: 
         expect=expect,
         notes=notes,
         **files,
+    )
+
+
+def credit_mail_plan(module: Module, record: dict, draft: dict, values: dict, company: Company) -> Plan:
+    """The record of a credit note says nothing about mails, but Zoho keeps a list of those that went out."""
+    if record.get("status") == "void":
+        raise InputError(t("Eine stornierte Gutschrift wird nicht versendet"))
+    if not draft.get("body"):
+        raise InputError(t("Zoho hat keinen Mailtext geliefert"))
+    _need(CREDIT_MAIL, values, [])
+    earlier, attached, notes = draft.get(HISTORY), _pdf(draft), []
+    if not attached:
+        notes.append(t("Nach der Einstellung in Zoho hängt kein PDF an dieser Mail."))
+    if record.get("status") == "draft":
+        notes.append(t("Die Gutschrift ist noch ein Entwurf. Ob Zoho sie mit dem Versand öffnet, ist ungewiss."))
+    if earlier:
+        notes.append(t("{} {} ging schon einmal per Mail hinaus.", module.single, record.get(module.name_field)))
+    if earlier is None:
+        notes.append(t("Zoho nennt die versendeten Mails nicht. Ob diese hinausging, zeigt danach nur Zoho selbst."))
+    known = {str(mail.get("mailhistory_id")) for mail in earlier or []}
+    sent = Search(
+        f"{module.path}/{record[module.id_field]}/emailhistory",
+        HISTORY,
+        {},
+        lambda mail: str(mail.get("mailhistory_id")) not in known,
+        lambda mail: t(
+            "Mail vom {} an {}: {}", show_date(mail.get("date")), mail.get("to_mail_ids"), mail.get("subject")
+        ),
+    )
+    return _letter(
+        CREDIT_MAIL,
+        module,
+        record,
+        draft,
+        values,
+        company,
+        action=t("{} per Mail senden", module.single),
+        attached=attached,
+        facts=((t("Gesamt"), _money(record, "total")), (t("Offen"), _money(record, "balance"))),
+        notes=notes,
+        search=None if earlier is None else sent,
     )
 
 

@@ -31,17 +31,22 @@ LABELS = {
     "amount": "Betrag",
     "vendor_id": "Lieferant",
     "customer_id": "Kunde",
+    "balance": "Offen",
     "account_id": "Konto",
     "bill_number": "Rechnungsnummer",
     "estimate_number": "Nummer",
+    "creditnote_number": "Nummer",
+    "vendor_credit_number": "Nummer",
     "subject_content": "Betreff",
     "paid_through_account_id": "Bezahlt über",
     "currency_id": "Währung",
+    "currency_code": "Währung",
     "exchange_rate": "Kurs",
     "reference_number": "Referenz",
     "line_items": "Zeilen",
     "bills": "Eingangsrechnungen",
     "invoices": "Rechnungen",
+    "bills_credited": "Eingangsrechnungen",
     "amount_applied": "Angerechnet",
     "tax_id": "Steuer",
     "description": "Beschreibung",
@@ -354,9 +359,10 @@ class Gate:
         """A change replaces the whole record, so nobody else may have touched it meanwhile."""
         if plan.before and plan.target and plan.record_id:
             now = self._fetch(plan.target, plan.record_id)
-            seen, current = plan.before.get("last_modified_time"), now.get("last_modified_time")
-            if seen and current and seen != current:
-                raise GateError(t("Der Datensatz wurde in Zoho inzwischen geändert. Bitte neu laden."))
+            for stamp in ("last_modified_time", "updated_time"):  # credit notes are documented with the second
+                seen, current = plan.before.get(stamp), now.get(stamp)
+                if seen and current and seen != current:
+                    raise GateError(t("Der Datensatz wurde in Zoho inzwischen geändert. Bitte neu laden."))
         if source := plan.source:
             now = self._fetch(source.target, source.record_id)
             if any(now.get(key) != source.before.get(key) for key in ("status", "last_modified_time")):
@@ -377,11 +383,12 @@ class Gate:
                 fresh = [
                     text for text in map(plan.search.describe, self._look(plan.search)) if text not in review.duplicates
                 ]
-                outcome.check = (
-                    t("in Zoho gefunden: ") + "; ".join(fresh)
-                    if fresh
+                missing = (
+                    t("in Zoho noch nicht verzeichnet, bitte dort nachsehen, bevor noch einmal gesendet wird")
+                    if plan.sends
                     else t("in Zoho nicht gefunden, bitte dort nachsehen, bevor neu gebucht wird")
                 )
+                outcome.check = t("in Zoho gefunden: ") + "; ".join(fresh) if fresh else missing
             else:
                 outcome.check = t("nicht prüfbar, bitte in Zoho nachsehen")
             if plan.source:

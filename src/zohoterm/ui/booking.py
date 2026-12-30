@@ -15,6 +15,7 @@ from textual.widgets import DataTable, Input, Label, Static
 
 from ..forms import (
     FORMS,
+    OFFSETS,
     TEXTS,
     FormField,
     FormSpec,
@@ -22,14 +23,16 @@ from ..forms import (
     build,
     follow_up,
     read_field,
+    set_off_plan,
+    spread,
     template,
     write_field,
 )
 from ..i18n import many, t
-from ..mail import LETTERS, MAIL, REMINDER, letter_plan, people, plain, start
+from ..mail import MAIL, REMINDER, letter_plan, people, plain, start
 from ..masters import Choice, Prepared
 from ..modules import MODULES, Module
-from ..values import InputError, clean_path, file_problem, show, show_amount, show_date
+from ..values import InputError, clean_path, file_problem, show, show_amount, show_date, to_decimal
 from ..writes import BOOKED, REFUSED, Outcome, Plan, Review
 from .base import BaseScreen, Dialog, key
 from .dialogs import ChoiceDialog, LongTextDialog, TextDialog
@@ -302,7 +305,7 @@ class FormScreen(FieldsMixin, BaseScreen):
 
     def __init__(
         self,
-        form_key: str,
+        form: str | FormSpec,
         values: dict | None = None,
         lines: list[dict] | None = None,
         old: dict | None = None,
@@ -310,7 +313,7 @@ class FormScreen(FieldsMixin, BaseScreen):
         place: str = "",
     ):
         super().__init__()
-        self.form = LETTERS.get(form_key) or FORMS[form_key]
+        self.form = form if isinstance(form, FormSpec) else FORMS[form]
         self.start, self.lines, self.old = values or {}, lines or [], old
         self.set_: FieldSet | None = None
         self.at_start: tuple = ()
@@ -375,7 +378,12 @@ class FormScreen(FieldsMixin, BaseScreen):
         if not self.is_attached:  # left meanwhile
             return
         self.at_start = self.state()
-        self.inputs()[0].focus()
+        if fields := self.inputs():
+            fields[0].focus()
+        elif self.lines:
+            self.query_one("#lines").focus()
+        else:
+            self.action_add_line()
         self.note("")
 
     def note(self, text: str, kind: str = "") -> None:
@@ -634,7 +642,7 @@ class MailScreen(FormScreen):
     """Recipients and subject of a mail, below them the text that Zoho has written."""
 
     def __init__(self, module: Module, record: dict, draft: dict, form: FormSpec = MAIL):
-        super().__init__(form.key, start(record, draft))
+        super().__init__(form, start(record, draft))
         self.module, self.record, self.draft = module, record, draft
 
     def headline(self) -> str:
@@ -669,6 +677,42 @@ class MailScreen(FormScreen):
                 field.value = ", ".join(part for part in (field.value.strip(" ,;"), choice.id) if part)
 
         self.app.push_screen(ChoiceDialog(t("Mailadressen"), choices), chosen)
+
+
+class SetOffScreen(FormScreen):
+    """Open invoices or bills that a credit is set off against."""
+
+    def __init__(self, module: Module, record: dict, line: dict | None = None):
+        self.module, self.record, self.against = module, record, OFFSETS[module.key]
+        party = self.against.party
+        who = Choice(str(record[f"{party}_id"]), str(record.get(f"{party}_name") or ""))
+        super().__init__(self.against.form, {party: who}, [line] if line else [])
+
+    @property
+    def free(self) -> Decimal:
+        return to_decimal(self.record.get("balance")) or Decimal(0)
+
+    def headline(self) -> str:
+        return t("{} {} verrechnen", self.module.single, show(self.record.get(self.module.name_field)))
+
+    def body(self) -> list:
+        code = self.record.get("currency_code") or ""
+        name = self.record.get(f"{self.against.party}_name")
+        total, free = show_amount(self.record.get("total")), show_amount(self.free)
+        facts = t("{}, {} über {} {}, davon offen {}", name, self.module.single, total, code, free)
+        return [Static(escape(facts), id="facts"), *super().body()]
+
+    def show_lines(self) -> None:
+        """An empty amount shows right away what it stands for."""
+        self.lines = spread(self.lines, self.against.doc, self.free)
+        super().show_lines()
+
+    def sums(self) -> str:
+        used = sum((line.get("amount_applied") or Decimal(0) for line in self.lines), Decimal(0))
+        return t("Verrechnet {}   Bleibt offen {}", show_amount(used), show_amount(self.free - used))
+
+    def make_plan(self, values: dict, lines: list[dict]) -> Plan:
+        return set_off_plan(self.module, self.record, lines, self.session.company)
 
 
 class PreviewScreen(BaseScreen):
