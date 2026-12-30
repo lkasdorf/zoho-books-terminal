@@ -13,10 +13,10 @@ This is a private project. It does not belong to Zoho and is neither reviewed no
 The easiest way is [uv](https://docs.astral.sh/uv/getting-started/installation/), which also brings a matching Python:
 
 ```
-uv tool install https://github.com/lkasdorf/zoho-books-terminal/archive/refs/tags/v0.2.0.zip
+uv tool install zoho-terminal
 ```
 
-With your own Python 3.11 or later, `pipx install` works with the same address. All versions are listed under [Releases](https://github.com/lkasdorf/zoho-books-terminal/releases). To get a newer one, run the command with its number and `--force` at the end.
+With your own Python 3.11 or later, `pipx install zoho-terminal` works too. `uv tool upgrade zoho-terminal` or `pipx upgrade zoho-terminal` gets a newer version. What changed is listed under [Releases](https://github.com/lkasdorf/zoho-books-terminal/releases).
 
 ## Try it without real books
 
@@ -24,7 +24,7 @@ With your own Python 3.11 or later, `pipx install` works with the same address. 
 zoho-terminal --demo
 ```
 
-This starts a simulated Zoho server on your own computer with invented data. You can try everything safely, including bookings. No Zoho account is needed.
+This starts a simulated Zoho server on your own computer with invented data. You can try everything safely, including bookings. No Zoho account is needed. With uv it even works without installing: `uvx zoho-terminal --demo`.
 
 The program starts in English. F2 in the company selection or in the main menu switches to German.
 

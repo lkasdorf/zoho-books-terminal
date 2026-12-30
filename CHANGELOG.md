@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+### Changed
+
+- The README installs the program from [PyPI](https://pypi.org/project/zoho-terminal/).
+
 ## [0.2.0] - 2026-12-30
 
 ### Added

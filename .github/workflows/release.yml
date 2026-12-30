@@ -1,9 +1,9 @@
 name: Release
 
-# Uploads a tagged version to PyPI. Start it on the tag, not on a branch:
-# gh workflow run release.yml --ref v0.2.0
+# Uploads a version to PyPI as soon as its release is published on GitHub.
 on:
-  workflow_dispatch:
+  release:
+    types: [published]
 
 permissions:
   contents: read
