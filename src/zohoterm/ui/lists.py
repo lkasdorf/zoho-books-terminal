@@ -12,6 +12,7 @@ from rich.text import Text
 from textual.containers import VerticalScroll
 from textual.widgets import DataTable, Static
 
+from ..bank import exclude_plan, is_excluded, is_linked, is_open, release_plan, restore_plan
 from ..cashflow import spans
 from ..export import free_path, save
 from ..forms import (
@@ -25,6 +26,7 @@ from ..forms import (
     from_estimate,
     load,
     no_change,
+    payment_for,
     set_off_rows,
     status_plan,
     undo_plan,
@@ -32,18 +34,19 @@ from ..forms import (
 from ..i18n import language, t
 from ..mail import CREDIT_MAIL, MAIL, REMINDER, fetch_draft
 from ..masters import Choice
-from ..modules import GLOBAL_SEARCH, MODULES, Column, Module, label_of, module_of, parts_of
+from ..modules import GLOBAL_SEARCH, LISTS, MODULES, Column, Module, label_of, module_of, parts_of
 from ..months import Month, spoken
 from ..session import Listing, Query, load_next, load_page, load_record, load_rest
 from ..tables import Table, falls, from_list, from_records
 from ..taccounts import of_record
 from ..values import InputError, days_until, dig, is_void, owed, show, show_amount, show_date, to_decimal, unpaid
+from ..writes import Plan
 from .base import BaseScreen, TAccounts, append_rows, count, fill_table, key
 from .booking import FormScreen, MailScreen, PreviewScreen, SetOffScreen, attach
 from .dialogs import MenuDialog, QueryDialog
 
 SOON = 7  # days
-SUMMED = ("total", "amount", "balance", "total|amount")
+SUMMED = ("total", "amount", "balance", "total|amount", "in", "out")
 CODES = {
     "2": "Ändern",
     "3": "Kopieren",
@@ -56,6 +59,7 @@ CODES = {
     "N": "Nächster Monat",
     "R": "In Rechnung umwandeln",
     "V": "Verrechnen",
+    "Z": "Zuordnen",
 }
 ACCOUNTS = {"vendors": "vendoraccount", "customers": "customeraccount"}
 
@@ -155,6 +159,11 @@ class RecordActions:
             self.set_off(module, row, after)
         elif code == "V":
             self.say(t("Verrechnen lassen sich nur offene Gutschriften"), "warn")
+            after(None)
+        elif code == "Z" and is_open(row):
+            self.app.open_line(row, after)
+        elif code == "Z":
+            self.say(t("Zuordnen lassen sich nur offene Bankumsätze"), "warn")
             after(None)
         elif code == "N" and module.key != "journals":
             self.say(t("Für den nächsten Monat anlegen lassen sich nur Journale"), "warn")
@@ -368,30 +377,26 @@ class RecordActions:
 
     def pay(self, record: dict, after: Callable) -> None:
         """Payment form with this bill or invoice already in it."""
-        bill = module_of(self.module, record).key == "bills"
-        doc, party, kind = ("bill", "vendor", "vendors") if bill else ("invoice", "customer", "customers")
-        masters = self.session.masters
-
-        def prepare() -> tuple[dict, list[dict]]:
-            who = masters.by_id(kind, record[f"{party}_id"], record.get(f"{party}_name") or "")
-            currency = masters.by_id("currencies", record.get("currency_id"), record.get("currency_code") or "")
-            wanted = [c for c in masters.choices(f"open_{doc}s", {party: who}) if c.id == str(record[f"{doc}_id"])]
-            if not wanted:
-                raise InputError(t("Diese Rechnung ist nicht offen"))
-            values = {party: who, "currency": currency}
-            if (
-                (rate := to_decimal(record.get("exchange_rate")))
-                and currency
-                and not currency.data.get("is_base_currency")
-            ):
-                values["exchange_rate"] = rate
-            return values, [{doc: wanted[0], "amount_applied": to_decimal(wanted[0].data.get("balance"))}]
-
-        self.job(prepare, lambda made: self.app.push_screen(FormScreen(f"{party}payment", *made), after))
+        module, masters = module_of(self.module, record), self.session.masters
+        form = "vendorpayment" if module.key == "bills" else "customerpayment"
+        self.job(
+            lambda: payment_for(module, record, masters),
+            lambda made: self.app.push_screen(FormScreen(form, *made), after),
+        )
 
     def action_list(self, module: Module, row: dict) -> list[tuple[str, str]]:
         form = FORMS.get(module.form)
         out = [("statement", t("Kontoauszug"))] if module.key == "bankaccounts" else []
+        if row.get("uncategorized_transactions"):
+            out.append(("lines", t("Offene Bankumsätze")))
+        if is_open(row) or (module.key == "banklines" and not row):
+            out.append(("Z", t(CODES["Z"])))
+        if is_open(row):
+            out += [("line", t("Neue Buchung dazu")), ("exclude", t("Ausschließen"))]
+        if is_excluded(row):
+            out.append(("restore", t("Wieder öffnen")))
+        if module.key == "banktransactions" and is_linked(row):
+            out.append(("release", t("Zuordnung zum Bankumsatz lösen")))
         out.append(("5", t("Anzeigen")))
         if module.key in ACCOUNTS:
             out.append(("6", t("Kontoübersicht")))
@@ -442,12 +447,29 @@ class RecordActions:
                 self.take_back(module, row, after)
             elif code == "undo":
                 self.undo_set_off(module, row, after)
+            elif code == "lines":
+                self.app.push_screen(ListScreen(LISTS["banklines"], Query(text=str(row["account_name"]))), after)
+            elif code == "line":
+                self.app.open_line(row, after, new=True)
+            elif code in ("exclude", "restore", "release"):
+                self.change_line(code, module, row, after)
             elif code:
                 self.run_code(code, row, after)
 
         self.month, self.place = None, ""  # a run that broke off may have left them
         name = show(row.get(module.name_field))
         self.app.push_screen(MenuDialog(f"{module.single} {name}", self.action_list(module, row)), chosen)
+
+    def change_line(self, code: str, module: Module, row: dict, after: Callable) -> None:
+        """A line of the bank that needs no booking, or one that shall wait for another."""
+        session = self.session
+
+        def prepare() -> Plan:
+            if code == "release":
+                return release_plan(row, load_record(session, module, row), session.client, session.company)
+            return (exclude_plan if code == "exclude" else restore_plan)(row, session.company)
+
+        self.job(prepare, lambda plan: self.app.push_screen(PreviewScreen(plan, MODULES["banktransactions"]), after))
 
     def open_statement(self, row: dict) -> None:
         self.app.open_statement(Choice(str(row["account_id"]), str(row.get("account_name") or ""), row))
@@ -590,7 +612,10 @@ class ListScreen(Sortable, RecordActions, BaseScreen):
 
     def code_line(self) -> str:
         codes = {code for part in parts_of(self.module) for code, _ in self.action_list(part, {})} & set(CODES)
-        enter = t("Enter öffnet den Kontoauszug") if self.module.key == "bankaccounts" else t("Enter führt aus")
+        enter = {
+            "bankaccounts": t("Enter öffnet den Kontoauszug"),
+            "banklines": t("Enter ordnet zu, F6 bucht neu"),
+        }.get(self.module.key, t("Enter führt aus"))
         words = {**{c: t(CODES[c]) for c in codes}, "8": self.receipt_word()}
         return t("Codes: ") + "  ".join(f"{c} {words[c]}" for c in sorted(codes)) + t("  X Markieren. {}", enter)
 
@@ -683,7 +708,8 @@ class ListScreen(Sortable, RecordActions, BaseScreen):
         elif not self.rows and not self.query_.text and self.module.key == "noreceipt":
             text += t(". Es fehlt kein Beleg")
         elif not self.rows and not self.query_.text and not self.query_.start:
-            text += t(". Es ist nichts offen") if self.module.whole else t(". Zoho hat nichts geliefert")
+            opened = self.module.whole and not (self.module.key == "banklines" and self.query_.filter_index)
+            text += t(". Es ist nichts offen") if opened else t(". Zoho hat nichts geliefert")
         self.say(text)
         self.show_sums()
 
@@ -736,6 +762,8 @@ class ListScreen(Sortable, RecordActions, BaseScreen):
             self.start_codes()
         elif self.module.key == "bankaccounts":
             self.open_statement(self.rows[event.cursor_row])
+        elif self.module.key == "banklines" and is_open(self.rows[event.cursor_row]):
+            self.run_code("Z", self.rows[event.cursor_row], self.after_one)
         else:
             self.run_code("5", self.rows[event.cursor_row], self.after_one)
 
@@ -788,6 +816,9 @@ class ListScreen(Sortable, RecordActions, BaseScreen):
                 MenuDialog(t("Neu"), forms),
                 lambda form: form and self.app.push_screen(FormScreen(form), self.after_one),
             )
+        elif self.module.key == "banklines":
+            if (row := self.current()) is not None and is_open(row):
+                self.app.open_line(row, self.after_one, new=True)
         elif self.module.form:
             self.app.push_screen(FormScreen(self.module.form), self.after_one)
         else:

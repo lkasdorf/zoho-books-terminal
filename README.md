@@ -114,7 +114,7 @@ chafa -f symbols --symbols half -s 48x24 logo.png > muster.ans
 
 The alternatives are for terminals that need a function key for themselves. Windows Terminal, for example, uses F11 for full screen.
 
-**Codes in front of the rows:** `2` edit, `3` copy, `4` delete, `5` show, `6` account overview (customers and vendors only), `7` send email (invoices, quotes and credit notes only), `8` receipts, `9` remind (open invoices only), `N` enter for the next month (journals only), `R` convert to invoice (quotes only), `V` apply credit (open credits only), `X` mark. You can fill in several rows, and Enter works through them from the top. Totals and export take only the marked rows if there are any. Voided documents do not count in the totals.
+**Codes in front of the rows:** `2` edit, `3` copy, `4` delete, `5` show, `6` account overview (customers and vendors only), `7` send email (invoices, quotes and credit notes only), `8` receipts, `9` remind (open invoices only), `N` enter for the next month (journals only), `R` convert to invoice (quotes only), `V` apply credit (open credits only), `Z` match (open statement lines only), `X` mark. You can fill in several rows, and Enter works through them from the top. Totals and export take only the marked rows if there are any. Voided documents do not count in the totals.
 
 **Input:** dates as `t` (today), `y` (yesterday), `+7`, `-3`, `25`, `2512` or `25.12.26`. Amounts as `1,234.56` or `1.234,56`, also as a calculation (`700*0.95`). `1.234` is refused because it has two meanings.
 
@@ -141,6 +141,7 @@ Input works the same in both languages. In `05/06/26` the day always comes first
 | Customers, vendors | yes | yes | yes | yes |
 | Payments received and payments made | yes | yes | no, delete and enter again | yes |
 | Transfers between money accounts | yes | yes | no, in Zoho itself | no, in Zoho itself |
+| Statement lines of the bank | yes | match, book, exclude | undo the match | no, in Zoho itself |
 | Employee expenses in Zoho Expense | yes | yes, only into a draft report | no, in Zoho itself | no, in Zoho itself |
 | Users | yes | no, in Zoho itself | activate and deactivate only | no, in Zoho itself |
 | Everything else in the menu | yes | no | no | no |
@@ -154,7 +155,17 @@ Input works the same in both languages. In `05/06/26` the day always comes first
 
 **Due dates (3.4):** all open bills (“To pay”) and invoices (“To receive”) by due date, without drafts. F9 enters the payment, code `9` reminds the customer, F7 selects one side or a period of the due date. The column “Reminded” names the day of the last reminder. The list always loads all documents of both sides, which is one Zoho request per 200 documents.
 
-**Statement (3.5):** all movements of a bank account, a cash account or a credit card with a running balance, including salaries and transfers. Enter in the list of bank accounts (3.1) opens it as well. It starts with the previous month. F7 changes the period, F4 the account, Enter opens the booking. Zoho only names today's balance. The program calculates back from there and compares the opening balance with the balance sheet of the day before. This comparison is not possible for accounts in a foreign currency. For credit cards, a minus means debt. Exchange rate adjustments without an amount are not in the statement. Bank transactions that are not yet booked in Zoho are missing too, and the program names their number.
+**Statement (3.5):** all movements of a bank account, a cash account or a credit card with a running balance, including salaries and transfers. Enter in the list of bank accounts (3.1) opens it as well. It starts with the previous month. F7 changes the period, F4 the account, Enter opens the booking. Zoho only names today's balance. The program calculates back from there and compares the opening balance with the balance sheet of the day before. This comparison is not possible for accounts in a foreign currency. For credit cards, a minus means debt. Exchange rate adjustments without an amount are not in the statement. Bank transactions that are not yet booked in Zoho are missing too, and the program names their number. List 3.6 shows them.
+
+**Bank matching (3.6):** what the bank has reported to Zoho (as a feed or an imported statement) and nobody has booked yet, from all accounts, the oldest on top. F7 searches, chooses a period and also shows the excluded lines. In list 3.1, F9 “Open statement lines” shows those of one account. Opening it costs one Zoho request for the accounts and one per account with open lines.
+
+- **Match:** Enter or code `Z` shows the bookings Zoho suggests for the line, with the cursor on the one that fits. Enter matches it. If a line belongs to several bookings, mark them with `X`. The program only accepts what adds up to the line. F8 shows all bookings of the account instead of the suggestions.
+- **Open invoice or bill:** Zoho suggests these too, but they need a payment first. Enter opens the payment form with document, date, amount and reference filled in.
+- **New booking:** F6 asks what the line is. Money out becomes an expense, a payment made, a transfer or an owner drawing, money in becomes a payment received, a transfer or other money in, such as interest. Account, date, amount and reference come from the line. An expense can be split into several items. If the bank has kept charges from an incoming payment, enter them as bank charges.
+- **Exclude:** F9 takes a line out of the open ones without booking anything, for example if the bank has reported it twice. F7 with the status “excluded” shows it, and F9 opens it again.
+- **Undo:** F9 “Unmatch the statement line” in list 3.2. Bookings that were there before stay, and the line is open again. A booking that was made from the line is deleted by Zoho, so the confirmation is `MUSTER DELETE`.
+
+A new booking has to come to exactly what the bank has moved. If an account in the currency of the books pays or receives a foreign currency, enter the amount in that currency, and the rate follows from the line. The preview warns if this rate is far from the one in Zoho. On an account in a foreign currency, only bookings in its own currency are possible here. Zoho answers these requests without a record. So the program checks right before sending whether the line is still open, and looks afterwards for what has become of it. Comparing the closing balance with the bank statement (“reconcile”) stays in Zoho itself.
 
 **Account overview (1.7 for a customer, 2.11 for a vendor):** invoices, credits and payments of a contact by date, with the amount that was open after each booking. “Open” and “Due” are filled for invoices that are not fully paid today. In the lists 1.6 and 2.4, code `6` opens the overview, elsewhere F9. It starts with the last 12 months. F7 changes the period, F4 the contact, Enter opens the booking. Expenses with a vendor are paid at once and stand in a column of their own, they do not change the balance. The column “Settled” holds everything that reduces a debt, and the line below names payments, credits and write-offs separately. Drafts and voided documents do not count.
 
@@ -212,7 +223,7 @@ The main menu shows the balance of bank and cash at the end of each of the last 
 
 While the company selection is open, the program already loads connection and chart for all released companies, 14 requests per company. For a locked company it asks nothing. What was loaded is valid for ten minutes and only for the first opening.
 
-Submitting expense reports, bank reconciliation and unattended runs are not planned.
+Submitting expense reports, reconciling the closing balance of a bank statement and unattended runs are not planned.
 
 ## Booking
 
@@ -247,7 +258,7 @@ The access token is in `%LOCALAPPDATA%\zoho-terminal\zoho_token.json` or `~/.loc
 
 ## Limits of this version
 
-Everything is tested against the simulated server. With the real Zoho, sign-in and reading are in daily use, and the guided setup has been run successfully for Zoho Books, so far only in the region `zoho.com`. Writing was tried there once in Zoho Books, on 2026-12-30 with one small booking of each kind: contacts, bills, expenses, receipts, quotes, invoices, credits, payments, a journal and a transfer, including sending quotes and invoices by email, applying credits and deleting. Not tried there yet are voiding, reminders, emailing credit notes, managing users, booking in Zoho Expense, the guided setup with Zoho Expense and the other regions. The least certain part is uploading receipts to Zoho Expense.
+Everything is tested against the simulated server. With the real Zoho, sign-in and reading are in daily use, and the guided setup has been run successfully for Zoho Books, so far only in the region `zoho.com`. Writing was tried there once in Zoho Books, on 2026-12-30 with one small booking of each kind: contacts, bills, expenses, receipts, quotes, invoices, credits, payments, a journal and a transfer, including sending quotes and invoices by email, applying credits and deleting. Not tried there yet are bank matching (3.6), voiding, reminders, emailing credit notes, managing users, booking in Zoho Expense, the guided setup with Zoho Expense and the other regions. The least certain part is uploading receipts to Zoho Expense.
 
 If you book with it, check the result in Zoho itself. The program comes without any warranty, see the [license](https://github.com/lkasdorf/zoho-books-terminal/blob/main/LICENSE).
 

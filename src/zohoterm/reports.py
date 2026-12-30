@@ -546,7 +546,11 @@ def _statement(
         show_amount(balance),
         code,
     ) + (t(" | Minus heißt Schulden") if card else "")
-    waiting = sum(r.get("status") in WAITING and str(r["date"])[:10] <= end.isoformat() for r in since)
+    open_lines = [r for r in since if r.get("status") in WAITING]
+    if account.get("uncategorized_transactions") and not open_lines:  # Status.All leaves them out
+        wanted = {"account_id": account_id, "filter_by": "Status.Uncategorized"}
+        open_lines = list(client.pages(report.path, "banktransactions", wanted))
+    waiting = sum(start.isoformat() <= str(r["date"])[:10] <= end.isoformat() for r in open_lines)
     if waiting:
         what = t("1 Bankumsatz ist") if waiting == 1 else t("{} Bankumsätze sind", waiting)
         table.notes.append(t("Achtung: {} in Zoho noch nicht verbucht und in diesem Auszug nicht enthalten.", what))

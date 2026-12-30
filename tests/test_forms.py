@@ -118,6 +118,18 @@ CASES = {
         {"date": "h", "from_account": "1002", "to_account": "1001", "amount": "500", "exchange_rate": "2600"},
         (),
     ),
+    "moneyin": (
+        {
+            "date": "h",
+            "kind": "Zinsen",
+            "from_account": "4000",
+            "to_account": "1001",
+            "amount": "340",
+            "currency": "TZS",
+        },
+        (),
+    ),
+    "drawing": ({"date": "h", "from_account": "1003", "to_account": "3500", "amount": "7000"}, ()),
     "ze_expense": (
         {
             "date": "h",

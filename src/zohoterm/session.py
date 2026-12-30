@@ -186,7 +186,7 @@ def load_page(session: Session, module: Module, query: Query, number: int = 1) -
 
 def load_next(session: Session, module: Module, query: Query, before: Listing | None = None) -> Listing:
     """The rows after those of `before`, also of a joined list."""
-    if not module.parts:
+    if not module.parts and not module.whole:
         number = before.page + 1 if before else 1
         return replace(load_page(session, module, query, number), page=number)
     if module.whole:
@@ -226,6 +226,16 @@ def load_rest(session: Session, module: Module, query: Query, before: Listing | 
 
 def _load_whole(session: Session, module: Module, query: Query) -> Listing:
     """All rows of all parts. What is left out is decided here, so that nothing depends on a filter of Zoho."""
+    column = query.sort or module.order[0]
+
+    def sort(rows: list[dict]) -> None:
+        rows.sort(key=lambda row: str(dig(row, column) or "").casefold(), reverse=_newest_first(module, query))
+
+    if module.key == "banklines":
+        found = bank_lines(session.client, module.filters[query.filter_index][1]["filter_by"])
+        rows = [row for row in found.rows if _fits(module, query, row)]
+        sort(rows)
+        return replace(found, rows=rows)
     chosen = module.filters[query.filter_index][1].get("part") if module.filters else None
     parts = [part for part in parts_of(module) if chosen in (None, part.key)]
 
@@ -238,9 +248,28 @@ def _load_whole(session: Session, module: Module, query: Query) -> Listing:
 
     with ThreadPoolExecutor(len(parts)) as pool:
         rows = [row for found in pool.map(fetch, parts) for row in found if _fits(module, query, row)]
-    column = query.sort or module.order[0]
-    rows.sort(key=lambda row: str(dig(row, column) or "").casefold(), reverse=_newest_first(module, query))
+    sort(rows)
     return Listing(rows, False)
+
+
+def bank_lines(client: ZohoClient, wanted: str) -> Listing:
+    """The lines of every bank account with this status. Without an account Zoho may leave some out."""
+    accounts = client.pages("bankaccounts", "bankaccounts", {"filter_by": "Status.All"})
+    if wanted == "Status.Uncategorized":  # their number stands in the account
+        accounts = [a for a in accounts if a.get("uncategorized_transactions") != 0]
+    params = {"filter_by": wanted, "sort_column": "date", "sort_order": "A"}
+
+    def fetch(account: dict) -> list[dict]:
+        mine = {**params, "account_id": account["account_id"]}
+        about = {key: account.get(key) for key in ("account_id", "account_name", "currency_id", "currency_code")}
+        return [{**about, **row} for row in client.pages("banktransactions", "banktransactions", mine)]
+
+    with ThreadPoolExecutor(4) as pool:  # Zoho allows five calls at once
+        found = [row for rows in pool.map(fetch, accounts) for row in rows]
+    rows = [r for r in found if str(r.get("status") or "").lower() == wanted.removeprefix("Status.").lower()]
+    sides = {"debit": "in", "credit": "out"}
+    rows = [{**r, sides.get(r.get("debit_or_credit"), "in"): r.get("amount")} for r in rows]
+    return Listing(rows, False, len(found) - len(rows))
 
 
 def _day(module: Module, row: dict) -> str:

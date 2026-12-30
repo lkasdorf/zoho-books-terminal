@@ -609,7 +609,8 @@ async def test_sections_stay_and_their_accounts_are_sorted(ui, number):
     assert ui.rows() == before
 
 
-async def test_a_statement_can_be_sorted_and_put_back(ui):
+async def test_a_statement_can_be_sorted_and_put_back(ui, zoho):
+    zoho.of("muster").lines.clear()  # or the message would be about them
     await ui.go("3.5")
     await ui.type("Hausbank", "enter", "f7")
     ui.screen.query_one("#start", Input).value = "01.01.2026"
@@ -1652,6 +1653,7 @@ async def test_only_contacts_have_an_account(ui):
 
 
 async def test_a_bank_account_opens_its_statement(ui, zoho):
+    zoho.of("muster").lines.clear()  # or the message would be about them
     await ui.go("3.1")
     row = next(i for i, r in enumerate(ui.rows()) if "1001_Hausbank" in r)
     await ui.keys(*["down"] * row, "enter")
@@ -1708,7 +1710,8 @@ async def test_every_record_opens_with_its_actions(ui, group):
     for number, _ in [x for x in LISTS if x[0].startswith(f"{group}.") and x[1].startswith("list:")]:
         await ui.go(number)
         if ui.rows():
-            await ui.keys(*(["5"] if number == "3.1" else []), "enter")  # there Enter alone opens the statement
+            # there Enter alone opens the statement of the account, or what fits the line
+            await ui.keys(*(["5"] if number in ("3.1", "3.6") else []), "enter")
             assert isinstance(ui.screen, RecordScreen), number
             assert not ui.screen.query_one("#message").has_class("error"), (number, ui.message())
             await ui.keys("f11", "f9")
@@ -1719,7 +1722,7 @@ async def test_every_record_opens_with_its_actions(ui, group):
 
 
 async def test_only_transfers_can_be_copied_as_transfers(ui, zoho):
-    await ui.go("3.2")
+    await ui.go("3.2 BAR")
     await ui.keys("3", "enter")
     assert isinstance(ui.screen, FormScreen) and ui.screen.query_one("#f-amount", Input).value
     await ui.keys("f12")

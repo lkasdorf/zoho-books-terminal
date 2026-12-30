@@ -6,6 +6,24 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+### Added
+
+- Bank matching (list 3.6): the statement lines of all bank accounts that nobody has booked yet. Enter or code Z shows the bookings Zoho suggests for a line and matches one or several of them, F8 shows all bookings of the account.
+- A statement line can become a new booking with F6: an expense, a payment made, a payment received, a transfer, an owner drawing or other money in, such as interest. Account, date, amount and reference come from the line. An open invoice or bill among the suggestions opens its payment form filled in.
+- F9 excludes a statement line and opens it again. In list 3.2, F9 takes a line back out of its booking.
+- In the list of bank accounts (3.1), F9 shows the open statement lines of the account.
+- The demo has statement lines to try all of this.
+
+### Changed
+
+- The list of bank transactions (3.2) names the kind of a booking in words, for example "Transfer" instead of `transfer_fund`.
+- In the form of a line item, the cursor starts in the first field if that is the one still missing.
+- In the demo, list 3.2 shows all movements of the bank accounts, not only transfers.
+
+### Fixed
+
+- The statement of an account (3.5) now counts the statement lines of the period that are not booked yet. Zoho leaves them out of the list the program had asked for, so the warning could stay away.
+
 ## [0.3.0] - 2026-12-30
 
 ### Added

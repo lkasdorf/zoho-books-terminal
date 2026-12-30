@@ -340,6 +340,52 @@ FORMS: dict[str, FormSpec] = {
             editable=False,
         ),
         FormSpec(
+            "moneyin",
+            "Andere Einnahme",
+            "banktransactions",
+            (
+                FormField("date", "Datum", "date", True, default="h"),
+                FormField(
+                    "kind",
+                    "Art",
+                    "choice",
+                    True,
+                    choices=(
+                        ("other_income", "Sonstige Einnahme"),
+                        ("interest_income", "Zinsen"),
+                        ("owner_contribution", "Einlage"),
+                        ("deposit", "Einzahlung"),
+                        ("expense_refund", "Erstattung Ausgabe"),
+                    ),
+                ),
+                FormField("from_account", "Konto", "lookup", True, "sales_accounts"),
+                FormField("to_account", "Eingang auf", "lookup", True, "money"),
+                FormField("amount", "Betrag", "amount", True),
+                CURRENCY,
+                RATE,
+                FormField("payment_mode", "Zahlart", "choice", choices=PAYMENT_MODES, default="Bank Transfer"),
+                FormField("reference_number", "Referenz"),
+                FormField("description", "Beschreibung"),
+            ),
+            editable=False,
+        ),
+        FormSpec(
+            "drawing",
+            "Privatentnahme",
+            "banktransactions",
+            (
+                FormField("date", "Datum", "date", True, default="h"),
+                FormField("from_account", "Von Konto", "lookup", True, "money"),
+                FormField("to_account", "Konto", "lookup", True, "accounts"),
+                FormField("amount", "Betrag", "amount", True),
+                CURRENCY,
+                RATE,
+                FormField("reference_number", "Referenz"),
+                FormField("description", "Beschreibung"),
+            ),
+            editable=False,
+        ),
+        FormSpec(
             "ze_expense",
             "Auslage",
             "ze_expenses",
@@ -1836,6 +1882,33 @@ def _payment(form: FormSpec, values: dict, lines: list[dict], masters: Masters, 
     )
 
 
+def total_of(form: FormSpec, values: dict, lines: list[dict]) -> Decimal:
+    """What a form moves on the bank account, before any bank charges."""
+    if form.key == "expense":
+        return _taxes(values, lines, [line["amount"] for line in lines])[3]
+    applied = (line.get("amount_applied") or to_decimal(_doc_of(line).get("balance")) or ZERO for line in lines)
+    return values.get("amount") or sum(applied, ZERO)
+
+
+def _doc_of(line: dict) -> dict:
+    return next((line[doc].data for doc in ("bill", "invoice") if line.get(doc)), {})
+
+
+def payment_for(module: Module, record: dict, masters: Masters) -> tuple[dict, list[dict]]:
+    """The payment form with this open bill or invoice in it."""
+    doc, party, kind = ("bill", "vendor", "vendors") if module.key == "bills" else ("invoice", "customer", "customers")
+    who = masters.by_id(kind, record[f"{party}_id"], record.get(f"{party}_name") or "")
+    currency = masters.by_id("currencies", record.get("currency_id"), record.get("currency_code") or "")
+    wanted = [c for c in masters.choices(f"open_{doc}s", {party: who}) if c.id == str(record[f"{doc}_id"])]
+    if not wanted:
+        raise InputError(t("Diese Rechnung ist nicht offen"))
+    values = {party: who, "currency": currency}
+    rate = to_decimal(record.get("exchange_rate"))
+    if rate and currency and not currency.data.get("is_base_currency"):
+        values["exchange_rate"] = rate
+    return values, [{doc: wanted[0], "amount_applied": to_decimal(wanted[0].data.get("balance"))}]
+
+
 def _journal(form: FormSpec, values: dict, lines: list[dict], masters: Masters, old: dict | None) -> _Draft:
     currency, rate = _money(values, masters)
     if len(lines) < 2:
@@ -1906,6 +1979,7 @@ def _journal(form: FormSpec, values: dict, lines: list[dict], masters: Masters, 
 
 
 def _transfer(form: FormSpec, values: dict, lines: list[dict], masters: Masters, old: dict | None) -> _Draft:
+    """From one account to another. What Zoho calls it depends on the accounts: a transfer, an income, a drawing."""
     currency, rate = _money(values, masters)
     source, target, amount, day = values["from_account"], values["to_account"], values["amount"], values["date"]
     if source.id == target.id:
@@ -1914,7 +1988,7 @@ def _transfer(form: FormSpec, values: dict, lines: list[dict], masters: Masters,
         raise InputError(t("Der Betrag muss größer als null sein"))
     # without currency_id Zoho reads the amount in the base currency
     body = {
-        "transaction_type": "transfer_fund",
+        "transaction_type": values.get("kind") or {"drawing": "owner_drawings"}.get(form.key, "transfer_fund"),
         "from_account_id": source.id,
         "to_account_id": target.id,
         "currency_id": currency.id,
@@ -1924,6 +1998,8 @@ def _transfer(form: FormSpec, values: dict, lines: list[dict], masters: Masters,
         "reference_number": values.get("reference_number") or "",
         "description": values.get("description") or "",
     }
+    if values.get("payment_mode"):
+        body["payment_mode"] = values["payment_mode"]
     expect = {
         "date": day.isoformat(),
         "amount": amount,
@@ -1938,11 +2014,11 @@ def _transfer(form: FormSpec, values: dict, lines: list[dict], masters: Masters,
         Search(
             "banktransactions",
             "banktransactions",
-            {"account_id": source.id, **_near(day, 3)},
+            {"account_id": target.id if form.key == "moneyin" else source.id, **_near(day, 3)},
             lambda r: _within(r, day, 3) and _same_amount(r, "amount", amount),
             lambda r: (
-                f"{show_date(r.get('date'))} {r.get('transaction_type')} {show_amount(r.get('amount'))} "
-                f"{r.get('description') or r.get('payee') or ''}".strip()
+                f"{show_date(r.get('date'))} {show(r.get('transaction_type'), 'booking')} "
+                f"{show_amount(r.get('amount'))} {r.get('description') or r.get('payee') or ''}".strip()
             ),
         ),
     )
@@ -2041,6 +2117,8 @@ BUILDERS: dict[str, Callable[..., _Draft]] = {
     "customerpayment": _payment,
     "journal": _journal,
     "transfer": _transfer,
+    "moneyin": _transfer,
+    "drawing": _transfer,
     "ze_expense": _ze_expense,
 }
 

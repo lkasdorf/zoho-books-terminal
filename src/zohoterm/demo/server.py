@@ -12,7 +12,11 @@ It copies what is known about the real one:
   last_modified_time, its list has the last two; the mail of one comes as a list with one entry
 - a credit goes to invoices or bills by amount_applied only, and never more than is open on either side
 - the list of vendor credits takes no vendor_id, and they have neither mails nor files
-What Zoho does with a credit that is already set off when it is deleted or voided is a guess.
+- a line of the bank that is not booked yet is missing from the list with all movements
+- requests about such a line are answered with a message only; its number then stands in the bookings behind it
+- uncategorize wants the number of the line, and it deletes the booking that was made from the line
+What Zoho does with a credit that is already set off when it is deleted or voided is a guess, and so are
+the choice of bookings it suggests for a line and what it says when they do not add up.
 Faults can be switched on for the tests, see Fault.
 """
 
@@ -69,9 +73,30 @@ PDF = b"%PDF-1.4\n% Demo\n%%EOF\n"
 NUMBERS = {
     "vendor_payment": "payment_id",
     "customer_payment": "payment_id",
-    "transfer_fund": "transaction_id",
+    **dict.fromkeys(
+        (
+            "transfer_fund",
+            "deposit",
+            "other_income",
+            "interest_income",
+            "owner_contribution",
+            "owner_drawings",
+            "expense_refund",
+        ),
+        "transaction_id",
+    ),
     "write_off": "invoice_id",  # a guess, as Zoho does not document how the ledger shows it
 }
+BANKS = ("bank", "cash", "credit_card")
+# where the records behind the movements of a bank account are
+BEHIND = {
+    "expense": "expenses",
+    "vendor_payment": "vendorpayments",
+    "customer_payment": "customerpayments",
+    "journal": "journals",
+}
+# what a line of the bank can become, by the end of the path
+MADE = {"expenses": "expenses", "vendorpayments": "vendorpayments", "customerpayments": "customerpayments"}
 DETAIL_ONLY = (
     "line_items",
     "documents",
@@ -215,6 +240,10 @@ class Books:
                         self.files[(path, record[ids[(product, path)]])] = [
                             (d["file_name"], PDF) for d in record["documents"]
                         ]
+        self.lines: dict[str, dict] = {}  # what the banks report
+        self.booked: dict[tuple[str, str], str] = {}  # account and movement to the line behind it
+        for number, row in enumerate(data.bank_lines(company, today), 9001):
+            self._add_line(str(number), row)
 
     def table(self, product: str, path: str) -> dict[str, dict]:
         return self.store.setdefault((product, path), {})
@@ -237,6 +266,155 @@ class Books:
         invoice = self.table("books", "invoices")[invoice_id]
         invoice.update(write_off_amount=invoice["balance"], write_off_day=day, balance=0.0)
         self._settle("invoices", invoice)
+
+    # --- the lines of the banks ---
+
+    def _add_line(self, number: str, row: dict) -> None:
+        account = self.table("books", "chartofaccounts")[row["account_id"]]
+        amount, wanted, opened = row.pop("amount", 0.0), row.pop("of", []), row.pop("open", "")
+        moves = {m["reference_number"]: m["amount"] for m in self.movements(row["account_id"])} if wanted else {}
+        amount += sum(moves[reference] for reference in wanted)
+        for path, name in (("bills", "bill_number"), ("invoices", "invoice_number")):
+            amount += sum(r["balance"] for r in self.table("books", path).values() if opened and r[name] == opened)
+        self.lines[number] = {
+            "transaction_id": number,
+            "status": "uncategorized",
+            "transaction_type": "uncategorized",
+            "imported_transaction_id": "",
+            **{k: account[k] for k in ("account_name", "account_type", "currency_id", "currency_code")},
+            "amount": round(amount - row.pop("less", 0.0), 2),
+            "offset_account_name": "",
+            **row,
+        }
+
+    def line(self, number: str, params: dict, status: str = "uncategorized") -> dict:
+        line = self.lines.get(number)
+        if line is None or line["status"] != status or params.get("account_id") != line["account_id"]:
+            raise Refusal(400, 108005, "The transaction could not be found.")
+        return line
+
+    def _links(self, number: str) -> list[tuple[str, str]]:
+        return [link for link, line in self.booked.items() if line == number]
+
+    def bank_rows(self, account_id: str = "") -> list[dict]:
+        """The movements of one bank account with the lines nobody has booked, or those of all accounts without them."""
+        if account_id:
+            waiting = [
+                line
+                for line in self.lines.values()
+                if line["account_id"] == account_id and line["status"] in ("uncategorized", "excluded")
+            ]
+            return self.movements(account_id) + waiting
+        rows: list[dict] = []
+        for account in self.table("books", "chartofaccounts").values():
+            if account["account_type"] in BANKS:  # a transfer between two of them shows up once
+                seen = {r["transaction_id"] for r in rows}
+                rows += [m for m in self.movements(account["account_id"]) if m["transaction_id"] not in seen]
+        return rows
+
+    def movement(self, record_id: str) -> dict:
+        """One of them with all its fields and the line behind it."""
+        row = next((r for r in self.bank_rows() if r["transaction_id"] == record_id), None)
+        if row is None:
+            raise Refusal(404, 1002, "Resource does not exist.")
+        line = self.lines.get(row["imported_transaction_id"])
+        kept = ("date", "amount", "payee", "description", "reference_number", "account_id")
+        imported = [{"imported_transaction_id": line["transaction_id"], **{k: line[k] for k in kept}}] if line else []
+        stored = self.table("books", "banktransactions").get(record_id, {})  # in the currency it was entered in
+        now = {key: row[key] for key in ("status", "imported_transaction_id")}
+        return {**row, **stored, **now, "imported_transactions": imported}
+
+    def suggestions(self, line: dict, everything: bool) -> list[dict]:
+        numbers = {p["transaction_id"]: p["entry_number"] for p in self.postings()}
+        day = date.fromisoformat(line["date"])
+
+        def away(row: dict) -> int:
+            return abs((date.fromisoformat(row["date"]) - day).days)
+
+        free = [m for m in self.movements(line["account_id"]) if not m["imported_transaction_id"]]
+        same = [m for m in free if m["debit_or_credit"] == line["debit_or_credit"]]
+        near = [m for m in same if away(m) <= 60 and m["amount"] <= line["amount"] + 0.005]
+        found = [
+            {
+                **{k: m[k] for k in ("transaction_id", "date", "transaction_type", "amount", "debit_or_credit")},
+                "reference_number": m["reference_number"],
+                "transaction_number": numbers[m["transaction_id"]],
+                "contact_name": m["payee"],
+                "is_paid_via_print_check": False,
+                "is_best_match": abs(m["amount"] - line["amount"]) < 0.005 and away(m) <= 10,
+            }
+            for m in (free if everything else near)
+        ]
+        kind, party = ("invoice", "customer") if line["debit_or_credit"] == "debit" else ("bill", "vendor")
+        found += [
+            {
+                "transaction_id": r[f"{kind}_id"],
+                "date": r["date"],
+                "transaction_type": kind,
+                "amount": r["balance"],
+                "debit_or_credit": line["debit_or_credit"],
+                "reference_number": r["reference_number"],
+                "transaction_number": r[f"{kind}_number"],
+                "contact_name": r[f"{party}_name"],
+                "is_paid_via_print_check": False,
+                "is_best_match": False,
+            }
+            for r in self.table("books", f"{kind}s").values()
+            if r["balance"] > 0
+            and r["status"] not in ("draft", "void")
+            and r["currency_code"] == line["currency_code"]
+            and (everything or abs(r["balance"] - line["amount"]) < 0.005)
+        ]
+        return sorted(found, key=lambda r: r["date"], reverse=True)
+
+    def match(self, line: dict, body: dict) -> None:
+        self._must(body, "transactions_to_be_matched")
+        free = {(r["transaction_id"], r["transaction_type"]): r for r in self.suggestions(line, True)}
+        chosen = []
+        for part in body["transactions_to_be_matched"]:
+            row = free.get((part.get("transaction_id"), part.get("transaction_type")))
+            if row is None or row["transaction_type"] in ("invoice", "bill"):
+                raise Refusal(400, 1002, "Transaction does not exist.")
+            chosen.append(row)
+        total = sum(r["amount"] * (1 if r["debit_or_credit"] == line["debit_or_credit"] else -1) for r in chosen)
+        if abs(total - line["amount"]) > 0.005:
+            raise Refusal(400, 108003, "The amounts of the transactions do not match.")
+        for row in chosen:
+            self.booked[line["account_id"], row["transaction_id"]] = line["transaction_id"]
+        line["status"] = "matched"
+
+    def categorize(self, line: dict, kind: str, body: dict) -> None:
+        """A new booking from a line. Only what the documentation of this request names is taken."""
+        path, body = MADE.get(kind, "banktransactions"), dict(body)
+        if path == "expenses" and not body.get("line_items"):
+            names = ("account_id", "amount", "tax_id", "description")
+            body["line_items"] = [{k: body[k] for k in names if k in body}]
+        for party in ("customer", "vendor"):
+            if path == f"{party}payments":
+                if "currency_id" in body:
+                    raise Refusal(400, 15, "Invalid Element currency_id")
+                self._must(body, f"{party}_id")
+                self._known("contacts", body[f"{party}_id"], party.capitalize())
+                body["currency_id"] = self._name("contacts", body[f"{party}_id"], "currency_id")
+        record = self.create("books", path, body)
+        record_id = record[self.ids[("books", path)]]
+        moved = [m for m in self.movements(line["account_id"]) if m["transaction_id"] == record_id]
+        total = sum(m["amount"] * (1 if m["debit_or_credit"] == line["debit_or_credit"] else -1) for m in moved)
+        if abs(total - line["amount"]) > 0.01:
+            self.delete("books", path, record_id)
+            raise Refusal(400, 108003, "The amount does not match the one of the transaction.")
+        self.booked[line["account_id"], record_id] = line["transaction_id"]
+        line["status"] = "categorized"
+
+    def release(self, number: str, params: dict, action: str) -> None:
+        """Take a line back out: unmatch leaves its bookings alone, uncategorize deletes the one made from it."""
+        line = self.line(number, params, "matched" if action == "unmatch" else "categorized")
+        for account, record_id in self._links(number):
+            kind = next(m["transaction_type"] for m in self.movements(account) if m["transaction_id"] == record_id)
+            del self.booked[account, record_id]
+            if action == "uncategorize":
+                self.delete("books", BEHIND.get(kind, "banktransactions"), record_id)
+        line["status"] = "uncategorized"
 
     # --- helpers ---
 
@@ -322,6 +500,10 @@ class Books:
         if path in OFFSETS:
             self._release(path, record)
         del self.table(product, path)[record_id]
+        for link in [link for link in self.booked if link[1] == record_id]:
+            number = self.booked.pop(link)
+            if not self._links(number):
+                self.lines[number]["status"] = "uncategorized"
 
     def set_status(self, path: str, record_id: str, action: str) -> None:
         record = self.record("books", path, record_id)
@@ -869,7 +1051,7 @@ class Books:
         return body
 
     def _transfer(self, path: str, body: dict, old: dict | None) -> dict:
-        if body.get("transaction_type") != "transfer_fund":
+        if NUMBERS.get(body.get("transaction_type")) != "transaction_id":
             raise Refusal(400, 4, "Invalid value passed for transaction_type")
         self._must(body, "from_account_id", "to_account_id", "amount", "date")
         for key in ("from_account", "to_account"):
@@ -1032,13 +1214,19 @@ class Books:
                 "customer_payment",
                 r["payment_number"],
                 r["customer_name"],
-                [("A1200", -r["amount"]), (r["account_id"], r["amount"])],
+                [
+                    ("A1200", -r["amount"]),
+                    (r["account_id"], r["amount"]),
+                    # a movement of its own, as in the real one
+                    ("A2090", _num(r.get("bank_charges"))),
+                    (r["account_id"], -_num(r.get("bank_charges"))),
+                ],
             )
         for r in self.table("books", "banktransactions").values():
             post(
                 r,
                 r["date"],
-                "transfer_fund",
+                r["transaction_type"],
                 "",
                 "",
                 [(r["to_account_id"], r["amount"]), (r["from_account_id"], -r["amount"])],
@@ -1050,12 +1238,17 @@ class Books:
         account = self.table("books", "chartofaccounts")[account_id]
         currency = self.table("books", "settings/currencies")[account["currency_id"]]
         rate = 1.0 if currency["is_base_currency"] else currency["exchange_rate"]
+
+        def line(movement: dict) -> dict:
+            return self.lines.get(self.booked.get((account_id, movement["transaction_id"]), ""), {})
+
         return [
             {
                 "transaction_id": p["transaction_id"],
                 "date": p["transaction_date"],
                 "transaction_type": p["transaction_type"],
-                "status": "manually_added",
+                "status": line(p).get("status", "manually_added"),
+                "imported_transaction_id": line(p).get("transaction_id", ""),
                 "account_id": account_id,
                 "account_name": account["account_name"],
                 "currency_code": account["currency_code"],
@@ -1398,14 +1591,8 @@ class _Handler(BaseHTTPRequestHandler):
                 {**ok, **self._page(sorted(rows, key=lambda p: p["transaction_date"]), "transactions", params)},
                 "",
             )
-        if path == "banktransactions" and self.command == "GET" and params.get("account_id"):
-            rows = [
-                r
-                for r in books.movements(params["account_id"])
-                if params.get("date_start", "") <= r["date"] <= params.get("date_end", "9")
-            ]
-            rows.sort(key=lambda r: r["date"], reverse=True)
-            return 200, {**ok, **self._page(rows, "banktransactions", params)}, ""
+        if path.startswith("banktransactions") and (answer := self._bank(books, path, params, body or {})):
+            return 200 if self.command == "GET" else 201, {**ok, **answer}, ""
         if path == "settings/fields" and self.command == "GET":
             rows = [f for f in books.table("books", path).values() if f["entity"] == params.get("entity")]
             return 200, {**ok, "fields": rows}, ""
@@ -1472,6 +1659,43 @@ class _Handler(BaseHTTPRequestHandler):
             books.set_status(module.path, record_id, action.removeprefix("status/"))
             return 200, ok, ""
         raise Refusal(404, 5, "Invalid URL Passed")
+
+    def _bank(self, books: Books, path: str, params: dict, body: dict) -> dict | None:
+        """The movements of the bank accounts and the lines behind them. None for what other records do as well."""
+        parts = path.split("/")[1:]
+        if self.command == "GET" and not parts:
+            wanted = params.get("filter_by", "Status.All").removeprefix("Status.").lower()
+            rows = books.bank_rows(params.get("account_id", ""))
+            if wanted == "all":
+                rows = [r for r in rows if r["status"] not in ("uncategorized", "excluded")]
+            else:
+                rows = [r for r in rows if r["status"].replace("_", "") == wanted]
+            rows = [r for r in rows if params.get("date_start", "") <= r["date"] <= params.get("date_end", "9")]
+            needle = params.get("search_text", "").lower()
+            rows = [r for r in rows if any(needle in str(r.get(k) or "").lower() for k in SEARCHED)]
+            rows.sort(key=lambda r: r["date"], reverse=params.get("sort_order", "D") == "D")
+            return self._page(rows, "banktransactions", params)
+        if self.command == "GET" and len(parts) == 1:
+            return {"banktransaction": books.movement(parts[0])}
+        if parts[:1] == ["uncategorized"] and len(parts) >= 3:
+            number, action = parts[1], parts[2]
+            line = books.line(number, params, "excluded" if action == "restore" else "uncategorized")
+            if self.command == "GET" and action == "match":
+                rows = books.suggestions(line, params.get("show_all_transactions") == "true")
+                return self._page(rows, "matching_transactions", params)
+            if self.command == "POST" and action == "match":
+                books.match(line, body)
+                return {"message": "The transaction has been matched."}
+            if self.command == "POST" and action == "categorize":
+                books.categorize(line, "/".join(parts[3:]), body)
+                return {"message": "The transaction is now categorized."}
+            if self.command == "POST" and action in ("exclude", "restore"):
+                line["status"] = "excluded" if action == "exclude" else "uncategorized"
+                return {"message": f"The transaction has been {action}d."}
+        if self.command == "POST" and parts[1:] in (["unmatch"], ["uncategorize"]):
+            books.release(parts[0], params, parts[1])
+            return {"message": f"The transaction has been {parts[1].removesuffix('e')}ed."}
+        return None
 
     @staticmethod
     def _own_number(module, params: dict, body: dict, old: dict | None) -> None:
@@ -1540,11 +1764,11 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _bank_accounts(self, books: Books) -> list[dict]:
         sums = books._balances("", "9")
-        rows = [
-            a
-            for a in books.table("books", "chartofaccounts").values()
-            if a["account_type"] in ("bank", "cash", "credit_card")
-        ]
+        rows = [a for a in books.table("books", "chartofaccounts").values() if a["account_type"] in BANKS]
+
+        def waiting(account: dict) -> list[dict]:
+            mine = (r for r in books.lines.values() if r["account_id"] == account["account_id"])
+            return [r for r in mine if r["status"] == "uncategorized"]
 
         def balance(account: dict) -> float:
             """In its own currency. What is owed on a credit card is positive, as in the real one."""
@@ -1559,7 +1783,7 @@ class _Handler(BaseHTTPRequestHandler):
                 **a,
                 "balance": balance(a),
                 "bcy_balance": sums.get(a["account_id"], 0.0) * (-1 if a["account_type"] == "credit_card" else 1) + 0.0,
-                "uncategorized_transactions": 0,
+                "uncategorized_transactions": len(waiting(a)),
             }
             for a in rows
         ]

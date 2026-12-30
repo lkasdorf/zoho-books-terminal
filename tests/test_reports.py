@@ -16,6 +16,14 @@ START, END = date(2026, 1, 1), date(2026, 5, 31)
 VENDOR, CUSTOMER = ("K013", "Hafenblick Immobilien"), ("K002", "Kilima Handels Ltd")
 
 
+@pytest.fixture(autouse=True)
+def all_booked(zoho):
+    """Nothing waits at the bank, or every statement would begin with a warning about it."""
+    kept = dict(zoho.of("muster").lines)
+    zoho.of("muster").lines.clear()
+    return kept
+
+
 @pytest.mark.parametrize("key", REPORTS)
 def test_every_report_has_rows(muster, key):
     who = {"vendoraccount": VENDOR, "customeraccount": CUSTOMER, "payer": CUSTOMER}
@@ -241,6 +249,16 @@ def test_what_the_bank_sent_but_nobody_booked_does_not_count(muster, monkeypatch
     altered(monkeypatch, muster.client, lambda rows: rows + extra)
     table = statement(muster)
     assert table.rows == whole.rows and "1 Bankumsatz ist in Zoho noch nicht verbucht" in " ".join(table.notes)
+
+
+def test_the_lines_left_out_by_zoho_are_counted_too(muster, zoho, all_booked):
+    whole = statement(muster)
+    zoho.of("muster").lines.update(all_booked)
+    zoho.seen.clear()
+    table = statement(muster, date(2026, 5, 1), date(2026, 6, 10))  # not those of another account or a later day
+    assert "5 Bankumsätze sind in Zoho noch nicht verbucht" in table.notes[0]
+    assert sum(s.params.get("filter_by") == "Status.Uncategorized" for s in zoho.seen) == 1
+    assert statement(muster, START, date(2026, 5, 1)).notes == [] and statement(muster).rows == whole.rows
 
 
 def test_a_statement_without_the_balance_sheet_says_so(muster, monkeypatch):
