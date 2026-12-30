@@ -21,7 +21,7 @@ from zohoterm.modules import MENU, MODULES
 from zohoterm.secrets import SecretsError
 from zohoterm.ui import booking, cashchart
 from zohoterm.ui.app import CompanyScreen, LogScreen, MenuScreen, ReportScreen, ZohoTerminal
-from zohoterm.ui.booking import FormScreen, LineDialog, MailScreen, PreviewScreen, SetOffScreen
+from zohoterm.ui.booking import FormScreen, LineDialog, MailScreen, PreviewScreen, RefundScreen, SetOffScreen
 from zohoterm.ui.dialogs import ChoiceDialog, MenuDialog, PeriodDialog, QueryDialog, TextDialog, TextView
 from zohoterm.ui.lists import ListScreen, ReceiptScreen, RecordScreen, SearchScreen
 
@@ -2196,6 +2196,108 @@ async def test_several_entries_are_undone_one_by_one(writing, zoho):
     await ui.type("muster", "enter")
     assert "stimmt überein" in ui.shown("#warnings"), ui.shown("#warnings")
     assert [r["invoice_id"] for r in credit["invoices"]] == [parts[0]["invoice_id"]]
+
+
+async def pick(ui, title):
+    """Choose this from the box behind F9."""
+    await ui.keys("f9")
+    titles = [text for _, text in ui.screen.actions]
+    await ui.keys(*["down"] * titles.index(title), "enter")
+
+
+async def test_a_credit_note_is_refunded_changed_and_opened_again(writing, zoho):
+    ui = writing
+    number = next(r for r in credits_of(zoho) if "-004" in r)
+    await on_credit(ui, "1.4", number)
+    assert "E Erstatten" in ui.shown("#codes")
+    await ui.keys("e", "enter")
+    assert isinstance(ui.screen, RefundScreen) and f"{number} erstatten" in ui.top()
+    assert "davon offen 90,00" in ui.shown("#facts") and ui.screen.query_one("#f-amount", Input).value == "90,00"
+    await ui.keys("f2")
+    assert "Bezahlt über fehlt" in ui.message()
+    ui.screen.query_one("#f-account", Input).value = "1002"
+    ui.screen.query_one("#f-amount", Input).value = "30"
+    await ui.keys("f2")
+    assert isinstance(ui.screen, PreviewScreen) and "60,00 USD" in ui.shown("#fields-view"), ui.message()
+    await ui.type("muster", "enter")
+    assert "stimmt überein" in ui.shown("#warnings"), ui.shown("#warnings")
+    assert "F10" not in ui.shown("#ask")  # a file belongs to the credit note, not to its refund
+    await ui.keys("f12")
+    assert isinstance(ui.screen, ListScreen)
+    assert next(r["balance"] for r in ui.screen.rows if r["creditnote_number"] == number) == 60
+
+    await ui.keys("f12")
+    await on_credit(ui, "1.4", number)
+    await ui.keys("5", "enter")
+    assert isinstance(ui.screen, RecordScreen)
+    place = [s.key for s in ui.screen.module.sections].index("creditnote_refunds")
+    (row,) = ui.rows(f"#section-{place}")
+    assert row[1:] == ["Bank Transfer", "30,00"]
+    await ui.keys("f9")
+    assert "Verrechnung lösen" not in [text for _, text in ui.screen.actions]  # only money has gone out
+    await ui.keys("f12")
+    await pick(ui, "Erstattung ändern")
+    assert isinstance(ui.screen, RefundScreen) and "Erstattung ändern" in ui.top()
+    assert ui.screen.query_one("#f-account", Input).value == ""  # Zoho does not name it
+    ui.screen.query_one("#f-account", Input).value = "1002"
+    ui.screen.query_one("#f-amount", Input).value = "50"
+    await ui.keys("f2")
+    await ui.type("muster", "enter")
+    assert "stimmt überein" in ui.shown("#warnings"), ui.shown("#warnings")
+    await ui.keys("f12")
+    assert ui.rows(f"#section-{place}")[0][-1] == "50,00"
+
+    await pick(ui, "Erstattung löschen")
+    assert isinstance(ui.screen, PreviewScreen) and "Danach offen" in ui.shown("#fields-view")
+    await ui.type("muster löschen", "enter")
+    assert "nicht mehr vorhanden" in ui.shown("#warnings"), ui.shown("#warnings")
+    await ui.keys("f12")
+    assert isinstance(ui.screen, RecordScreen)  # the credit note itself is still there
+    assert not ui.screen.query_one(f"#section-{place}").display
+    assert ui.screen.record["balance"] == 90
+    await ui.keys("f9")
+    assert "Erstattung löschen" not in [text for _, text in ui.screen.actions]
+    assert [w.method for w in zoho.writes()] == ["POST", "PUT", "DELETE"]
+
+
+async def test_one_of_several_refunds_is_chosen(writing, zoho):
+    ui, books = writing, zoho.of("muster")
+    credit = next(r for r in books.table("books", "vendorcredits").values() if "-004" in r["vendor_credit_number"])
+    for amount in (4000, 1000):
+        body = {"date": "2026-06-12", "amount": amount, "account_id": "A1001", "refund_mode": "Cash"}
+        books.refund("vendorcredits", credit, body)
+    await on_credit(ui, "2.5", credit["vendor_credit_number"])
+    await pick(ui, "Erstattung löschen")
+    assert isinstance(ui.screen, MenuDialog) and len(ui.screen.actions) == 2
+    await ui.keys("f12")
+    assert isinstance(ui.screen, ListScreen)
+    await pick(ui, "Erstattung ändern")
+    chosen = next(i for i, (_, text) in enumerate(ui.screen.actions) if "1.000,00" in text)
+    await ui.keys(*["down"] * chosen, "enter")
+    assert ui.screen.query_one("#f-amount", Input).value == "1.000,00"
+    assert ui.screen.query_one("#f-account", Input).value == "1001_Hausbank"
+
+
+async def test_what_cannot_be_refunded(ui, zoho):
+    await on_credit(ui, "1.4", next(r for r in credits_of(zoho) if "-005" in r))  # a draft
+    await ui.keys("e", "enter")
+    assert isinstance(ui.screen, ListScreen) and "nur offene Gutschriften" in ui.message()
+    await ui.keys("f12")
+    await on_credit(ui, "1.4", next(r for r in credits_of(zoho) if "-001" in r))  # used up by an invoice
+    await pick(ui, "Erstattung löschen")  # the row of the list cannot tell yet
+    assert isinstance(ui.screen, ListScreen) and "nichts erstattet" in ui.message()
+    await ui.keys("5", "enter", "f9")
+    assert not {"Erstattung erfassen", "Erstattung ändern", "Erstattung löschen"} & {t for _, t in ui.screen.actions}
+
+
+async def test_a_credit_note_opens_without_the_list_of_its_refunds(ui, zoho):
+    books = zoho.of("muster")
+    credit = next(r for r in books.table("books", "creditnotes").values() if "-004" in r["creditnote_number"])
+    books.refund("creditnotes", credit, {"date": "2026-06-12", "amount": 30, "from_account_id": "A1002"})
+    zoho.faults.append(Fault("http_500", "GET", "refunds", times=9))
+    await on_credit(ui, "1.4", credit["creditnote_number"])
+    await ui.keys("5", "enter")
+    assert "60,00" in ui.shown("#head") and "Erstattungen ließen sich nicht laden" in ui.message()
 
 
 async def test_a_credit_note_by_mail(writing, zoho):

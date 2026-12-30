@@ -21,7 +21,7 @@ from zohoterm import bank, cashflow, i18n, modules, reports, values, writes
 from zohoterm.config import ConfigError, Settings, load_settings, save_language, save_settings, settings_file
 from zohoterm.english import ENGLISH, MANY
 from zohoterm.export import save
-from zohoterm.forms import CHARGES, FORMS, OFFSETS, SET_OFF_NOTE, SETTLED_NOTE, delete_plan
+from zohoterm.forms import CHARGES, FORMS, OFFSETS, REFUNDED_NOTE, REFUNDS, SET_OFF_NOTE, SETTLED_NOTE, delete_plan
 from zohoterm.mail import LETTERS
 from zohoterm.modules import LISTS as MODULES_AND_LISTS
 from zohoterm.modules import MENU, Column
@@ -64,7 +64,7 @@ def declared() -> set[str]:
             for value in thing:
                 walk(value)
 
-    described = (MODULES_AND_LISTS, MENU, FORMS, OFFSETS, bank.OUT, bank.IN, LETTERS, reports.REPORTS)
+    described = (MODULES_AND_LISTS, MENU, FORMS, OFFSETS, REFUNDS, bank.OUT, bank.IN, LETTERS, reports.REPORTS)
     for thing in (*described, screens.LogScreen, lists.SearchScreen, bank_screens.MatchScreen):
         walk(getattr(thing, "COLUMNS", thing))
     found.update(title for title, _ in MENU)
@@ -72,7 +72,7 @@ def declared() -> set[str]:
         found.update(texts.values())
     found.update(cashflow.MONTHS)
     found.update(bank.COLUMNS)
-    found.update((booking.UNSURE, booking.UNSENT, SET_OFF_NOTE, SETTLED_NOTE))
+    found.update((booking.UNSURE, booking.UNSENT, SET_OFF_NOTE, SETTLED_NOTE, REFUNDED_NOTE))
     return found - {""}
 
 

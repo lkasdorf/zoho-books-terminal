@@ -111,6 +111,9 @@ EXPENSE_LINES = Section("line_items", "Positionen", (
 JOURNAL_LINES = Section("line_items", "Buchungszeilen", (
     _c("account_name", "Konto", 32), _c("description", "Beschreibung", 38), _c("debit_or_credit", "S/H", 7),
     _c("amount", "Betrag", 16, "amount"), _c("customer_name", "Kontakt", 20)))
+REFUND_COLUMNS = (
+    _c("date", "Datum", 10, "date"), _c("refund_mode", "Zahlart", 16), _c("reference_number", "Referenz", 20),
+    _c("description", "Beschreibung", 30), _c("amount_fcy|amount", "Betrag", 16, "amount"))
 DOCUMENTS = Section("documents", "Belege", (_c("file_name", "Datei", 60), _c("file_size_formatted", "Größe", 10)))
 
 MODULES: dict[str, Module] = {m.key: m for m in (
@@ -175,7 +178,8 @@ MODULES: dict[str, Module] = {m.key: m for m in (
                  _c("sub_total", "Netto", 0, "amount"), _c("tax_total", "Steuer", 0, "amount"),
                  _c("total", "Gesamt", 0, "amount"), _c("balance", "Offen", 0, "amount"), _c("notes", "Notiz", 0)),
            sections=(SALES_LINES, Section("invoices", "Verrechnet mit", (
-               _c("invoice_number", "Rechnung", 20), _c("amount", "Betrag", 16, "amount"))), DOCUMENTS),
+               _c("invoice_number", "Rechnung", 20), _c("amount", "Betrag", 16, "amount"))),
+               Section("creditnote_refunds", "Erstattungen", REFUND_COLUMNS), DOCUMENTS),
            params=ALL, filters=_status("All", "Draft", "Open", "Closed", "Void"), dates="date",
            sorts=(("date", "Datum"), ("creditnote_number", "Nummer"), ("customer_name", "Kunde"), ("total", "Gesamt"),
                   ("balance", "Offen")),
@@ -293,7 +297,8 @@ MODULES: dict[str, Module] = {m.key: m for m in (
                  _c("balance", "Offen", 0, "amount"), _c("notes", "Notiz", 0)),
            sections=(BILL_LINES, Section("bills_credited", "Verrechnet mit", (
                _c("date", "Datum", 10, "date"), _c("bill_number", "Eingangsrechnung", 20),
-               _c("amount", "Betrag", 16, "amount"))), DOCUMENTS),
+               _c("amount", "Betrag", 16, "amount"))),
+               Section("vendor_credit_refunds", "Erstattungen", REFUND_COLUMNS), DOCUMENTS),
            params=ALL, filters=_status("All", "Draft", "Open", "Closed", "Void"), dates="date",
            sorts=(("date", "Datum"), ("vendor_credit_number", "Nummer"), ("vendor_name", "Lieferant"),
                   ("total", "Gesamt"), ("balance", "Offen")),
