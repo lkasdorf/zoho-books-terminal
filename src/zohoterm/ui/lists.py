@@ -413,7 +413,7 @@ class RecordActions:
         if module.attachment:
             out.append(("8", self.receipt_word()))
         if module.pdf:
-            out.append(("pdf", "PDF speichern"))
+            out.append(("pdf", t("PDF speichern")))
         if module.mail and row.get("status") != "void":
             out.append(("7", t(CODES["7"])))
         if module.key == "estimates" and row.get("status") != "invoiced":

@@ -1081,6 +1081,7 @@ ENGLISH: dict[str, str] = {
     "Diese Rechnung ist nicht offen": "This one is not open",
     "Export läuft ...": "Exporting ...",
     "Gespeichert: {}": "Saved: {}",
+    "PDF speichern": "Save PDF",
     "PDF wird geholt ...": "Fetching the PDF ...",
     "Datei wird geholt ...": "Fetching the file ...",
     "Belege: {} {}": "Receipts: {} {}",

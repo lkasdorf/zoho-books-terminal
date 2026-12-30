@@ -91,8 +91,14 @@ DETAIL_ONLY = (
 )
 # what the documentation of a single credit note leaves out
 UNNAMED = ("sub_total", "tax_total", "is_inclusive_tax", "is_emailed", "last_modified_time", "mailed")
+SALES = "A4000"  # for the lines of an invoice or a credit note that name no account
 # numbers that Zoho counts by itself here, so that one of its own has to be announced
-COUNTED = {"estimates": "Estimate", "creditnotes": "Credit note", "vendorcredits": "Vendor credit"}
+COUNTED = {
+    "invoices": "Invoice",
+    "estimates": "Estimate",
+    "creditnotes": "Credit note",
+    "vendorcredits": "Vendor credit",
+}
 
 
 @dataclass(frozen=True)
@@ -620,14 +626,16 @@ class Books:
             accounts.append({**body, "bank_account_id": str(self.next_id)})
         record["last_modified_time"] = self._stamp()
 
-    def _lines(self, body: dict, key: str, id_key: str = "line_item_id") -> tuple[float, float]:
-        """Fill in the lines; returns net and tax."""
+    def _lines(self, body: dict, key: str, id_key: str = "line_item_id", account: str = "") -> tuple[float, float]:
+        """Fill in the lines, with the account for those that name none; returns net and tax."""
         self._must(body, "line_items")
         net = tax = 0.0
         gross = bool(body.get("is_inclusive_tax"))
         lines = []
         for order, line in enumerate(body["line_items"], 1):
             line = dict(line)
+            if account and not line.get("account_id"):
+                line["account_id"] = account
             self._known("chartofaccounts", line.get("account_id"), "Account")
             self._known("settings/taxes", line.get("tax_id"), "Tax")
             amount = (
@@ -670,7 +678,7 @@ class Books:
             if row is not old and row[number] == body[number] and row[f"{party}_id"] == body[f"{party}_id"]:
                 raise Refusal(400, 13011, f"{body[number]} has already been used.")
         quote = self._quote_behind(body) if path == "invoices" and old is None else None
-        net, tax = self._lines(body, "rate")
+        net, tax = self._lines(body, "rate", account=SALES if party == "customer" else "")
         paid = round(old["total"] - old["balance"], 2) if old else 0.0
         body.update(
             {
@@ -747,7 +755,7 @@ class Books:
         number = body.get(name) or (old or {}).get(name) or f"{prefix}-AUTO-{self._number(path):03}"
         if any(row is not old and row[name] == number for row in self.table("books", path).values()):
             raise Refusal(400, 13011, f"{number} has already been used.")
-        net, tax = self._lines(body, "rate")
+        net, tax = self._lines(body, "rate", account=SALES if party == "customer" else "")
         entries = (old or {}).get(offset.entries, [])
         used = round(sum(r["amount"] for r in entries), 2)
         sums = self._total(body, net, tax)

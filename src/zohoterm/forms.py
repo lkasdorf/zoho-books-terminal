@@ -1625,6 +1625,7 @@ def _invoice(form: FormSpec, values: dict, lines: list[dict], masters: Masters, 
         [*offer, *sums, *shown],
         _same_document("invoices", customer, number, day, total, "void"),
         (*notes, *later),
+        _own_number(number, (old or {}).get("invoice_number")),
         source=source,
     )
 
