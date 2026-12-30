@@ -8,6 +8,11 @@ It copies what is known about the real one:
 - deleting a payment reopens its bills
 - the mail of a quote comes without "data" around it, that of an invoice with it
 - an invoice made with invoiced_estimate_id marks its quote as invoiced
+- the record of a credit note lacks the net sum, the kind of its prices, whether it was mailed and
+  last_modified_time, its list has the last two; the mail of one comes as a list with one entry
+- a credit goes to invoices or bills by amount_applied only, and never more than is open on either side
+- the list of vendor credits takes no vendor_id, and they have neither mails nor files
+What Zoho does with a credit that is already set off when it is deleted or voided is a guess.
 Faults can be switched on for the tests, see Fault.
 """
 
@@ -77,12 +82,34 @@ DETAIL_ONLY = (
     "bank_accounts",
     "terms",
     "bills",
+    "bills_credited",
     "is_inclusive_tax",
     "sub_total",
     "tax_total",
     "write_off_amount",
     "write_off_day",
 )
+# what the documentation of a single credit note leaves out
+UNNAMED = ("sub_total", "tax_total", "is_inclusive_tax", "is_emailed", "last_modified_time", "mailed")
+# numbers that Zoho counts by itself here, so that one of its own has to be announced
+COUNTED = {"estimates": "Estimate", "creditnotes": "Credit note", "vendorcredits": "Vendor credit"}
+
+
+@dataclass(frozen=True)
+class Offset:
+    """Where a credit goes to, and the names of the entries that say so."""
+
+    doc: str
+    party: str
+    number: str
+    entries: str  # in the record of the credit
+    row_id: str
+
+
+OFFSETS = {
+    "creditnotes": Offset("invoice", "customer", "creditnote_number", "invoices", "creditnote_invoice_id"),
+    "vendorcredits": Offset("bill", "vendor", "vendor_credit_number", "bills_credited", "vendor_credit_bill_id"),
+}
 SEARCHED = (
     "invoice_number",
     "bill_number",
@@ -98,6 +125,8 @@ SEARCHED = (
     "payee",
     "report_name",
     "estimate_number",
+    "creditnote_number",
+    "vendor_credit_number",
 )
 
 
@@ -167,10 +196,13 @@ class Books:
                     if "pay" in row:
                         self._fill_payment(path, row)
                     wish, written_off = row.get("status"), row.pop("written_off", "")
+                    covers = row.pop("covers", None)  # which invoice or bill a credit has paid the rest of
                     record = self.create(product, path, row)
-                    if wish and path in ("invoices", "bills", "estimates"):
+                    if wish and path in ("invoices", "bills", "estimates", *OFFSETS):
                         record["status"] = wish
                         self._settle(path, record)
+                    if covers is not None:
+                        self._cover(path, record, covers)
                     if written_off:
                         self.write_off(record["invoices"][0]["invoice_id"], written_off)
                     if record["documents"]:
@@ -186,6 +218,13 @@ class Books:
         paid = list(self.table("books", doc + "s").values())[row.pop("pay")]
         row["amount"] = round(paid["total"] - row.pop("short", 0), 2)
         row[doc + "s"] = [{f"{doc}_id": paid[f"{doc}_id"], "amount_applied": row["amount"]}]
+
+    def _cover(self, path: str, record: dict, index: int) -> None:
+        doc = OFFSETS[path].doc
+        open_one = list(self.table("books", doc + "s").values())[index]
+        amount = min(open_one["balance"], record["balance"])
+        part = {f"{doc}_id": open_one[f"{doc}_id"], "amount_applied": amount}
+        self.set_off(path, record, {doc + "s": [part]}, record["date"])
 
     def write_off(self, invoice_id: str, day: str) -> None:
         """Give up what is still open of an invoice. Only the ledger says when, as in the real one."""
@@ -221,6 +260,9 @@ class Books:
                 record["status"] = "expired" if str(record["expiry_date"] or "9") < self.today.isoformat() else "sent"
             return
         if record.get("status") in ("draft", "void"):
+            return
+        if path in OFFSETS:
+            record["status"] = "open" if record["balance"] > 0.005 else "closed"
             return
         if record["balance"] <= 0.005:
             record["balance"], record["status"] = 0.0, "paid"
@@ -271,6 +313,8 @@ class Books:
                 paid["payments"] = [p for p in paid.get("payments", []) if p["payment_id"] != record_id]
                 self._last_payment(paid)
                 self._settle(doc + "s", paid)
+        if path in OFFSETS:
+            self._release(path, record)
         del self.table(product, path)[record_id]
 
     def set_status(self, path: str, record_id: str, action: str) -> None:
@@ -278,15 +322,85 @@ class Books:
         record["status"] = {
             "open": "open",
             "void": "void",
+            "draft": "draft",
             "sent": "sent",
             "active": "active",
             "inactive": "inactive",
             "accepted": "accepted",
             "declined": "declined",
         }[action]
-        if path in ("bills", "invoices", "estimates") and action != "void":
+        if path in OFFSETS and action == "void":
+            self._release(path, record)
+        if path in ("bills", "invoices", "estimates", *OFFSETS) and action != "void":
             self._settle(path, record)
         record["last_modified_time"] = self._stamp()
+
+    # --- credits against invoices and bills ---
+
+    def set_off(self, path: str, credit: dict, body: dict, day: str) -> None:
+        offset, parts = OFFSETS[path], []
+        doc, party = offset.doc, f"{offset.party}_id"
+        if credit["status"] != "open":
+            raise Refusal(400, 12001, f"Only an open {COUNTED[path].lower()} can be applied.")
+        self._must(body, doc + "s")
+        for part in body[doc + "s"]:
+            paid, amount = self.record("books", doc + "s", str(part.get(f"{doc}_id"))), _num(part.get("amount_applied"))
+            if amount <= 0:
+                raise Refusal(400, 4, "Invalid value passed for amount_applied")
+            if paid[party] != credit[party] or paid["currency_id"] != credit["currency_id"]:
+                raise Refusal(400, 12002, f"The {doc} is not one of this {offset.party} in this currency.")
+            if paid["status"] in ("draft", "void") or amount > paid["balance"] + 0.005:
+                raise Refusal(400, 24016, "The amount entered is more than the balance due.")
+            parts.append((paid, amount))
+        if sum(amount for _, amount in parts) > credit["balance"] + 0.005:
+            raise Refusal(400, 12003, "The amount entered is more than the credits available.")
+        for paid, amount in parts:
+            self.next_id += 1
+            credit[offset.entries].append(
+                {
+                    offset.row_id: str(self.next_id),
+                    f"{doc}_id": paid[f"{doc}_id"],
+                    f"{doc}_number": paid[f"{doc}_number"],
+                    "date": day,
+                    "amount": amount,
+                }
+            )
+            self._move(path, credit, paid, amount)
+
+    def _move(self, path: str, credit: dict, paid: dict, amount: float) -> None:
+        """This much from the credit to the invoice or bill, or back if it is negative."""
+        for kind, record in ((path, credit), (OFFSETS[path].doc + "s", paid)):
+            record["balance"] = round(record["balance"] - amount, 2)
+            self._settle(kind, record)
+            record["last_modified_time"] = self._stamp()
+
+    def undo(self, path: str, credit: dict, row_id: str) -> None:
+        offset = OFFSETS[path]
+        row = next((r for r in credit[offset.entries] if r[offset.row_id] == row_id), None)
+        if row is None:
+            raise Refusal(404, 1002, "Resource does not exist.")
+        credit[offset.entries].remove(row)
+        paid = self.record("books", offset.doc + "s", row[f"{offset.doc}_id"])
+        self._move(path, credit, paid, -row["amount"])
+
+    def _release(self, path: str, credit: dict) -> None:
+        for row in list(credit[OFFSETS[path].entries]):
+            self.undo(path, credit, row[OFFSETS[path].row_id])
+
+    @staticmethod
+    def entries(path: str, credit: dict) -> dict:
+        """What a credit was set off against, as the path below its record says it."""
+        rows = credit[OFFSETS[path].entries]
+        if path == "vendorcredits":
+            return {"bills_credited": rows}
+        names = ("creditnote_id", "creditnote_number")
+        rows = [
+            {k: v for k, v in r.items() if k != "amount"}
+            | {k: credit[k] for k in names}
+            | {"credited_amount": r["amount"]}
+            for r in rows
+        ]
+        return {"invoices_credited": rows}
 
     # --- mail: nothing leaves this machine, it is only noted ---
 
@@ -330,6 +444,36 @@ class Books:
             "error_list": [],
             "customer_id": quote["customer_id"],
         }
+
+    def credit_draft(self, credit: dict) -> dict:
+        """The mail of a credit note, with only those fields that Zoho documents for it."""
+        number, company = credit["creditnote_number"], COMPANIES[self.company].name
+        persons = self.table("books", "contacts")[credit["customer_id"]]["contact_persons"]
+        return {
+            "subject": f"Credit note {number} from {company}",
+            "body": f"<p>Dear {persons[0]['first_name']} {persons[0]['last_name']},</p>"
+            f"<p>Credit note <b>{number}</b> for {credit['currency_code']} {credit['total']:,.2f} is attached.</p>"
+            f"<p>Regards,<br>{company}</p>",
+            "to_contacts": [{**p, "selected": p["is_primary_contact"]} for p in persons],
+            "from_emails": [{"user_name": company, "email": "demo@terminal.example", "selected": True}],
+            "file_name": f"{number}.pdf",
+            "error_list": [],
+        }
+
+    def send_credit(self, credit: dict, body: dict) -> None:
+        """Whether a draft becomes valid by this is not documented, here it stays one."""
+        self._must(body, "to_mail_ids")
+        self.mails.append({**body, "creditnote_number": credit["creditnote_number"]})
+        self.next_id += 1
+        mail = {
+            "mailhistory_id": str(self.next_id),
+            "from": "demo@terminal.example",
+            "to_mail_ids": ", ".join(body["to_mail_ids"]),
+            "subject": body.get("subject") or "",
+            "date": self.today.isoformat(),
+        }
+        credit["mailed"].insert(0, mail)
+        credit["is_emailed"], credit["last_modified_time"] = True, self._stamp()
 
     def reminder_draft(self, invoice: dict) -> dict:
         self._remindable(invoice)
@@ -390,6 +534,8 @@ class Books:
             "invoices": self._document,
             "bills": self._document,
             "estimates": self._estimate,
+            "creditnotes": self._credit,
+            "vendorcredits": self._credit,
             "expenses": self._expense,
             "journals": self._journal,
             "vendorpayments": self._payment,
@@ -590,6 +736,39 @@ class Books:
             is_emailed=(old or body).get("is_emailed", False),
             **self._total(body, net, tax),
         )
+        self._settle(path, body)
+        return body
+
+    def _credit(self, path: str, body: dict, old: dict | None) -> dict:
+        offset, prefix = OFFSETS[path], "GS" if path == "creditnotes" else "LG"
+        party, name = offset.party, offset.number
+        self._must(body, f"{party}_id", *(("date",) if party == "customer" else ()))
+        self._known("contacts", body[f"{party}_id"], party.capitalize())
+        number = body.get(name) or (old or {}).get(name) or f"{prefix}-AUTO-{self._number(path):03}"
+        if any(row is not old and row[name] == number for row in self.table("books", path).values()):
+            raise Refusal(400, 13011, f"{number} has already been used.")
+        net, tax = self._lines(body, "rate")
+        entries = (old or {}).get(offset.entries, [])
+        used = round(sum(r["amount"] for r in entries), 2)
+        sums = self._total(body, net, tax)
+        if sums["total"] < used - 0.005:
+            raise Refusal(400, 12004, "The total is less than the credits already applied.")
+        draft = bool(body.pop("is_draft", False)) and party == "customer"
+        body.setdefault("date", self.today.isoformat())
+        body.update(
+            {
+                f"{party}_name": self._name("contacts", body[f"{party}_id"], "contact_name"),
+                name: number,
+                **sums,
+                "balance": round(sums["total"] - used, 2),
+                offset.entries: entries,
+                "status": (old or {}).get("status") or ("draft" if draft else "open"),
+            }
+        )
+        if party == "customer":
+            body["is_emailed"] = (old or body).get("is_emailed", False)
+            body["mailed"] = (old or {}).get("mailed", [])
+            body["template_name"] = "Standard" if body.get("template_id") else ""
         self._settle(path, body)
         return body
 
@@ -804,6 +983,20 @@ class Books:
                     r["bill_number"],
                     r["vendor_name"],
                     [("A3000", -r["total"]), *parts, ("A3020", r["tax_total"])],
+                )
+        for path, due, sign in (("creditnotes", "A1200", -1), ("vendorcredits", "A3000", 1)):
+            offset = OFFSETS[path]
+            for r in self.table("books", path).values():
+                if r["status"] in ("draft", "void"):
+                    continue
+                parts = [(ln["account_id"], -sign * ln["item_total"]) for ln in r["line_items"]]
+                post(
+                    r,
+                    r["date"],
+                    MODULES[path].id_field.removesuffix("_id"),
+                    r[offset.number],
+                    r[f"{offset.party}_name"],
+                    [(due, sign * r["total"]), *parts, ("A3020", -sign * r["tax_total"])],
                 )
         for r in self.table("books", "expenses").values():
             share = r["sub_total"] / (sum(_num(ln["amount"]) for ln in r["line_items"]) or 1)
@@ -1261,12 +1454,21 @@ class _Handler(BaseHTTPRequestHandler):
                 return 200, {**ok, **books.quote_draft(record)}, ""
             books.send_quote(record, body or {})
             return 200, {**ok, "message": "Your estimate has been sent."}, ""
+        if module.path == "creditnotes" and action == "emailhistory" and self.command == "GET":
+            return 200, {**ok, "email_history": record["mailed"]}, ""
+        if module.path == "creditnotes" and action == "email":
+            if self.command == "GET":
+                return 200, {**ok, "data": [books.credit_draft(record)]}, ""
+            books.send_credit(record, body or {})
+            return 200, {**ok, "message": "Your credit note has been sent."}, ""
+        if module.path in OFFSETS and action.split("/")[0] == OFFSETS[module.path].doc + "s":
+            return self._offsets(books, module.path, record, action.partition("/")[2], body or {}, ok)
         if module.path == "invoices" and action == "paymentreminder":
             if self.command == "GET":
                 return 200, {**ok, "data": books.reminder_draft(record)}, ""
             books.remind(record, body or {})
             return 200, {**ok, "message": "Your payment reminder has been sent."}, ""
-        if action.split("/")[0] in ("attachment", "receipt", "documents"):
+        if action.split("/")[0] in ("attachment", "receipt", "documents") and module.path != "vendorcredits":
             return self._attachment(books, module, record, action, files, ok)
         if self.command == "POST" and action.removeprefix("status/") in (
             "open",
@@ -1276,6 +1478,7 @@ class _Handler(BaseHTTPRequestHandler):
             "declined",
             "active",
             "inactive",
+            *(("draft",) if module.path == "creditnotes" else ()),
         ):
             books.set_status(module.path, record_id, action.removeprefix("status/"))
             return 200, ok, ""
@@ -1283,11 +1486,22 @@ class _Handler(BaseHTTPRequestHandler):
 
     @staticmethod
     def _own_number(module, params: dict, body: dict, old: dict | None) -> None:
-        """Quotes are counted by Zoho here, so a number of one's own has to be announced."""
-        number = body.get("estimate_number") if module.path == "estimates" else None
-        if number and number != (old or {}).get("estimate_number"):
+        """Zoho counts some documents by itself here, so a number of one's own has to be announced."""
+        number = body.get(module.name_field) if module.path in COUNTED else None
+        if number and number != (old or {}).get(module.name_field):
             if params.get("ignore_auto_number_generation") != "true":
-                raise Refusal(400, 4097, "Estimate numbers are generated automatically.")
+                raise Refusal(400, 4097, f"{COUNTED[module.path]} numbers are generated automatically.")
+
+    def _offsets(self, books: Books, path: str, credit: dict, row_id: str, body: dict, ok: dict) -> tuple:
+        if self.command == "GET" and not row_id:
+            return 200, {**ok, **books.entries(path, credit)}, ""
+        if self.command == "POST" and not row_id:
+            books.set_off(path, credit, body, books.today.isoformat())
+            return 201, {**ok, "message": "Credits have been applied."}, ""
+        if self.command == "DELETE" and row_id:
+            books.undo(path, credit, row_id)
+            return 200, {**ok, "message": "Credits applied have been deleted."}, ""
+        raise Refusal(405, 5, "Method not allowed")
 
     @staticmethod
     def _module(product: str, path: str):
@@ -1303,6 +1517,9 @@ class _Handler(BaseHTTPRequestHandler):
             rows = [e for e in books.table("expense", "expenses").values() if e.get("report_id") == record["report_id"]]
             total = round(sum(e["total"] for e in rows), 2)
             return {**record, "expenses": rows, "total": total, "reimbursable_total": total}
+        if module.path == "creditnotes":
+            named = {k: v for k, v in record.items() if k not in UNNAMED}
+            return {**named, "updated_time": record["last_modified_time"]}
         return {**record, **books.owed(record)} if module.path == "contacts" else record
 
     def _attachment(
@@ -1311,6 +1528,8 @@ class _Handler(BaseHTTPRequestHandler):
         kind = action.split("/")[0]
         store = books.files.setdefault((module.path, record[module.id_field]), [])
         if self.command == "GET":
+            if module.path == "creditnotes" and kind == "attachment":
+                raise Refusal(404, 5, "Invalid URL Passed")
             if not store:
                 raise Refusal(404, 1002, "Attachment not found.")
             wanted = action.split("/")[1] if "/" in action else "D1"
@@ -1370,7 +1589,7 @@ class _Handler(BaseHTTPRequestHandler):
         if module.path == "contacts":
             rows = [self._detail(books, module, r) for r in rows]
         for key in ("contact_type", "vendor_id", "customer_id", "report_id"):
-            if params.get(key):
+            if params.get(key) and (module.path, key) != ("vendorcredits", "vendor_id"):
                 rows = [r for r in rows if str(r.get(key)) == params[key]]
         if params.get("account_id"):
             rows = [
@@ -1407,6 +1626,8 @@ class _Handler(BaseHTTPRequestHandler):
                 reverse=params.get("sort_order") == "D",
             )
         left_out = {*DETAIL_ONLY, "currency_code"} if module.party else DETAIL_ONLY
+        if module.path == "creditnotes":
+            left_out = {*DETAIL_ONLY, "invoices", "mailed"}
         slim = [{k: v for k, v in r.items() if k not in left_out} for r in rows]
         if module.key in ("bills", "expenses", "invoices"):
             slim = [{**row, "has_attachment": bool(r["documents"])} for row, r in zip(slim, rows, strict=True)]

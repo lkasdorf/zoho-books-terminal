@@ -95,6 +95,17 @@ CASES = {
         | {"subject_content": "Umbau", "tax_mode": "netto", "terms": "Festpreis"},
         ({"item": "Schulungstag", "quantity": "2"}, {"name": "Reise", "rate": "120,50", "tax": "VAT"}),
     ),
+    "creditnote": (
+        {"customer": "Kilima", "date": "1.6.26", "tax_mode": "netto", "reference_number": "RE 11", "terms": "Kulanz"},
+        (
+            {"item": "Schulungstag", "quantity": "2", "rate": "100", "tax": "VAT"},
+            {"name": "Reise", "rate": "120,50", "account": "4000"},
+        ),
+    ),
+    "vendorcredit": (
+        {"vendor": "Baobab", "date": "1.6.26", "tax_mode": "netto", "notes": "Leitung gestört"},
+        ({"account": "2030", "rate": "1000", "quantity": "1,5", "tax": "VAT"},),
+    ),
     "customerpayment": (
         {"customer": "Kilima", "date": "12.6.26", "account": "1001", "payment_mode": "Bank Transfer"},
         ({"invoice": f"RE-{date.today().year}-011"},),

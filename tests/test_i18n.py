@@ -21,7 +21,7 @@ from zohoterm import cashflow, i18n, modules, reports, values, writes
 from zohoterm.config import ConfigError, Settings, load_settings, save_language, save_settings, settings_file
 from zohoterm.english import ENGLISH, MANY
 from zohoterm.export import save
-from zohoterm.forms import CHARGES, FORMS, delete_plan
+from zohoterm.forms import CHARGES, FORMS, OFFSETS, SET_OFF_NOTE, delete_plan
 from zohoterm.mail import LETTERS
 from zohoterm.modules import LISTS as MODULES_AND_LISTS
 from zohoterm.modules import MENU, Column
@@ -63,13 +63,14 @@ def declared() -> set[str]:
             for value in thing:
                 walk(value)
 
-    for thing in (MODULES_AND_LISTS, MENU, FORMS, LETTERS, reports.REPORTS, screens.LogScreen, lists.SearchScreen):
+    screen_lists = (screens.LogScreen, lists.SearchScreen)
+    for thing in (MODULES_AND_LISTS, MENU, FORMS, OFFSETS, LETTERS, reports.REPORTS, *screen_lists):
         walk(getattr(thing, "COLUMNS", thing))
     found.update(title for title, _ in MENU)
     for texts in (writes.LABELS, values.BOOKING, booking.LOOKUPS, lists.CODES, CHARGES):
         found.update(texts.values())
     found.update(cashflow.MONTHS)
-    found.update((booking.UNSURE, booking.UNSENT))
+    found.update((booking.UNSURE, booking.UNSENT, SET_OFF_NOTE))
     return found - {""}
 
 
@@ -287,7 +288,7 @@ async def test_no_screen_shows_german(english, group):
 
 async def test_no_form_shows_german(english):
     ui = english
-    for number in ("1.1+", "1.3+", "1.6+", "2.1+", "2.2+", "2.3+", "2.4+", "3.3", "4.1+", "7.1+"):
+    for number in ("1.1+", "1.4+", "1.6+", "2.1+", "2.2+", "2.3+", "2.4+", "2.5+", "3.3", "4.1+", "7.1+"):
         await ui.go(number)
         assert isinstance(ui.screen, FormScreen) and left_over(ui.screen) == [], number
         await ui.keys("f2")

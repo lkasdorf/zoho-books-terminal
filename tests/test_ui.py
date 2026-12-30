@@ -21,7 +21,7 @@ from zohoterm.modules import MENU, MODULES
 from zohoterm.secrets import SecretsError
 from zohoterm.ui import booking, cashchart
 from zohoterm.ui.app import CompanyScreen, LogScreen, MenuScreen, ReportScreen, ZohoTerminal
-from zohoterm.ui.booking import FormScreen, LineDialog, MailScreen, PreviewScreen
+from zohoterm.ui.booking import FormScreen, LineDialog, MailScreen, PreviewScreen, SetOffScreen
 from zohoterm.ui.dialogs import ChoiceDialog, MenuDialog, PeriodDialog, QueryDialog, TextDialog, TextView
 from zohoterm.ui.lists import ListScreen, ReceiptScreen, RecordScreen, SearchScreen
 
@@ -1370,13 +1370,13 @@ async def test_no_way_out_while_booking(writing, zoho, monkeypatch):
 
 
 async def test_every_form_opens_and_closes(ui):
-    for number in ("1.1+", "1.2+", "1.3+", "1.6+", "2.2+", "2.3+", "2.4+", "3.3", "4.1+", "7.1+"):
+    for number in ("1.1+", "1.2+", "1.3+", "1.4+", "1.6+", "2.2+", "2.3+", "2.4+", "2.5+", "3.3", "4.1+", "7.1+"):
         await ui.go(number)
         assert isinstance(ui.screen, FormScreen) and ui.screen.inputs(), number
         assert not ui.screen.query_one("#message").has_class("error"), ui.message()
         await ui.keys("f12")
         assert isinstance(ui.screen, MenuScreen), number
-    await ui.go("1.4+")
+    await ui.go("1.5+")
     assert "nicht erfassen" in ui.message()
 
 
@@ -1819,12 +1819,12 @@ async def test_a_wrong_address_stays_in_the_form(ui):
     assert isinstance(ui.screen, PreviewScreen) and ui.message() == "Vorschau ohne Buchung"
 
 
-async def test_only_invoices_and_quotes_go_by_mail(ui):
+async def test_what_goes_by_mail(ui):
     await ui.go("2.1")
     assert "Mail senden" not in ui.shown("#codes")
     await ui.keys("7", "enter")
-    assert "nur Rechnungen und Angebote" in ui.message()
-    for number in ("1.1", "1.2"):
+    assert "nur Rechnungen, Angebote und Gutschriften" in ui.message()
+    for number in ("1.1", "1.2", "1.4"):
         await ui.keys("f12")
         await ui.go(number)
         assert "7 Mail senden" in ui.shown("#codes")
@@ -1922,6 +1922,177 @@ async def test_convert_and_mail_from_the_record_of_a_quote(writing, zoho):
     assert "GESENDET" in ui.shown("#warnings") and zoho.of("muster").mails[0]["estimate_number"]
     await ui.keys("f12")
     assert next(r["status"] for r in ui.screen.rows if r["estimate_id"] == quote["estimate_id"]) == "sent"
+
+
+# --- credits ---
+
+
+async def on_credit(ui, menu, number):
+    """The cursor on this credit, in the list of customers (1.4) or of vendors (2.5)."""
+    await ui.go(menu)
+    name = ui.screen.module.name_field
+    row = next(i for i, r in enumerate(ui.screen.rows) if r[name] == number)
+    await ui.keys("ctrl+home", *["down"] * row)
+    return ui.screen.rows[row]
+
+
+async def test_enter_and_open_a_credit_note(writing, zoho):
+    ui = writing
+    await ui.go("1.4")
+    await ui.keys("f6")
+    await ui.type("Nordlicht", "enter")
+    assert ui.rows("#lines") == []  # nothing comes from an earlier one
+    await ui.keys("f6")
+    await ui.type("Beratung", "enter")
+    await ui.keys("f2", "f2")
+    assert isinstance(ui.screen, PreviewScreen) and "Entwurf" in ui.shown("#warnings"), ui.message()
+    await ui.type("muster", "enter")
+    assert "stimmt überein" in ui.shown("#warnings"), ui.shown("#warnings")
+    await ui.keys("f12")
+    row = next(i for i, r in enumerate(ui.screen.rows) if r["creditnote_number"] == "GS-AUTO-006")
+    await ui.keys("ctrl+home", *["down"] * row, "f9")
+    titles = [text for _, text in ui.screen.actions]
+    assert "Öffnen (zählt in den Büchern)" in titles and "Verrechnen" not in titles and "Stornieren" not in titles
+    await ui.keys(*["down"] * titles.index("Öffnen (zählt in den Büchern)"), "enter")
+    await ui.type("muster", "enter")
+    assert "stimmt überein" in ui.shown("#warnings") and zoho.writes()[-1].path.endswith("/status/open")
+
+
+async def test_a_credit_is_set_off_and_taken_back(writing, zoho):
+    """The invoice that the credit note names is already in the box."""
+    ui = writing
+    credit = await on_credit(ui, "1.4", number := next(r for r in credits_of(zoho) if "-003" in r))
+    invoice = credit["reference_number"]
+    assert "V Verrechnen" in ui.shown("#codes")
+    await ui.keys("v", "enter")
+    assert isinstance(ui.screen, SetOffScreen) and f"{number} verrechnen" in ui.top()
+    assert "davon offen 300.000,00" in ui.shown("#facts") and "Bleibt offen 0,00" in ui.shown("#sums")
+    (row,) = ui.rows("#lines")
+    assert row[0].startswith(invoice) and row[1] == "300.000,00"
+    await ui.keys("f2")
+    assert isinstance(ui.screen, PreviewScreen) and f"creditnotes/{credit['creditnote_id']}" not in ui.message()
+    assert ui.rows("#plan-lines")[0][2] == "300.000,00"
+    await ui.type("muster", "enter")
+    assert "GEBUCHT" in ui.shown("#warnings") and "stimmt überein" in ui.shown("#warnings")
+    await ui.keys("f12")
+    assert isinstance(ui.screen, ListScreen)
+    assert next(r["status"] for r in ui.screen.rows if r["creditnote_number"] == number) == "closed"
+
+    await ui.keys("f12")
+    await on_credit(ui, "1.4", number)
+    await ui.keys("5", "enter")
+    assert "Verrechnet mit" in "".join(str(w.render()) for w in ui.screen.query(".section"))
+    await ui.keys("f9")
+    titles = [text for _, text in ui.screen.actions]
+    assert "Verrechnen" not in titles
+    await ui.keys(*["down"] * titles.index("Verrechnung lösen"), "enter")
+    assert isinstance(ui.screen, PreviewScreen) and invoice in ui.shown("#fields-view")
+    await ui.type("muster", "enter")
+    assert "stimmt überein" in ui.shown("#warnings")
+    assert [w.method for w in zoho.writes()] == ["POST", "DELETE"]
+
+
+def credits_of(zoho):
+    return [r["creditnote_number"] for r in zoho.of("muster").table("books", "creditnotes").values()]
+
+
+async def test_several_open_bills_are_chosen_from(writing, zoho):
+    ui = writing
+    vendor_credits = zoho.of("muster").table("books", "vendorcredits").values()
+    await on_credit(ui, "2.5", next(r["vendor_credit_number"] for r in vendor_credits if "-004" in str(r)))
+    await ui.keys("v", "enter")
+    assert isinstance(ui.screen, LineDialog)  # nothing says which bill, so it is asked at once
+    await ui.keys("f4")
+    assert isinstance(ui.screen, ChoiceDialog)
+    await ui.keys("enter", "f2")
+    assert isinstance(ui.screen, SetOffScreen) and ui.rows("#lines")[0][1] == "15.000,00"
+    # a lower amount leaves something for the next line
+    await ui.keys("enter")
+    ui.screen.query_one("#f-amount_applied", Input).value = "5000"
+    await ui.keys("f2")
+    assert "Verrechnet 5.000,00   Bleibt offen 10.000,00" in ui.shown("#sums")
+    await ui.keys("f12")
+    assert "nicht gebucht" in ui.message()
+    await ui.keys("f2")
+    await ui.type("muster", "enter")
+    assert "stimmt überein" in ui.shown("#warnings"), ui.shown("#warnings")
+
+
+async def test_what_cannot_be_set_off(ui, zoho):
+    number = next(r for r in credits_of(zoho) if "-005" in r)
+    await on_credit(ui, "1.4", number)
+    await ui.keys("v", "enter")
+    assert isinstance(ui.screen, ListScreen) and "nur offene Gutschriften" in ui.message()
+    await ui.keys("f12")
+    await on_credit(ui, "1.4", next(r for r in credits_of(zoho) if "-002" in r))  # void, nothing left to do
+    await ui.keys("f9")
+    assert not {"Verrechnen", "Verrechnung lösen", "Mail senden"} & {text for _, text in ui.screen.actions}
+    await ui.keys("f12")
+    await ui.keys("f12")
+    await ui.go("1.1")
+    assert "Verrechnen" not in ui.shown("#codes")
+    await ui.keys("v", "enter")
+    assert "nur offene Gutschriften" in ui.message()
+    for invoice in zoho.of("muster").table("books", "invoices").values():
+        invoice["balance"] = 0
+    await ui.keys("f12")
+    await on_credit(ui, "1.4", next(r for r in credits_of(zoho) if "-004" in r))
+    await ui.keys("v", "enter")
+    assert isinstance(ui.screen, ListScreen) and "keine offene Rechnung in USD" in ui.message()
+
+
+async def test_a_credit_for_an_invoice_in_two_steps(writing, zoho):
+    ui = writing
+    await ui.go("1.1")
+    row = next(i for i, r in enumerate(ui.screen.rows) if r["invoice_number"].endswith("-013"))
+    invoice = ui.screen.rows[row]
+    await ui.keys("ctrl+home", *["down"] * row, "f9")
+    titles = [text for _, text in ui.screen.actions]
+    await ui.keys(*["down"] * titles.index("Gutschrift dazu erfassen"), "enter")
+    assert isinstance(ui.screen, FormScreen) and "Gutschrift erfassen" in ui.top()
+    assert invoice["invoice_number"] in ui.shown("#line-title") and len(ui.rows("#lines")) == 2
+    ui.screen.query_one("#lines").focus()
+    await ui.keys("ctrl+home", "f8", "f2")  # only the fee is given back
+    assert isinstance(ui.screen, PreviewScreen) and "zweiter Schritt" in ui.shown("#warnings"), ui.message()
+    await ui.type("muster", "enter")
+    assert "Gutschrift verrechnen" in ui.shown("#ask")
+    await ui.keys("f12")
+    assert isinstance(ui.screen, PreviewScreen) and ui.rows("#plan-lines")[0][0] == invoice["invoice_number"]
+    await ui.type("muster", "enter")
+    assert "stimmt überein" in ui.shown("#warnings"), ui.shown("#warnings")
+    await ui.keys("f12")
+    assert isinstance(ui.screen, ListScreen)
+    now = next(r for r in ui.screen.rows if r["invoice_id"] == invoice["invoice_id"])
+    assert now["balance"] == invoice["balance"] - 35
+
+
+async def test_several_entries_are_undone_one_by_one(writing, zoho):
+    ui, books = writing, zoho.of("muster")
+    credit = next(r for r in books.table("books", "creditnotes").values() if "-004" in r["creditnote_number"])
+    invoices = [r for r in books.table("books", "invoices").values() if r["customer_id"] == "K001" and r["balance"] > 0]
+    parts = [{"invoice_id": r["invoice_id"], "amount_applied": 20} for r in invoices if r["status"] != "draft"]
+    books.set_off("creditnotes", credit, {"invoices": parts}, "2026-06-15")
+    await on_credit(ui, "1.4", credit["creditnote_number"])
+    await ui.keys("f9")
+    titles = [text for _, text in ui.screen.actions]
+    await ui.keys(*["down"] * titles.index("Verrechnung lösen"), "enter")
+    assert isinstance(ui.screen, MenuDialog) and len(ui.screen.actions) == len(parts) == 2
+    await ui.keys("down", "enter")
+    await ui.type("muster", "enter")
+    assert "stimmt überein" in ui.shown("#warnings"), ui.shown("#warnings")
+    assert [r["invoice_id"] for r in credit["invoices"]] == [parts[0]["invoice_id"]]
+
+
+async def test_a_credit_note_by_mail(writing, zoho):
+    ui = writing
+    number = next(r for r in credits_of(zoho) if "-004" in r)
+    await on_credit(ui, "1.4", number)
+    await ui.keys("7", "enter")
+    assert isinstance(ui.screen, MailScreen) and f"{number} per Mail senden" in ui.top()
+    assert "Credit note" in ui.shown("#mail-text") and not ui.screen.query("#f-files")
+    await ui.keys("f2")
+    await ui.type("MUSTER SENDEN", "enter")
+    assert "GESENDET" in ui.shown("#warnings") and "in Zoho gefunden" in ui.shown("#warnings")
 
 
 async def test_a_long_mail_does_not_hide_warnings_and_result(writing, zoho, monkeypatch):

@@ -154,6 +154,70 @@ def _estimates(base: str, other: str, unit: float, rate: float, vat: str, today:
     ]
 
 
+def _credits(base: str, other: str, unit: float, rate: float, vat: str, today: date) -> tuple[list[dict], list[dict]]:
+    """Credit notes for customers and credits from vendors, in every state. The first of each is used up."""
+
+    def day(back: int) -> str:
+        return (today - timedelta(days=back)).isoformat()
+
+    def hours(quantity: float, price: float, text: str, **more) -> dict:
+        line = {"item_id": "I1", "name": "Beratung", "description": text, "rate": price, "quantity": quantity}
+        return line | {"account_id": "A4000"} | more
+
+    tagged = {"tags": [dict(TAG)], "unit": "h", "project_id": "PR1"}
+    given = [
+        ("K003", other, 118, "open", f"RE-{today.year}-006", hours(3, 120.0, "Termin ausgefallen")),
+        ("K003", other, 61, "void", "", hours(1, 120.0, "Doppelt berechnet")),
+        ("K002", base, 24, "open", f"RE-{today.year}-011", hours(2, unit * 1.5, "Nachlass nach Reklamation")),
+        ("K001", other, 11, "open", "", hours(1, 90.0, "Kulanz", **tagged)),
+        ("K001", other, 3, "draft", f"RE-{today.year}-013", hours(4, 120.0, "Weniger Stunden geleistet", **tagged)),
+    ]
+    taken = [
+        ("K011", 112, "open", "SB/4106", "A2010", 0.2, "Zwei Kartons zurück"),
+        ("K011", 70, "void", "", "A2010", 0.1, "Falsch erfasst"),
+        ("K013", 33, "open", "HI/4111", "A2050", 0.9, "Mietminderung wegen Wasserschaden"),
+        ("K012", 8, "open", "", "A2030", 0.15, "Ausfall der Leitung"),
+    ]
+    customers = [
+        {
+            "customer_id": customer,
+            "creditnote_number": f"GS-{today.year}-{n:03}",
+            "date": day(back),
+            "currency_id": f"C-{currency}",
+            "exchange_rate": 1 if currency == base else rate,
+            "is_inclusive_tax": False,
+            "reference_number": reference,
+            "notes": "Bitte bei der nächsten Zahlung abziehen." if status == "open" and n > 1 else "",
+            "terms": "",
+            "template_id": "V3",
+            "status": status,
+            "is_emailed": n == 1,
+            "line_items": [line],
+        }
+        for n, (customer, currency, back, status, reference, line) in enumerate(given, 1)
+    ]
+    vendors = [
+        {
+            "vendor_id": vendor,
+            "vendor_credit_number": f"LG-{today.year}-{n:03}",
+            "date": day(back),
+            "currency_id": f"C-{base}",
+            "exchange_rate": 1,
+            "is_inclusive_tax": bool(vat),
+            "reference_number": reference,
+            "notes": "",
+            "status": status,
+            "line_items": [
+                {"account_id": account, "description": text, "rate": unit * share, "quantity": 1, "tax_id": vat}
+            ],
+        }
+        for n, (vendor, back, status, reference, account, share, text) in enumerate(taken, 1)
+    ]
+    # both have paid the rest of a document that was paid short by the same amount
+    customers[0]["covers"] = vendors[0]["covers"] = 5
+    return customers, vendors
+
+
 def books(company: str, today: date) -> dict[str, list[dict]]:
     """Raw documents per API path, as a person would have entered them."""
     base = "TZS" if company == "muster" else "USD"
@@ -387,6 +451,7 @@ def books(company: str, today: date) -> dict[str, list[dict]]:
         }
         for n in range(1, 4)
     ]
+    customers, vendors = _credits(base, other, unit, rate, vat, today)
     return {
         "settings/currencies": currencies,
         "settings/taxes": taxes,
@@ -438,6 +503,7 @@ def books(company: str, today: date) -> dict[str, list[dict]]:
                 "exchange_rate": invoices[i]["exchange_rate"],
                 # one customer paid a little less, and the rest was written off three weeks later
                 **({"short": 15.0, "written_off": day(200 - 16 * i - 21)} if i == 2 else {}),
+                **({"short": 360.0} if i == 5 else {}),  # a credit note covers the rest
             }
             for i in range(9)
         ],
@@ -448,6 +514,7 @@ def books(company: str, today: date) -> dict[str, list[dict]]:
                 "pay": i,
                 "date": day(200 - 15 * i),
                 "reference_number": f"AUSG-{i + 1}",
+                **({"short": unit * 0.2} if i == 5 else {}),  # and here a vendor credit
                 "paid_through_account_id": "A1001",
                 "currency_id": f"C-{base}",
                 "exchange_rate": 1,
@@ -518,6 +585,8 @@ def books(company: str, today: date) -> dict[str, list[dict]]:
             }
         ],
         "estimates": _estimates(base, other, unit, rate, vat, today),
+        "creditnotes": customers,
+        "vendorcredits": vendors,
     }
 
 

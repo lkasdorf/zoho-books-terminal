@@ -45,7 +45,8 @@ CompanyScreen #codes, CompanyScreen #welcome { height: auto; margin: 1 0; text-a
 FormScreen #lines { height: 1fr; min-height: 4; }
 #line-title, .section { color: $accent; text-style: bold; margin-top: 1; height: 1; }
 RecordScreen DataTable, #plan-lines { height: auto; max-height: 24; }
-#head, #fields-view, #warnings, #technical, #all-fields, #plan-text, #mail-text { height: auto; }
+SetOffScreen #fields { display: none; }
+#facts, #head, #fields-view, #warnings, #technical, #all-fields, #plan-text, #mail-text { height: auto; }
 #warnings, #plan-lines, #technical { margin-top: 1; }
 #plan-text { margin-top: 1; padding: 0 1; background: $surface; }
 #mail { height: 1fr; margin-top: 1; padding: 0 1; background: $surface; }
