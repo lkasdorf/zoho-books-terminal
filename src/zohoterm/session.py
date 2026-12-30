@@ -12,6 +12,7 @@ from pathlib import Path
 from .ahead import Ahead
 from .api import ApiError, ZohoClient
 from .config import LOCKED, WRITE, Company, ConfigError, Settings
+from .forms import MOVES
 from .i18n import t
 from .journal import BookingLog
 from .masters import Masters
@@ -316,8 +317,10 @@ def load_record(session: Session, module: Module, row: dict) -> dict:
     try:
         body = session.client.get(module.record_path().format(id=row[module.id_field]), product=module.product)
     except ApiError as exc:
-        if module.key == "banktransactions" and str(exc.code) == "1045":
-            return row  # in this list, but kept as an expense, a payment or a refund: only the row tells about it here
+        # an expense, a payment or a refund: in this list, but unknown here by its number (1045 or 1002, depending)
+        if module.key == "banktransactions" and row.get("transaction_type") not in MOVES:
+            if str(exc.code) in ("1002", "1045"):
+                return row
         raise
     record = body.get(module.wrapper)
     if not isinstance(record, dict):

@@ -8,6 +8,7 @@ from textual.widgets import DataTable, Input
 
 from test_forms import book, change, fill
 from test_ui import Driver
+from zohoterm.api import ApiError
 from zohoterm.bank import (
     IN,
     OUT,
@@ -408,6 +409,19 @@ def test_uncategorize_deletes_the_booking(writer, zoho):
     outcome = writer.gate.execute(plan, review, review.word)
     assert outcome.status == BOOKED and outcome.check == "Bankumsatz ist wieder offen"
     assert made not in zoho.of("muster").table("books", "expenses") and waiting(writer, "9007")
+
+
+def test_a_payment_from_a_line_is_unknown_among_the_bank_bookings(writer, zoho):
+    """Zoho lists it there and yet denies it by its number, unlike a transfer that is really gone."""
+    module, rows = MODULES["banktransactions"], zoho.of("muster").bank_rows()
+    for kind, code in (("customer_payment", "1002"), ("vendor_payment", "1002"), ("expense", "1045")):
+        row = next(r for r in rows if r["transaction_type"] == kind)
+        with pytest.raises(ApiError) as refused:
+            writer.client.get(module.record_path().format(id=row["transaction_id"]))
+        assert str(refused.value.code) == code and load_record(writer, module, row) == row
+    gone = {**next(r for r in rows if r["transaction_type"] == "transfer_fund"), "transaction_id": "404"}
+    with pytest.raises(ApiError):
+        load_record(writer, module, gone)
 
 
 def test_a_reconciled_booking_is_warned_about(writer, monkeypatch):

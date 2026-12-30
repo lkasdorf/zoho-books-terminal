@@ -371,6 +371,8 @@ class Books:
         if row is None:
             raise Refusal(404, 1002, "Resource does not exist.")
         if record_id not in self.table("books", "banktransactions"):  # an expense or a payment has its own path
+            if row["transaction_type"] in ("customer_payment", "vendor_payment"):
+                raise Refusal(404, 1002, "Transaction does not exist.")
             raise Refusal(400, 1045, "The transaction ID provided is invalid.")
         stored = dict(self.table("books", "banktransactions")[record_id])  # in the currency it was entered in
         stored.pop("last_modified_time", None)
