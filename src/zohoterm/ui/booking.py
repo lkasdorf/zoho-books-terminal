@@ -14,6 +14,7 @@ from textual.message import Message
 from textual.widget import AwaitMount
 from textual.widgets import DataTable, Input, Label, Static
 
+from .. import clipboard
 from ..expense_reports import ADD, SUBMIT, about, add_plan, in_period, mine, own, rows_of, submit_plan
 from ..forms import (
     FORMS,
@@ -39,10 +40,10 @@ from ..mail import MAIL, REMINDER, letter_plan, people, plain, start
 from ..masters import Choice, Prepared
 from ..modules import MODULES, Module
 from ..taccounts import of_lines
-from ..values import InputError, clean_path, file_problem, show, show_amount, show_date, to_decimal
+from ..values import InputError, clean_path, show, show_amount, show_date, to_decimal
 from ..writes import BOOKED, REFUSED, Outcome, Plan, Review
 from .base import BaseScreen, Dialog, TAccounts, key
-from .dialogs import ChoiceDialog, LongTextDialog, TextDialog
+from .dialogs import ChoiceDialog, FileDialog, LongTextDialog, ReceiptDialog
 
 LOOKUPS = {
     "vendors": "Lieferanten",
@@ -242,6 +243,9 @@ class FieldsMixin:
         if isinstance(field, FieldInput) and field.spec.long:
             self.edit_text(field)
             return
+        if isinstance(field, FieldInput) and field.spec.kind == "file":
+            self.app.push_screen(FileDialog(), lambda path: path and self.take_file(field, path))
+            return
         if not isinstance(field, FieldInput) or field.spec.kind not in ("lookup", "choice"):
             self.note(t("Für dieses Feld gibt es keine Auswahl"), "warn")
             return
@@ -268,6 +272,12 @@ class FieldsMixin:
                 self.note("")
 
         self.app.push_screen(ChoiceDialog(many(LOOKUPS.get(spec.lookup, spec.label)), choices, typed), chosen)
+
+    def take_file(self, field: FieldInput, path: str) -> None:
+        self.set_.set(field.spec, path)
+        field.value = self.set_.text(field.spec)
+        field.remove_class("wrong")
+        self.note("")
 
 
 class LineDialog(FieldsMixin, Dialog):
@@ -321,6 +331,7 @@ class FormScreen(FieldsMixin, BaseScreen):
         *key("f4", "lookup", "Auswahl"),
         *key("f6", "add_line", "Neue Zeile"),
         *key("f8", "delete_line", "Zeile weg", "ctrl+b"),
+        *key("f10", "clipboard", "Zwischenablage", "ctrl+t"),
     ]
 
     def __init__(
@@ -423,6 +434,22 @@ class FormScreen(FieldsMixin, BaseScreen):
             more = t("Tab zu den Zeilen, Enter öffnet eine, ") + more
         hint = t("* Pflichtfeld. F4 Auswahl, {}F2 Vorschau", more)
         self.say(text or hint, kind)
+
+    def check_action(self, action: str, parameters: tuple) -> bool | None:
+        return action != "clipboard" or any(f.kind == "file" for f in self.form.fields)
+
+    def action_clipboard(self) -> None:
+        """The receipt from the clipboard, wherever the cursor is."""
+        field = next((f for f in self.inputs() if f.spec.kind == "file"), None)
+        if field is None:
+            return
+        folder = self.session.settings.export_path
+
+        def taken(path: Path) -> None:
+            self.take_file(field, str(path))
+            self.note(t("Beleg aus der Zwischenablage: {}", path), "good")
+
+        self.job(lambda: clipboard.take(folder), taken, t("Die Zwischenablage wird gelesen ..."))
 
     # --- the last bill or invoice of the contact as a template ---
 
@@ -698,7 +725,7 @@ class MailScreen(FormScreen):
         self.say(text or t("* Pflichtfeld. F4 Auswahl, F2 Vorschau. Der Text kommt aus der Vorlage in Zoho"), kind)
 
     def check_action(self, action: str, parameters: tuple) -> bool | None:
-        return action not in ("add_line", "delete_line")
+        return action not in ("add_line", "delete_line") and super().check_action(action, parameters)
 
     def make_plan(self, values: dict, lines: list[dict]) -> Plan:
         return letter_plan(self.form, self.module, self.record, self.draft, values, self.session.company)
@@ -1081,4 +1108,4 @@ def attach(screen: BaseScreen, module: Module, record: dict, done=None) -> None:
             return
         screen.app.push_screen(PreviewScreen(plan, module), done)
 
-    screen.app.push_screen(TextDialog(t("Beleg anhängen: Pfad der Datei"), check=file_problem), chosen)
+    screen.app.push_screen(ReceiptDialog(screen.session.settings.export_path), chosen)

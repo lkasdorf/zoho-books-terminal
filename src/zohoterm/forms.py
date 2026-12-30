@@ -84,7 +84,7 @@ TAX_MODE = FormField(
 CURRENCY = FormField("currency", "Währung", "lookup", True, "currencies")
 RATE = FormField("exchange_rate", "Kurs", "rate", hint="Basiswährung je Einheit, bei Basiswährung leer")
 TERMS = FormField("payment_terms", "Zahlungsziel", "days", hint="Tage, 0 = sofort fällig")
-RECEIPT = FormField("receipt", "Beleg", "file", hint="Pfad der Datei, wird nach der Buchung angehängt")
+RECEIPT = FormField("receipt", "Beleg", "file", hint="F4 Dateiauswahl, F10 Zwischenablage, angehängt nach der Buchung")
 CONTACT = (
     FormField("contact_name", "Name", required=True),
     FormField("company_name", "Firma"),
@@ -172,6 +172,7 @@ FORMS: dict[str, FormSpec] = {
                 TAX_MODE,
                 FormField("reference_number", "Referenz"),
                 FormField("description", "Beschreibung"),
+                RECEIPT,
             ),
             (
                 FormField("account", "Konto", "lookup", True, "accounts"),
@@ -254,6 +255,7 @@ FORMS: dict[str, FormSpec] = {
                 FormField("subject_content", "Betreff"),
                 FormField("notes", "Notiz"),
                 FormField("terms", "Bedingungen"),
+                RECEIPT,
             ),
             SALES_FIELDS,
             "Positionen",
@@ -467,6 +469,7 @@ FORMS: dict[str, FormSpec] = {
                 TAX_MODE,
                 FormField("reference_number", "Referenz"),
                 FormField("control_number", "Kontrollnummer", hint="Feld Control Number, von der EFD-Quittung"),
+                RECEIPT,
             ),
             (
                 FormField("category", "Kategorie", "lookup", True, "categories"),

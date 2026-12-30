@@ -1,4 +1,4 @@
-"""No test reaches further than this machine, and none sees the real cache, settings or books."""
+"""No test reaches further than this machine, and none sees the real cache, settings, clipboard or books."""
 
 import socket
 from datetime import date
@@ -7,6 +7,7 @@ import keyring
 import pytest
 from keyring.backend import KeyringBackend
 
+from zohoterm import clipboard
 from zohoterm.config import Company, Settings, save_settings
 from zohoterm.demo.server import FakeZoho
 from zohoterm.i18n import use
@@ -51,11 +52,16 @@ def _only_local(self, address):
     return _connect(self, address)
 
 
+def _no_clipboard(*command):
+    raise AssertionError(f"Test wollte an die Zwischenablage: {command[0]}")
+
+
 @pytest.fixture(autouse=True)
 def sealed(monkeypatch, tmp_path):
     monkeypatch.setattr(socket.socket, "connect", _only_local)
     monkeypatch.setenv("ZOHOTERM_HOME", str(tmp_path / "home"))
     monkeypatch.setenv("ZOHOTERM_PASS_CLI", str(tmp_path / "kein-pass-cli.exe"))
+    monkeypatch.setattr(clipboard, "_run", _no_clipboard)
     keyring.set_keyring(Store())
     use("de")  # most tests read the German texts, test_i18n.py is about the English ones
 

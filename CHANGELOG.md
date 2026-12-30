@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+### Added
+
+- F4 in the field “Receipt” and wherever the program asks for a file shows the folders and files of the computer, the newest file first. It starts in the folder the last receipt came from, at first in the downloads. In WSL these are the downloads of Windows.
+- F10 in a form and in the same question takes the receipt from the clipboard: a screenshot, which is saved as a PNG file in the export folder, or a file copied in the Explorer. This works on Windows, in WSL and on Linux with `wl-clipboard` or `xclip`.
+- Invoices, expenses and employee expenses have the field “Receipt” that bills already had. The file is attached after the booking in a second step. This includes expenses booked from a bank statement line.
+
 ## [0.8.0] - 2026-12-31
 
 ### Added

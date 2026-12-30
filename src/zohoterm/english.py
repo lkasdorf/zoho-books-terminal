@@ -441,7 +441,9 @@ ENGLISH: dict[str, str] = {
     "Pflicht, sobald eine Zeile Steuer hat": "required as soon as a line has tax",
     "Text": "Text",
     "leer: sofort": "empty: on receipt",
-    "Pfad der Datei, wird nach der Buchung angehängt": "path of the file, attached after the booking",
+    "F4 Dateiauswahl, F10 Zwischenablage, angehängt nach der Buchung": (
+        "F4 choose a file, F10 clipboard, attached after the booking"
+    ),
     "leer: Summe der Rechnungen": "empty: total of the lines",
     "leer: offener Betrag": "empty: open amount",
     "leer: Zoho vergibt sie": "empty: Zoho assigns it",
@@ -1223,6 +1225,30 @@ ENGLISH: dict[str, str] = {
     ", F10 Beleg anhängen": ", F10 attach receipt",
     "Ein Beleg lässt sich erst nach der Buchung anhängen": "A receipt can only be attached after the booking",
     "Beleg anhängen: Pfad der Datei": "Attach receipt: path of the file",
+    "F4 Dateiauswahl, F10 Bild oder Datei aus der Zwischenablage, F12 bricht ab": (
+        "F4 choose a file, F10 picture or file from the clipboard, F12 cancels"
+    ),
+    "Datei wählen": "Choose a file",
+    "Suchwort oder Pfad": "Search word or path",
+    "Enter öffnet oder wählt, Rücktaste geht einen Ordner höher, F12 bricht ab": (
+        "Enter opens or chooses, Backspace goes up one folder, F12 cancels"
+    ),
+    "Ordner": "Folder",
+    "Laufwerke": "Drives",
+    "Ordner wird gelesen ...": "Reading the folder ...",
+    "Ordner nicht lesbar: {}": "Folder not readable: {}",
+    "Zwischenablage": "Clipboard",
+    "Die Zwischenablage wird gelesen ...": "Reading the clipboard ...",
+    "Die Zwischenablage lässt sich nicht lesen: {}": "The clipboard cannot be read: {}",
+    "Beleg aus der Zwischenablage: {}": "Receipt from the clipboard: {}",
+    "Dafür braucht es unter Linux wl-clipboard (Wayland) oder xclip (X11)": (
+        "On Linux this needs wl-clipboard (Wayland) or xclip (X11)"
+    ),
+    "In der Zwischenablage sind {} Dateien, hier geht nur eine": (
+        "The clipboard holds {} files, only one can be attached here"
+    ),
+    "In der Zwischenablage ist weder ein Bild noch eine Datei": "The clipboard holds neither a picture nor a file",
+    "Keine lesbare Datei: {}": "Not a readable file: {}",
     "\nDatei {}, Feld {}, {} Bytes": "\nFile {}, field {}, {} bytes",
     # dialogs
     "Suchwort": "Search word",
