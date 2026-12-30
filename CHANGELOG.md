@@ -20,6 +20,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 ### Fixed
 
 - The first expense in a new report could not have a Control Number, because the program looked for the field only in that report. It now also looks at the latest expenses.
+- After a line of a bill, an invoice or a journal was entered or changed, the table of the lines could show its columns cut off, for example `170,0` for `170,000.00`. Only the display was wrong, the preview and the booking had the full values.
 
 ## [0.7.1] - 2026-12-30
 
