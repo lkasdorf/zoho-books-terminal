@@ -5,7 +5,8 @@ Terminal-Oberfläche für Zoho Books und Zoho Expense. Bedienung: `README.md` (e
 ## Regeln
 
 - **Echte Bücher nur nach dem ausdrücklichen Wort des Nutzers**, auch lesend. Nie `zoho-terminal freigabe` für ihn ausführen, nie ohne `--demo` starten, wenn er es nicht verlangt hat.
-- Tests laufen nur gegen `src/zohoterm/demo/server.py` mit erfundenen Daten. `tests/conftest.py` sperrt jedes andere Ziel. Keine echten Firmen, Namen, Beträge oder IDs in Code, Tests, Bildern oder Commits. Eigenes gehört nach `lokal/`, das bleibt aus dem Repo.
+- **Dieses Repo ist öffentlich.** Keine echten Firmen, Namen, Beträge, IDs, Rechnernamen oder privaten Pfade in Code, Tests, Bildern, Commits, Branchnamen, Pull Requests oder Kommentaren. Commits tragen die noreply-Adresse von GitHub, nie eine private Mailadresse: vor dem ersten Commit in einem Klon `git config user.email` prüfen.
+- Tests laufen nur gegen `src/zohoterm/demo/server.py` mit erfundenen Daten. `tests/conftest.py` sperrt jedes andere Ziel. Eigenes gehört nach `lokal/`, das bleibt aus dem Repo.
 - Geschrieben wird ausschließlich über `Gate` in `writes.py`. Kein zweiter Weg, keine Wiederholung eines Schreibaufrufs, kein Abschalten von Protokoll, Bestätigung oder Zurücklesen.
 - Den Token-Cache können andere Programme mitbenutzen. Format, Sperrdatei und Grenzwerte in `token.py` nicht einseitig ändern.
 - Zugangsdaten kommen aus dem Passwortspeicher des Rechners oder über `pass-cli` aus Proton Pass. Geschrieben werden sie nur in `secrets.py`, nach der geführten Einrichtung. Nie ausgeben, protokollieren oder in die Einstellungsdatei schreiben.
