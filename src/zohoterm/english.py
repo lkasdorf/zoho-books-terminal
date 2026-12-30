@@ -658,10 +658,23 @@ ENGLISH: dict[str, str] = {
     "Zuerst den Kunden wählen": "Choose the customer first",
     "{} vom {}, offen {} {}": "{} of {}, open {} {}",
     # checks of the forms
-    "{} lässt sich hier nicht ändern: {}": "{} cannot be changed here: {}",
-    "löschen und neu erfassen": "delete it and enter it again",
-    "bitte in Zoho selbst ändern": "please change it in Zoho itself",
-    "Kopieren geht hier nur bei Umbuchungen": "Only transfers can be copied here",
+    "Fahrten nach Kilometern bitte in Zoho selbst erfassen und ändern": "Please enter and change trips by distance in "
+    "Zoho itself",
+    "Die Auslage ist {}. Ändern geht nur, solange ihr Bericht ein Entwurf ist": "The expense is {}. It can be changed "
+    "only while its report is a draft",
+    "Das ist ein Bankumsatz und noch keine Buchung. Er wird im Bankabgleich verbucht": "This is a statement line and "
+    "not a booking yet. It is booked in Bank matching",
+    "{} bitte in der Liste {} öffnen": "{}: please open it in the list {}",
+    "{} bitte in Zoho selbst bearbeiten": "{}: please edit it in Zoho itself",
+    "Diese Buchung": "This booking",
+    "Diese Buchung hat mehrere Zeilen, bitte in Zoho selbst bearbeiten": "This booking has several lines, please edit "
+    "it in Zoho itself",
+    "Eine Zahlung bleibt bei ihrem Kontakt, sonst löschen und neu erfassen": "A payment stays with its contact, "
+    "otherwise delete it and enter it again",
+    "Eine Zahlung bleibt in ihrer Währung, sonst löschen und neu erfassen": "A payment stays in its currency, "
+    "otherwise delete it and enter it again",
+    "Davon sind {} schon zurückgezahlt, so viel muss ohne Rechnung bleiben": "{} of it has been refunded, that much "
+    "has to stay without a document",
     "{}: bitte ganze Tage eingeben, 0 = sofort fällig": "{}: please enter whole days, 0 = due on receipt",
     "{}: möglich sind ": "{}: possible are ",
     "Eine TIN hat 9 Ziffern": "A TIN has 9 digits",
@@ -746,6 +759,13 @@ ENGLISH: dict[str, str] = {
     "Der Beleg {} folgt danach als zweiter Schritt und bekommt eine eigene Vorschau.": "The receipt {} follows as a "
     "second step with its own preview.",
     "Die Änderung ersetzt den ganzen Datensatz in Zoho.": "The change replaces the whole record in Zoho.",
+    "Nicht mehr damit bezahlt und danach wieder offen: {}": "No longer paid with it and open again afterwards: {}",
+    "Bisher": "Before",
+    "Hinter dieser Buchung steht ein Bankumsatz. Was daraus wird, ist nicht dokumentiert: bitte danach im Bankabgleich "
+    "nachsehen.": "There is a statement line behind this booking. What becomes of it is not documented: please check "
+    "Bank matching afterwards.",
+    "Hinter dieser Buchung steht ein Bankumsatz. Bitte zuerst mit F9 die Zuordnung lösen": "There is a statement line "
+    "behind this booking. Please unmatch it with F9 first",
     "Löschen lässt sich in Zoho nicht zurücknehmen. Der Datensatz bleibt im Protokoll.": "Deleting cannot be undone in "
     "Zoho. The record stays in the log.",
     "Die ganze Zahlung verschwindet, die Rechnungen sind danach wieder offen.": "The whole payment disappears, what it "

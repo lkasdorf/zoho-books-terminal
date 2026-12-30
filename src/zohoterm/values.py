@@ -326,6 +326,11 @@ def unpaid(record: dict) -> bool:
     return (to_decimal(record.get("balance")) or 0) > 0 and record.get("status") not in ("draft", "void", "paid")
 
 
+def is_linked(row: dict) -> bool:
+    """A booking with a line of the bank behind it."""
+    return str(row.get("status") or "").lower() in ("matched", "categorized")
+
+
 def is_void(record: dict) -> bool:
     return str(record.get("status") or "").lower() == "void"
 

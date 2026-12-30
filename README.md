@@ -139,10 +139,10 @@ Input works the same in both languages. In `05/06/26` the day always comes first
 |---|---|---|---|---|
 | Invoices, quotes, credit notes, bills, vendor credits, expenses, journals | yes | yes | yes | yes |
 | Customers, vendors | yes | yes | yes | yes |
-| Payments received and payments made | yes | yes | no, delete and enter again | yes |
-| Transfers between money accounts | yes | yes | no, in Zoho itself | no, in Zoho itself |
+| Payments received and payments made | yes | yes | yes, contact and currency stay | yes |
+| Transfers, drawings and other money in | yes | yes | yes | yes |
 | Statement lines of the bank | yes | match, book, exclude | undo the match | no, in Zoho itself |
-| Employee expenses in Zoho Expense | yes | yes, only into a draft report | no, in Zoho itself | no, in Zoho itself |
+| Employee expenses in Zoho Expense | yes | yes, only into a draft report | yes, until the report is submitted | no, in Zoho itself |
 | Users | yes | no, in Zoho itself | activate and deactivate only | no, in Zoho itself |
 | Everything else in the menu | yes | no | no | no |
 
@@ -188,6 +188,12 @@ F9 shows what is possible with each record. This includes status changes (for ex
 **Credit note by email (code `7` in list 1.4, or F9):** works like sending an invoice, without receipts. Zoho keeps a list of the emails sent for a credit note. The program warns if one went out before, and afterwards looks for the new one in that list. Zoho has no such email for vendor credits.
 
 **Payment reminder (code `9` in lists 3.4 and 1.1, or F9):** works for open invoices only and runs like sending an invoice, with its own template in Zoho, a preview and the words `MUSTER SEND`. You can put `9` in front of several invoices, and each gets its own preview. The preview names the open amount, the days since the due date and how many reminders were sent. It warns if the invoice is not overdue yet, if the last reminder is less than a week old and if Zoho is going to remind by itself. Afterwards the program checks whether Zoho counts one more reminder.
+
+**Changing a payment (code `2` in lists 1.3 and 2.3, or F9):** the form opens with the invoices or bills that the payment has settled. You can change every amount, take documents out and add others with F6. What the payment has settled so far counts as open again in the form. The preview shows the amount before next to each document, and names those that are no longer paid. Whatever is left over stays as a credit of the contact. Contact and currency cannot be changed, for that delete the payment and enter it again. If a part has been refunded, at least that much has to stay without a document.
+
+**Changing and deleting transfers (codes `2` and `4` in list 3.2, or F9):** works for transfers, payments of a credit card, owner drawings and other money in, such as interest or owner contributions. Expenses, payments and journals also stand in this list, but are changed in their own one, and the program names it. Delete works only if no statement line is behind the booking. If there is one, take it out with F9 first. If you change amount or account of a booking with a statement line, the preview asks you to check Bank matching afterwards, because Zoho does not document what becomes of the line.
+
+**Changing an employee expense (code `2` in list 7.1, or F9):** works until its report is submitted. Reimbursable, billable, customer, project, attendees and other custom fields stay as they are. Trips by distance are entered and changed in Zoho itself.
 
 A new bill starts with the lines of the vendor's last bill. You only enter the prices, and the line above the items names the source. The due date comes from the payment terms. The field “Receipt” takes the path of the file, which is attached after the booking in a second step.
 
@@ -258,7 +264,7 @@ The access token is in `%LOCALAPPDATA%\zoho-terminal\zoho_token.json` or `~/.loc
 
 ## Limits of this version
 
-Everything is tested against the simulated server. With the real Zoho, sign-in and reading are in daily use, and the guided setup has been run successfully for Zoho Books, so far only in the region `zoho.com`. Writing was tried there once in Zoho Books, on 2026-12-30 with one small booking of each kind: contacts, bills, expenses, receipts, quotes, invoices, credits, payments, a journal and a transfer, including sending quotes and invoices by email, applying credits and deleting. Not tried there yet are bank matching (3.6), voiding, reminders, emailing credit notes, managing users, booking in Zoho Expense, the guided setup with Zoho Expense and the other regions. The least certain part is uploading receipts to Zoho Expense.
+Everything is tested against the simulated server. With the real Zoho, sign-in and reading are in daily use, and the guided setup has been run successfully for Zoho Books, so far only in the region `zoho.com`. Writing was tried there once in Zoho Books, on 2026-12-30 with one small booking of each kind: contacts, bills, expenses, receipts, quotes, invoices, credits, payments, a journal and a transfer, including sending quotes and invoices by email, applying credits and deleting. Not tried there yet are bank matching (3.6), changing payments, transfers and employee expenses, deleting transfers, voiding, reminders, emailing credit notes, managing users, booking in Zoho Expense, the guided setup with Zoho Expense and the other regions. The least certain part is uploading receipts to Zoho Expense.
 
 If you book with it, check the result in Zoho itself. The program comes without any warranty, see the [license](https://github.com/lkasdorf/zoho-books-terminal/blob/main/LICENSE).
 

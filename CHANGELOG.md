@@ -6,6 +6,24 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+### Added
+
+- Payments received and payments made can be edited, with code 2 in lists 1.3 and 2.3 or with F9: amount, date, account, reference and the invoices or bills they settle. The preview shows the amount before next to each document and names those that are open again afterwards. Contact and currency stay.
+- Transfers can be edited and deleted in list 3.2, and so can payments of a credit card, owner drawings and other money in, such as interest. If a statement line is behind the booking, it has to be taken out with F9 before deleting.
+- Employee expenses in Zoho Expense can be edited until their report is submitted, with code 2 in list 7.1 or with F9.
+- Owner drawings and other money in can be copied in list 3.2, not only transfers.
+
+### Changed
+
+- For an expense, a payment or a journal in the list of bank transactions (3.2), the program names the list in which it can be edited or deleted.
+- The view of a transfer shows both accounts and the exchange rate.
+- If Zoho does not say when a record was last changed, the program compares its fields before it edits or deletes it.
+- Deleting a payment warns if a statement line is behind it.
+
+### Fixed
+
+- A copied payment received keeps its account.
+
 ## [0.4.0] - 2026-12-30
 
 ### Added

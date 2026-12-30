@@ -5,7 +5,7 @@ from decimal import Decimal
 import pytest
 from textual.widgets import DataTable, Input
 
-from test_forms import book, fill
+from test_forms import book, change, fill
 from test_ui import Driver
 from zohoterm.bank import (
     IN,
@@ -24,6 +24,7 @@ from zohoterm.bank import (
 )
 from zohoterm.config import Settings
 from zohoterm.demo.server import Fault
+from zohoterm.forms import delete_plan
 from zohoterm.modules import LISTS, MODULES
 from zohoterm.session import Query, bank_lines, load_next, load_record
 from zohoterm.ui.app import ZohoTerminal
@@ -387,6 +388,31 @@ def test_a_reconciled_booking_is_warned_about(writer, monkeypatch):
     )
     plan = release_plan(row, {}, writer.client, writer.company)
     assert "abgestimmt" in plan.notes[-1]
+
+
+def test_a_transfer_with_a_line_behind_it_is_released_first(writer, zoho):
+    line, module = waiting(writer, "9005"), MODULES["banktransactions"]
+    book(writer, from_line(writer, "9005", WAYS["transfer"], {"to_account": "1003"}))
+    row = behind(writer, line)[0]
+    record = load_record(writer, module, row)
+    assert not any("Bankumsatz" in n for n in change(writer, "transfer", record, description="Neu").notes)
+    assert "Bankabgleich nachsehen" in change(writer, "transfer", record, amount="140000").notes[-1]
+    reconciled = change(writer, "transfer", {**record, "reconcile_status": "reconciled"}, description="Neu")
+    assert "schon mit dem Kontoauszug abgestimmt" in reconciled.notes[-1]
+    with pytest.raises(InputError, match="zuerst mit F9"):
+        delete_plan(module, record, writer.company)
+    book(writer, release_plan(row, record, writer.client, writer.company))
+    assert record["transaction_id"] not in zoho.of("muster").table("books", "banktransactions")
+
+
+def test_a_payment_with_a_line_behind_it_is_warned_about(writer):
+    values = {"vendor": "Hafen", "payment_mode": "Bank Transfer"}
+    outcome = book(writer, from_line(writer, "9003", WAYS["vendorpayment"], values, [{"bill": "HI/4111"}]))
+    record = load_record(writer, MODULES["vendorpayments"], {"payment_id": outcome.record_id})
+    assert record["imported_transactions"][0]["imported_transaction_id"] == "9003"
+    assert not any("Bankumsatz" in n for n in change(writer, "vendorpayment", record, description="Neu").notes)
+    assert "Bankabgleich" in change(writer, "vendorpayment", record, paid_through="1003").notes[-1]
+    assert "Bankabgleich" in delete_plan(MODULES["vendorpayments"], record, writer.company).notes[-1]
 
 
 def test_a_booking_without_a_line_has_nothing_to_undo(muster):

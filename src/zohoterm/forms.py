@@ -17,13 +17,14 @@ from .api import Request, Upload
 from .config import Company
 from .i18n import Text, seconds, t
 from .masters import OWN_FIELDS, Choice, Masters, own_name
-from .modules import MODULES, Module, StatusAction
+from .modules import MODULES, SOURCES, Module, StatusAction
 from .months import Month, move, strays
 from .taccounts import of_lines
 from .values import (
     InputError,
     clean_path,
     file_problem,
+    is_linked,
     is_void,
     parse_date,
     parse_mails,
@@ -69,7 +70,6 @@ class FormSpec:
     fields: tuple[FormField, ...]
     lines: tuple[FormField, ...] = ()
     line_title: str = Text("")
-    editable: bool = True  # an existing record can be changed with this form
 
 
 PAYMENT_MODES = tuple((m, m) for m in ("Bank Transfer", "Cash", "Credit Card", "M-Pesa", "Cheque", "Bank Remittance"))
@@ -213,7 +213,6 @@ FORMS: dict[str, FormSpec] = {
                 FormField("amount_applied", "Angerechnet", "amount", hint="leer: offener Betrag"),
             ),
             "Eingangsrechnungen",
-            False,
         ),
         FormSpec(
             "invoice",
@@ -302,7 +301,6 @@ FORMS: dict[str, FormSpec] = {
                 FormField("amount_applied", "Angerechnet", "amount", hint="leer: offener Betrag"),
             ),
             "Rechnungen",
-            False,
         ),
         FormSpec(
             "journal",
@@ -337,7 +335,6 @@ FORMS: dict[str, FormSpec] = {
                 FormField("reference_number", "Referenz"),
                 FormField("description", "Beschreibung"),
             ),
-            editable=False,
         ),
         FormSpec(
             "moneyin",
@@ -367,7 +364,6 @@ FORMS: dict[str, FormSpec] = {
                 FormField("reference_number", "Referenz"),
                 FormField("description", "Beschreibung"),
             ),
-            editable=False,
         ),
         FormSpec(
             "drawing",
@@ -383,7 +379,6 @@ FORMS: dict[str, FormSpec] = {
                 FormField("reference_number", "Referenz"),
                 FormField("description", "Beschreibung"),
             ),
-            editable=False,
         ),
         FormSpec(
             "ze_expense",
@@ -405,7 +400,6 @@ FORMS: dict[str, FormSpec] = {
                 FormField("description", "Text"),
             ),
             "Positionen",
-            False,
         ),
     )
 }
@@ -459,6 +453,19 @@ SETTLED_NOTE = (
     "und die Gutschriften gelöst sind."
 )
 CREDIT_FORMS = {"invoices": "creditnote", "bills": "vendorcredit"}  # what takes back a document of this module
+PAYMENTS = {"vendorpayment": ("bill", "vendor"), "customerpayment": ("invoice", "customer")}  # settles what of whom
+# what Zoho calls a booking between two accounts, and the form for it
+MOVES = {
+    "transfer_fund": "transfer",
+    "card_payment": "transfer",
+    "owner_drawings": "drawing",
+    "other_income": "moneyin",
+    "interest_income": "moneyin",
+    "owner_contribution": "moneyin",
+    "deposit": "moneyin",
+    "expense_refund": "moneyin",
+}
+LOCKED = ("submitted", "approved", "reimbursed")  # an expense whose report has left the hands of the person
 
 
 # --- typed text to value and back ----------------------------------------------
@@ -575,10 +582,35 @@ def _due_by_terms(values: dict) -> date | None:
 # --- from a record to a form ----------------------------------------------------
 
 
-def no_change(form: FormSpec) -> str:
-    """Why a record of this form cannot be changed here, and what to do instead."""
-    way = t("löschen und neu erfassen") if MODULES[form.module].deletable else t("bitte in Zoho selbst ändern")
-    return t("{} lässt sich hier nicht ändern: {}", form.title, way)
+def form_for(module: Module, record: dict, copy: bool = False) -> FormSpec:
+    """The form that changes or copies this record. If there is none, the error says where to go instead."""
+    if module.key == "banktransactions":
+        return FORMS[_move(record)]
+    form = FORMS.get(module.form)
+    if form is None:
+        raise InputError(t("{} lassen sich hier nicht erfassen", module.title))
+    if module.key == "ze_expenses":
+        if (record.get("mileage_type") or "non_mileage") != "non_mileage":
+            raise InputError(t("Fahrten nach Kilometern bitte in Zoho selbst erfassen und ändern"))
+        if not copy and record.get("status") in LOCKED:
+            status = show(record["status"], "status")
+            raise InputError(t("Die Auslage ist {}. Ändern geht nur, solange ihr Bericht ein Entwurf ist", status))
+    return form
+
+
+def _move(record: dict) -> str:
+    """Key of the form for a booking of the bank. Many rows there belong to another list."""
+    kind = str(record.get("transaction_type") or "")
+    if str(record.get("status") or "").lower() in ("uncategorized", "excluded", "pending"):
+        raise InputError(t("Das ist ein Bankumsatz und noch keine Buchung. Er wird im Bankabgleich verbucht"))
+    if kind in SOURCES:
+        name = show(kind, "booking")
+        raise InputError(t("{} bitte in der Liste {} öffnen", name, MODULES[SOURCES[kind]].title))
+    if kind not in MOVES:
+        raise InputError(t("{} bitte in Zoho selbst bearbeiten", show(kind, "booking") or t("Diese Buchung")))
+    if len(record.get("line_items") or []) > 1:
+        raise InputError(t("Diese Buchung hat mehrere Zeilen, bitte in Zoho selbst bearbeiten"))
+    return MOVES[kind]
 
 
 TEXTS = ("subject_content", "notes", "terms")  # what a new invoice may repeat, open to change in the form
@@ -587,10 +619,10 @@ TAGGED = ("invoice", "estimate", "creditnote", "vendorcredit")  # a copy keeps t
 
 def load(form: FormSpec, record: dict, masters: Masters, copy: bool = False) -> tuple[dict, list[dict]]:
     """Form values of an existing record. Every line keeps its original under "_line"."""
-    if form.key == "transfer" and record.get("transaction_type") != "transfer_fund":
-        raise InputError(t("Kopieren geht hier nur bei Umbuchungen"))
     look = masters.by_id
     values: dict = {"currency": look("currencies", record.get("currency_id"), record.get("currency_code") or "")}
+    if not values["currency"] and (code := record.get("currency_code")):  # payments received are documented without id
+        values["currency"] = next((c for c in masters.choices("currencies") if c.label == code), None)
     rate = to_decimal(record.get("exchange_rate"))
     if rate and values["currency"] and not values["currency"].data.get("is_base_currency"):
         values["exchange_rate"] = rate
@@ -628,12 +660,18 @@ def load(form: FormSpec, record: dict, masters: Masters, copy: bool = False) -> 
             }
             for r in rows
         ]
-    elif form.key == "transfer":
-        values["from_account"] = look("money", record.get("from_account_id"), record.get("from_account_name") or "")
-        values["to_account"] = look("money", record.get("to_account_id"), record.get("to_account_name") or "")
+    elif form.module == "banktransactions":
+        for spec in form.fields:
+            if spec.key in ("from_account", "to_account"):
+                name = record.get(f"{spec.key}_name") or ""
+                values[spec.key] = look(spec.lookup, record.get(f"{spec.key}_id"), name)
+        values["kind"], values["payment_mode"] = record.get("transaction_type"), record.get("payment_mode") or None
     elif form.key == "ze_expense":
         values["merchant"] = look("merchants", record.get("merchant_id"), record.get("merchant_name") or "")
         values["payment_mode"] = record.get("payment_mode") or None
+        if not copy:
+            values["report"] = look("draft_reports", record.get("report_id"), record.get("report_name") or "")
+            values["control_number"] = str((_control(record) or {}).get("value") or "")
         lines = [
             {
                 "category": look("categories", r.get("category_id"), r.get("category_name") or ""),
@@ -654,6 +692,10 @@ def load(form: FormSpec, record: dict, masters: Masters, copy: bool = False) -> 
         values["payment_mode"] = record.get("payment_mode") or None
         if form.key == "estimate":
             values["project"] = _project(record, masters)
+        if form.key == "customerpayment":
+            values["account"] = look("money", record.get("account_id"), record.get("account_name") or "")
+        if form.key in PAYMENTS and not copy:
+            values["_paid"], lines = _paid(form, record, values, masters)
         in_lines = {f.key for f in form.lines}
         for r in rows:
             line = {
@@ -675,7 +717,7 @@ def load(form: FormSpec, record: dict, masters: Masters, copy: bool = False) -> 
             lines.append(line)
     if any(f.key == "tax_mode" for f in form.fields):
         values["tax_mode"] = "gross" if record.get("is_inclusive_tax") else "net"
-        if form.key == "creditnote" and "is_inclusive_tax" not in record:
+        if form.key in ("creditnote", "ze_expense") and "is_inclusive_tax" not in record:
             del values["tax_mode"]  # not documented there: with tax the form asks instead of guessing
     if copy:
         for line in lines:
@@ -697,8 +739,24 @@ def load(form: FormSpec, record: dict, masters: Masters, copy: bool = False) -> 
             values["date"] = date.today()
         for key in ("due_date", "expiry_date"):
             values.pop(key, None)
-    known = {f.key for f in form.fields}
+    known = {f.key for f in form.fields} | {"_paid"}
     return {k: v for k, v in values.items() if k in known and v not in (None, "")}, lines
+
+
+def _paid(form: FormSpec, payment: dict, values: dict, masters: Masters) -> tuple[dict, list[dict]]:
+    """What a payment has settled so far, by document, and the lines for it."""
+    doc, party = PAYMENTS[form.key]
+    rows = [r for r in payment.get(f"{doc}s") or [] if to_decimal(r.get("amount_applied"))]
+    paid = _set_off(rows, doc, "amount_applied")
+    if not rows or not values.get(party):
+        return paid, []
+    known = {c.id: c for c in masters.choices(f"open_{doc}s", {party: values[party], "_paid": paid})}
+    lines = []
+    for row in rows:
+        key = str(row[f"{doc}_id"])
+        choice = known.get(key) or Choice(key, str(row.get(f"{doc}_number") or key))
+        lines.append({doc: choice, "amount_applied": to_decimal(row.get("amount_applied")), "_line": row})
+    return paid, lines
 
 
 def _project(estimate: dict, masters: Masters) -> Choice | None:
@@ -936,9 +994,9 @@ def _from_last(form: FormSpec, values: dict, lines: list[dict]) -> tuple[dict, d
     return body, expect, shown, notes
 
 
-def _need(form: FormSpec, values: dict, lines: list[dict]) -> None:
+def _need(form: FormSpec, values: dict, lines: list[dict], free: tuple[str, ...] = ()) -> None:
     for spec in form.fields:
-        if spec.required and values.get(spec.key) in (None, "", ()):
+        if spec.required and spec.key not in free and values.get(spec.key) in (None, "", ()):
             raise InputError(t("{} fehlt", spec.label))
     for number, line in enumerate(lines, 1):
         for spec in form.lines:
@@ -988,11 +1046,12 @@ def _expected_sum(gross: bool, tax: Decimal, net: Decimal, total: Decimal) -> di
 
 
 def _custom_fields(record: dict) -> list[dict] | None:
-    rows = [
-        {"customfield_id": f["customfield_id"], "value": f.get("value")}
-        for f in record.get("custom_fields") or []
-        if f.get("customfield_id") and f.get("value") not in (None, "")
-    ]
+    rows = []
+    for f in record.get("custom_fields") or []:
+        # payments and bookings of the bank are documented with a position and a label instead of this id
+        name = ("customfield_id",) if f.get("customfield_id") else ("index", "label")
+        if f.get("value") not in (None, "") and any(f.get(k) for k in name):
+            rows.append({k: f[k] for k in name if f.get(k)} | {"value": f["value"]})
     return rows or None
 
 
@@ -1089,6 +1148,8 @@ def _table(form: FormSpec, lines: list[dict]) -> tuple[tuple[str, ...], ...]:
         hidden[t("Tags")] = [_tag_text(line) for line in lines]
     if form.key == "journal":
         hidden[t("Kontakt")] = [str((line.get("_line") or {}).get("customer_name") or "") for line in lines]
+    if any("_was" in line for line in lines):  # a payment that is changed
+        hidden[t("Bisher")] = [show_amount(line["_was"]) for line in lines]
     for title, texts in hidden.items():
         if any(texts):
             head, rows = (*head, title), [(*row, text) for row, text in zip(rows, texts, strict=True)]
@@ -1123,6 +1184,60 @@ def _status(*good: str) -> Callable[[object], str]:
         return t("{} erwartet, {} gefunden", show(good[0], "status"), show(found, "status") or t("leer"))
 
     return reached
+
+
+def _told(wanted) -> Callable[[object], str]:
+    """For the read-back: this value, if Zoho names the field at all. Not every record is documented with it."""
+
+    def same(found) -> str:
+        if found is None:
+            return ""
+        if isinstance(wanted, Decimal):
+            have, shown = to_decimal(found), show_rate(wanted)
+            if have is not None and abs(have - wanted) <= max(Decimal("0.005"), abs(wanted) / 100000):
+                return ""
+            return t("{} erwartet, {} gefunden", shown, show_rate(found) if have is not None else found)
+        # Zoho may write a kind of payment in its own way
+        want, have = ("".join(str(v or "").split()).casefold() for v in (wanted, found))
+        return "" if want == have else t("{} erwartet, {} gefunden", wanted or t("leer"), found or t("leer"))
+
+    return same
+
+
+def _still_there(fields: list[dict]) -> Callable[[object], str]:
+    """For the read-back: these custom fields with their values. Only what has gone wrong is named."""
+
+    def stored(found) -> str:
+        rows = [f for f in found or [] if isinstance(f, dict)]
+        gone = []
+        for own in fields:
+            name = next(k for k in ("customfield_id", "label", "index") if own.get(k))
+            have = next((str(f.get("value") or "") for f in rows if str(f.get(name)) == str(own[name])), "")
+            if have.strip() != str(own["value"]).strip():
+                gone.append(t("{} erwartet, {} gefunden", own["value"] or t("leer"), have or t("leer")))
+        return ", ".join(gone)
+
+    return stored
+
+
+def _on_statement(old: dict, moved: bool) -> list[str]:
+    """What to know before a booking changes that the statement of the bank already counts on."""
+    notes = []
+    if old.get("reconcile_status") == "reconciled":
+        notes.append(t("Achtung: In Zoho ist diese Buchung schon mit dem Kontoauszug abgestimmt."))
+    if moved and _has_line(old):
+        notes.append(
+            t(
+                "Hinter dieser Buchung steht ein Bankumsatz. Was daraus wird, ist nicht dokumentiert: bitte danach "
+                "im Bankabgleich nachsehen."
+            )
+        )
+    return notes
+
+
+def _has_line(record: dict) -> bool:
+    """A line of the bank stands behind this booking. The record of a payment says it another way than the list."""
+    return is_linked(record) or bool(record.get("imported_transactions"))
 
 
 def _near(day: date, days: int) -> dict:
@@ -1230,7 +1345,7 @@ def _tax_numbers(kind: str, values: dict, masters: Masters, old: dict | None, bo
             wanted[field_id], labels[field_id] = text, OWN_FIELDS[key]
     if not wanted:
         return
-    others = [f for f in body.get("custom_fields") or [] if str(f["customfield_id"]) not in wanted]
+    others = [f for f in body.get("custom_fields") or [] if str(f.get("customfield_id")) not in wanted]
     body["custom_fields"] = others + [{"customfield_id": k, "value": v} for k, v in wanted.items()]
 
     def stored(found) -> str:
@@ -1805,7 +1920,9 @@ def _applied(lines: list[dict], doc: str) -> list[Decimal]:
 def _payment(form: FormSpec, values: dict, lines: list[dict], masters: Masters, old: dict | None) -> _Draft:
     """Money in or out. The applied amount goes as amount_applied; Zoho ignores any other name without a word."""
     out = form.key == "vendorpayment"
-    doc, party = ("bill", "vendor") if out else ("invoice", "customer")
+    doc, party = PAYMENTS[form.key]
+    if old:
+        _same_party(old, values, party)
     currency, rate = _money(values, masters)
     applied = _applied(lines, doc)
     for number, line in enumerate(lines, 1):
@@ -1821,9 +1938,12 @@ def _payment(form: FormSpec, values: dict, lines: list[dict], masters: Masters, 
     who, day, account = values[party], values["date"], values["paid_through" if out else "account"]
     account_key = "paid_through_account_id" if out else "account_id"
     docs = [
-        {f"{doc}_id": line[doc].id, "amount_applied": _num(amount)} for line, amount in zip(lines, applied, strict=True)
+        {**_same_entry(line, doc, old), f"{doc}_id": line[doc].id, "amount_applied": _num(amount)}
+        for line, amount in zip(lines, applied, strict=True)
     ]
     body = {
+        **_keep(old, "location_id", "retainerinvoice_id", "is_paid_via_print_check", "check_details"),
+        "tags": _tags(old or {}),
         f"{party}_id": who.id,
         "date": day.isoformat(),
         "amount": _num(total),
@@ -1833,11 +1953,11 @@ def _payment(form: FormSpec, values: dict, lines: list[dict], masters: Masters, 
         "description": values.get("description") or "",
         "currency_id": currency.id,
         "exchange_rate": _num(rate),
-        f"{doc}s": docs or None,
+        f"{doc}s": docs if old else docs or None,
     }
     charges = values.get("bank_charges")
-    if charges:
-        body["bank_charges"] = _num(charges)
+    if charges or (not out and _differs(old or {}, bank_charges=ZERO)):  # emptied
+        body["bank_charges"] = _num(charges or ZERO)
     expect = {
         f"{party}_id": who.id,
         "date": day.isoformat(),
@@ -1846,17 +1966,25 @@ def _payment(form: FormSpec, values: dict, lines: list[dict], masters: Masters, 
         "bank_charges": charges,
         f"{doc}s": [{f"{doc}_id": line[doc].id, "amount_applied": a} for line, a in zip(lines, applied, strict=True)],
     }
-    notes = (
-        (
+    back = _paid_back(old or {})
+    if rest < back:
+        gone = f"{show_amount(back)} {currency.label}"
+        raise InputError(t("Davon sind {} schon zurückgezahlt, so viel muss ohne Rechnung bleiben", gone))
+    notes = []
+    if rest > back:
+        notes.append(
             t(
                 "{} {} sind keiner Rechnung zugeordnet und bleiben als Guthaben stehen.",
-                show_amount(rest),
+                show_amount(rest - back),
                 currency.label,
-            ),
+            )
         )
-        if rest
-        else ()
-    )
+    if old:
+        notes += _changed_payment(form, values, lines, applied, old, expect)
+        expect["exchange_rate"] = _told(rate) if rate != 1 else None
+        money = {"amount": total} if out else {"amount": total, "bank_charges": charges or ZERO}
+        expect |= {} if out else {"bank_charges": _told(charges or ZERO)}
+        notes += _on_statement(old, _differs(old, **money) or str(old.get(account_key)) != account.id)
     return _Draft(
         _clean(body),
         _clean(expect),
@@ -1878,8 +2006,75 @@ def _payment(form: FormSpec, values: dict, lines: list[dict], masters: Masters, 
                 r.get("reference_number") or "",
             ).strip(),
         ),
-        notes,
+        tuple(notes),
     )
+
+
+def _same_party(old: dict, values: dict, party: str) -> None:
+    """The documents behind a payment belong to its contact, so it cannot move to another one."""
+    who, currency = values[party], values["currency"]
+    if str(old.get(f"{party}_id")) != who.id:
+        raise InputError(t("Eine Zahlung bleibt bei ihrem Kontakt, sonst löschen und neu erfassen"))
+    if (code := old.get("currency_code")) and code != currency.label:
+        raise InputError(t("Eine Zahlung bleibt in ihrer Währung, sonst löschen und neu erfassen"))
+
+
+def _same_entry(line: dict, doc: str, payment: dict | None) -> dict:
+    """What a payment says about this document besides the amount. Another document starts from nothing.
+
+    Also for a line that was taken out and entered again: without the old number Zoho reads it as a second
+    payment of a bill that is already paid, and refuses.
+    """
+    rows = [line.get("_line") or {}, *((payment or {}).get(f"{doc}s") or [])]
+    old = next((r for r in rows if str(r.get(f"{doc}_id")) == line[doc].id), {})
+    kept = ("bill_payment_id", "tax_amount_withheld") if doc == "bill" else ("tax_amount_withheld",)
+    return {k: old[k] for k in kept if old.get(k) not in (None, "")}
+
+
+def _paid_back(payment: dict) -> Decimal:
+    """What of a payment has already gone back, in its own currency."""
+    refunds = payment.get("vendorpayment_refunds") or []
+    some = (to_decimal(r.get("amount_fcy") or r.get("amount_bcy") or r.get("amount")) or ZERO for r in refunds)
+    return to_decimal(payment.get("amount_refunded")) or sum(some, ZERO)
+
+
+def _differs(old: dict, **values: Decimal) -> bool:
+    return any(abs((to_decimal(old.get(key)) or ZERO) - value) > Decimal("0.005") for key, value in values.items())
+
+
+def _changed_payment(
+    form: FormSpec, values: dict, lines: list[dict], applied: list[Decimal], old: dict, expect: dict
+) -> list[str]:
+    """Next to each document what it had before, below what is no longer paid. Completes what to read back."""
+    doc, _party = PAYMENTS[form.key]
+    rows = old.get(f"{doc}s") or []
+    was = _set_off(rows, doc, "amount_applied")
+    names = {str(r.get(f"{doc}_id")): str(r.get(f"{doc}_number") or r.get(f"{doc}_id")) for r in rows}
+    now = {line[doc].id: amount for line, amount in zip(lines, applied, strict=True)}
+    for line in lines:
+        line["_was"] = was.get(line[doc].id, ZERO)
+        names[line[doc].id] = str(line[doc].data.get(f"{doc}_number") or names.get(line[doc].id) or line[doc].label)
+
+    def settled(found) -> str:
+        """In any order: the same amounts as asked for, and nothing else."""
+        have = _set_off(found, doc, "amount_applied")
+        return ", ".join(
+            t(
+                "{} {} erwartet, {} gefunden",
+                names.get(key, key),
+                *map(show_amount, (now.get(key, ZERO), have.get(key, ZERO))),
+            )
+            for key in {**now, **have}
+            if abs(now.get(key, ZERO) - have.get(key, ZERO)) > Decimal("0.005")
+        )
+
+    expect[f"{doc}s"] = settled
+    expect["payment_mode"] = _told(values["payment_mode"])
+    expect |= {key: values.get(key) or "" for key in ("reference_number", "description")}
+    if fields := _custom_fields(old):
+        expect["custom_fields"] = _still_there(fields)
+    gone = [f"{names[key]} ({show_amount(amount)})" for key, amount in was.items() if amount and key not in now]
+    return [t("Nicht mehr damit bezahlt und danach wieder offen: {}", ", ".join(gone))] if gone else []
 
 
 def total_of(form: FormSpec, values: dict, lines: list[dict]) -> Decimal:
@@ -1986,9 +2181,15 @@ def _transfer(form: FormSpec, values: dict, lines: list[dict], masters: Masters,
         raise InputError(t("Von Konto und Nach Konto sind gleich"))
     if amount <= 0:
         raise InputError(t("Der Betrag muss größer als null sein"))
+    usual = {"drawing": "owner_drawings"}.get(form.key, "transfer_fund")
+    kind = values.get("kind") or (old or {}).get("transaction_type") or usual
+    tags = {key: _tags({"tags": (old or {}).get(key)}) for key in ("tags", "from_account_tags", "to_account_tags")}
+    kept = ("location_id", "customer_id", "vendor_id", "user_id", "tax_id", "is_inclusive_tax", "bank_charges")
     # without currency_id Zoho reads the amount in the base currency
     body = {
-        "transaction_type": values.get("kind") or {"drawing": "owner_drawings"}.get(form.key, "transfer_fund"),
+        **_keep(old, *kept),
+        **tags,
+        "transaction_type": kind,
         "from_account_id": source.id,
         "to_account_id": target.id,
         "currency_id": currency.id,
@@ -1998,8 +2199,8 @@ def _transfer(form: FormSpec, values: dict, lines: list[dict], masters: Masters,
         "reference_number": values.get("reference_number") or "",
         "description": values.get("description") or "",
     }
-    if values.get("payment_mode"):
-        body["payment_mode"] = values["payment_mode"]
+    if form.key == "moneyin" and (values.get("payment_mode") or (old or {}).get("payment_mode")):
+        body["payment_mode"] = values.get("payment_mode") or ""
     expect = {
         "date": day.isoformat(),
         "amount": amount,
@@ -2007,9 +2208,17 @@ def _transfer(form: FormSpec, values: dict, lines: list[dict], masters: Masters,
         "to_account_id": target.id,
         "currency_id": currency.id,
     }
+    notes = []
+    if old:
+        expect |= {"transaction_type": kind, "exchange_rate": _told(rate) if rate != 1 else None}
+        expect |= {key: body[key] for key in ("reference_number", "description")}
+        if fields := _custom_fields(old):
+            expect["custom_fields"] = _still_there(fields)
+        accounts = [str(old.get(f"{key}_id")) for key in ("from_account", "to_account")]
+        notes = _on_statement(old, _differs(old, amount=amount) or accounts != [source.id, target.id])
     return _Draft(
-        body,
-        expect,
+        _clean(body),
+        _clean(expect),
         _sums(ZERO, ZERO, amount, currency, rate, masters),
         Search(
             "banktransactions",
@@ -2021,6 +2230,7 @@ def _transfer(form: FormSpec, values: dict, lines: list[dict], masters: Masters,
                 f"{show_amount(r.get('amount'))} {r.get('description') or r.get('payee') or ''}".strip()
             ),
         ),
+        tuple(notes),
     )
 
 
@@ -2031,26 +2241,31 @@ def _ze_expense(form: FormSpec, values: dict, lines: list[dict], masters: Master
     if any(a <= 0 for a in amounts):
         raise InputError(t("Beträge müssen größer als null sein"))
     gross, net, tax, total = _taxes(values, lines, amounts)
-    report, day, merchant = values["report"], values["date"], values["merchant"]
-    start, end = report.data.get("start_date") or "", report.data.get("end_date") or ""
+    report, day, merchant = values.get("report"), values["date"], values["merchant"]  # an old one may be in none
+    period = report.data if report else {}
+    start, end = period.get("start_date") or "", period.get("end_date") or ""
     if not start <= day.isoformat() <= (end or "9999"):
         raise InputError(t("{} liegt nicht im Bericht ({} bis {})", show_date(day), show_date(start), show_date(end)))
-    currency = masters.by_id("currencies", report.data.get("currency_id"), report.data.get("currency_code") or "")
+    money = old or period
+    currency = masters.by_id("currencies", money.get("currency_id"), money.get("currency_code") or "")
     if currency is None:
         currency = masters.base_currency()
+    rate = to_decimal((old or {}).get("exchange_rate")) or Decimal(1)
     reference = values.get("reference_number") or ""
     body = {
+        **_keep(old, "paid_through_account_id", "customer_id", "project_id"),
         "currency_id": currency.id,
         "date": day.isoformat(),
-        "is_reimbursable": True,
+        "is_reimbursable": bool((old or {}).get("is_reimbursable", True)),
         "merchant_id": merchant.id,
-        "report_id": report.id,
+        "report_id": report.id if report else None,
         "payment_mode": values["payment_mode"],
         "is_inclusive_tax": gross,
-        "is_billable": False,
+        "is_billable": bool((old or {}).get("is_billable", False)),
         "reference_number": reference,
         "line_items": [
             {
+                **_keep_line(line, "line_item_id", "item_order"),
                 "category_id": line["category"].id,
                 "amount": _num(line["amount"]),
                 "tax_id": line["tax"].id if line.get("tax") else "",
@@ -2059,21 +2274,33 @@ def _ze_expense(form: FormSpec, values: dict, lines: list[dict], masters: Master
             for line in lines
         ],
     }
-    if values.get("control_number"):
-        body["custom_fields"] = [{"customfield_id": _control_field(masters, report), "value": values["control_number"]}]
+    number, have = values.get("control_number") or "", _control(old or {})
+    if number or have:
+        field_id = str(have["customfield_id"]) if have else _control_field(masters, report)
+        others = [f for f in body.get("custom_fields") or [] if str(f.get("customfield_id")) != field_id]
+        body["custom_fields"] = [*others, {"customfield_id": field_id, "value": number}]
     expect = {
         "date": day.isoformat(),
         "merchant_id": merchant.id,
-        "report_id": report.id,
-        "is_reimbursable": True,
+        "report_id": body["report_id"],
+        "is_reimbursable": body["is_reimbursable"],
         "payment_mode": values["payment_mode"],
         "reference_number": reference,
         **_expected_sum(gross, tax, net, total),
     }
+    if old:
+        if reference == str(old.get("reference_number") or ""):
+            del body["reference_number"]  # not documented for a change, so it goes along only if it has to
+        people = [{k: p[k] for k in ("attendee_id", "user_id") if p.get(k)} for p in old.get("attendees") or []]
+        body["attendees"] = [p for p in people if p] or None
+        expect |= {key: _told(str(body[key])) for key in ("customer_id", "project_id") if key in body}
+        expect["line_items"] = [{"category_id": ln["category"].id, "amount": ln["amount"]} for ln in lines]
+        if body.get("custom_fields"):
+            expect["custom_fields"] = _still_there(body["custom_fields"])
     return _Draft(
-        body,
+        _clean(body),
         _clean(expect),
-        _sums(net, tax, total, currency, Decimal(1), masters),
+        _sums(net, tax, total, currency, rate, masters),
         Search(
             "expenses",
             "expenses",
@@ -2089,18 +2316,23 @@ def _ze_expense(form: FormSpec, values: dict, lines: list[dict], masters: Master
             ),
             "expense",
         ),
-        (t("Erstattungsfähig, landet im Entwurf. Der Bericht wird nicht eingereicht."),),
+        () if old else (t("Erstattungsfähig, landet im Entwurf. Der Bericht wird nicht eingereicht."),),
     )
 
 
-def _control_field(masters: Masters, report: Choice) -> str:
+def _control(expense: dict) -> dict | None:
+    """The custom field Control Number of an expense."""
+    rows = [f for f in expense.get("custom_fields") or [] if f.get("customfield_id")]
+    return next((f for f in rows if str(f.get("label") or "").strip().casefold() == "control number"), None)
+
+
+def _control_field(masters: Masters, report: Choice | None) -> str:
     """Id of the custom field Control Number, taken from an expense that has it."""
-    body = masters.client.get(f"expensereports/{report.id}", product="expense")
+    body = masters.client.get(f"expensereports/{report.id}", product="expense") if report else {}
     for row in (body.get("expense_report") or {}).get("expenses") or []:
         record = masters.client.get(f"expenses/{row['expense_id']}", product="expense").get("expense") or {}
-        for custom in record.get("custom_fields") or []:
-            if str(custom.get("label") or "").strip().casefold() == "control number":
-                return str(custom["customfield_id"])
+        if custom := _control(record):
+            return str(custom["customfield_id"])
     raise InputError(t("Feld Control Number nicht gefunden: keine Auslage im Bericht hat es"))
 
 
@@ -2132,10 +2364,11 @@ def build(
 ) -> Plan:
     """The plan for a new record, or for the change of `old`."""
     module = MODULES[form.module]
-    if old and not form.editable:
-        raise InputError(no_change(form))
+    if old:
+        form_for(module, old)  # the record may have moved on since the list was loaded
     values, lines = dict(values), [dict(line) for line in lines]
-    _need(form, values, lines)
+    # an expense that is in no report yet may stay there
+    _need(form, values, lines, ("report",) if old and not old.get("report_id") else ())
     step, after = None, ()
     if values.get("receipt"):
         step, name = _receipt_step(module, values["receipt"], company)
@@ -2178,7 +2411,12 @@ def build(
         record_id,
         draft.expect,
         old,
-        notes=(t("Die Änderung ersetzt den ganzen Datensatz in Zoho."), *draft.notes, *after),
+        # Zoho Expense changes only the fields it is sent
+        notes=(
+            *((t("Die Änderung ersetzt den ganzen Datensatz in Zoho."),) if module.product == "books" else ()),
+            *draft.notes,
+            *after,
+        ),
         then=step,
         entries=entries,
     )
@@ -2196,9 +2434,14 @@ def delete_plan(module: Module, record: dict, company: Company) -> Plan:
     if not module.deletable:
         raise InputError(t("{} werden hier nicht gelöscht", module.title))
     record_id = str(record[module.id_field])
+    if module.key == "banktransactions":
+        _move(record)  # whether it is a booking of this list at all
+        if _has_line(record):
+            raise InputError(t("Hinter dieser Buchung steht ein Bankumsatz. Bitte zuerst mit F9 die Zuordnung lösen"))
     notes = [t("Löschen lässt sich in Zoho nicht zurücknehmen. Der Datensatz bleibt im Protokoll.")]
     if module.key in ("vendorpayments", "customerpayments"):
         notes.append(t("Die ganze Zahlung verschwindet, die Rechnungen sind danach wieder offen."))
+    notes += _on_statement(record, True)
     if _is_set_off(module, record):
         notes.append(t(SET_OFF_NOTE))
     if module.key in CREDIT_FORMS and _is_settled(record):
@@ -2245,12 +2488,12 @@ def status_plan(module: Module, action: StatusAction, record: dict, company: Com
 # --- setting a credit off ----------------------------------------------------------
 
 
-def _set_off(rows, doc: str) -> dict[str, Decimal]:
-    """What a credit has already given to each bill or invoice."""
+def _set_off(rows, doc: str, field: str = "amount") -> dict[str, Decimal]:
+    """What a credit or a payment has already given to each bill or invoice."""
     out: dict[str, Decimal] = {}
     for row in rows or []:
         key = str(row.get(f"{doc}_id"))
-        out[key] = out.get(key, ZERO) + (to_decimal(row.get("amount")) or ZERO)
+        out[key] = out.get(key, ZERO) + (to_decimal(row.get(field)) or ZERO)
     return out
 
 

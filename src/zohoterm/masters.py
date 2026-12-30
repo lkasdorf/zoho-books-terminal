@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 
 from .api import ApiError, ZohoClient
 from .i18n import t
-from .values import InputError, show_amount, show_date, unpaid
+from .values import InputError, show_amount, show_date, to_decimal, unpaid
 
 # accounts money can come from or go to
 BANK_TYPES = ("bank", "cash", "credit_card", "payment_clearing")  # what Zoho lists under its bank accounts
@@ -232,14 +232,22 @@ class Masters:
         ]
 
     def _open(self, kind: str, values: dict) -> list[Choice]:
-        """Unpaid bills of the chosen vendor or unpaid invoices of the chosen customer."""
+        """Unpaid bills of the chosen vendor or unpaid invoices of the chosen customer.
+
+        While a payment is changed, what it has paid so far counts as open again.
+        """
         path, party, number = (
             ("bills", "vendor", "bill_number") if kind == "open_bills" else ("invoices", "customer", "invoice_number")
         )
         who = values.get(party)
         if not isinstance(who, Choice):
             raise InputError(t("Zuerst den Lieferanten wählen") if party == "vendor" else t("Zuerst den Kunden wählen"))
-        rows = self._rows(path, path, {f"{party}_id": who.id, "sort_column": "date", "sort_order": "A"})
+        rows, paid = [], values.get("_paid") or {}
+        for r in self._rows(path, path, {f"{party}_id": who.id, "sort_column": "date", "sort_order": "A"}):
+            if own := paid.get(str(r[f"{path[:-1]}_id"])):
+                rows.append({**r, "balance": (to_decimal(r.get("balance")) or 0) + own})
+            elif unpaid(r):
+                rows.append(r)
         return [
             Choice(
                 str(r[f"{path[:-1]}_id"]),
@@ -253,7 +261,6 @@ class Masters:
                 r,
             )
             for r in rows
-            if unpaid(r)
         ]
 
     # --- single facts ---

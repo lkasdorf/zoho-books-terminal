@@ -57,11 +57,6 @@ def is_excluded(row: dict) -> bool:
     return str(row.get("status") or "").lower() == "excluded"
 
 
-def is_linked(row: dict) -> bool:
-    """A booking with a line behind it."""
-    return str(row.get("status") or "").lower() in ("matched", "categorized")
-
-
 def money(row: dict) -> str:
     return f"{show_amount(row.get('amount'))} {row.get('currency_code') or ''}".strip()
 

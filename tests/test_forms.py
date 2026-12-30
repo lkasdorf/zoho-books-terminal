@@ -8,8 +8,10 @@ import pytest
 from zohoterm.forms import (
     FORMS,
     build,
+    delete_plan,
     follow_up,
     for_month,
+    form_for,
     from_estimate,
     load,
     read_field,
@@ -20,7 +22,7 @@ from zohoterm.masters import own_name
 from zohoterm.modules import MODULES
 from zohoterm.months import Month
 from zohoterm.values import InputError
-from zohoterm.writes import BOOKED
+from zohoterm.writes import BOOKED, GateError
 
 
 def fill(session, key, values, lines=()):
@@ -464,10 +466,23 @@ def test_open_bills_are_fresh_and_belong_to_the_vendor(writer):
 
 def first(session, key, **wanted):
     module = MODULES[key]
-    for row in session.client.pages(module.path, module.list_key, module.params):
+    for row in session.client.pages(module.path, module.list_key, module.params, module.product):
         if all(row.get(k) == v for k, v in wanted.items()):
-            return session.client.get(f"{module.path}/{row[module.id_field]}")[module.wrapper]
+            record = session.client.get(f"{module.path}/{row[module.id_field]}", product=module.product)
+            return record[module.wrapper]
     raise AssertionError(wanted)
+
+
+def change(session, key, old, lines=None, **typed):
+    """The plan for a change: the form as it opens, then what a person types over it."""
+    form, masters = FORMS[key], session.masters
+    values, rows = load(form, old, masters)
+    fields = {f.key: f for f in form.fields}
+    for name, text in typed.items():
+        values[name] = read_field(fields[name], text, masters, values)
+    if lines:
+        rows = lines(rows, values)
+    return build(form, values, rows, masters, session.company, old)
 
 
 @pytest.mark.parametrize(
@@ -479,6 +494,10 @@ def first(session, key, **wanted):
         ("expense", "expenses", {"reference_number": "Q-9004"}, "description", "Neu"),
         ("journal", "journals", {"reference_number": "Abgrenzung 02"}, "notes", "Neu"),
         ("customer", "customers", {"contact_name": "Uferwind AG"}, "city", "Neu"),
+        ("vendorpayment", "vendorpayments", {"reference_number": "AUSG-2"}, "description", "Neu"),
+        ("customerpayment", "customerpayments", {"reference_number": "EING-2"}, "description", "Neu"),
+        ("transfer", "banktransactions", {"reference_number": "BAR-1"}, "description", "Neu"),
+        ("ze_expense", "ze_expenses", {"reference_number": "B-7"}, "payment_mode", "Bank Transfer"),
     ],
 )
 def test_a_change_keeps_everything_else(writer, zoho, key, module, wanted, field, value):
@@ -504,10 +523,301 @@ def test_a_change_keeps_everything_else(writer, zoho, key, module, wanted, field
     assert len(zoho.writes()) == 1
 
 
-def test_payments_and_transfers_are_not_changed(writer):
-    old = first(writer, "vendorpayments")
-    with pytest.raises(InputError, match="löschen und neu"):
-        build(FORMS["vendorpayment"], {}, [], writer.masters, writer.company, old)
+def test_a_payment_moves_from_one_bill_to_another(writer, zoho):
+    books = zoho.of("muster")
+    made = plan(writer, "vendorpayment", CASES["vendorpayment"][0], [{"bill": "SB/4109", "amount_applied": "20000"}])
+    old = book(writer, made).record
+    assert [b["amount_applied"] for b in old["bills"]] == [20000]
+    paid = old["bills"][0]
+    before = books.record("books", "bills", paid["bill_id"])["balance"]
+
+    def swap(rows, values):
+        assert rows[0]["bill"].data["balance"] == before + 20000  # its own share counts as open again
+        other = read_field(FORMS["vendorpayment"].lines[0], "SB/4112", writer.masters, values)
+        return [{**rows[0], "bill": other, "amount_applied": Decimal(5000)}]
+
+    made = change(writer, "vendorpayment", old, swap, amount="9000", reference_number="NEU")
+    shown = dict(made.preview)
+    assert shown["Betrag bisher"] == "20.000,00" and made.table[0][-1] == "Bisher" and made.table[1][-1] == "0,00"
+    assert any("SB/4109 (20.000,00)" in note and "wieder offen" in note for note in made.notes)
+    assert any(note.startswith("4.000,00 TZS") for note in made.notes)
+    assert "bill_payment_id" not in made.request.body["bills"][0]  # that was the share of the other bill
+    outcome = book(writer, made)
+    assert outcome.status == BOOKED and not outcome.differences and outcome.record["amount"] == 9000
+    assert outcome.record["payment_number"] == old["payment_number"] and len(zoho.writes()) == 2
+    assert books.record("books", "bills", paid["bill_id"])["balance"] == before + 20000
+    now = books.record("books", "bills", outcome.record["bills"][0]["bill_id"])
+    assert [p["amount"] for p in now["payments"]] == [5000]
+
+
+def test_a_change_may_use_what_the_payment_has_paid_so_far(writer):
+    old = first(writer, "vendorpayments", reference_number="AUSG-2")  # its bill is paid in full
+    whole = old["bills"][0]["amount_applied"]
+    less = change(writer, "vendorpayment", old, lambda rows, _: [{**rows[0], "amount_applied": Decimal(100)}])
+    assert less.request.body["bills"] == [
+        {
+            "bill_payment_id": old["bills"][0]["bill_payment_id"],
+            "bill_id": old["bills"][0]["bill_id"],
+            "amount_applied": 100,
+        }
+    ]
+    assert less.table[1][-1] == write_field(FORMS["vendorpayment"].lines[1], Decimal(str(whole)))
+    with pytest.raises(InputError, match="mehr als offen"):
+        change(
+            writer,
+            "vendorpayment",
+            old,
+            lambda rows, _: [{**rows[0], "amount_applied": Decimal(str(whole)) + 1}],
+            amount=str(int(whole) + 1),
+        )
+
+
+def test_a_bill_taken_out_and_entered_again_is_the_same_entry(writer):
+    """Without its number the real Zoho takes it for a second payment of a paid bill (code 28011)."""
+    old = first(writer, "vendorpayments", reference_number="AUSG-2")
+
+    def again(rows, _values):
+        return [{"bill": rows[0]["bill"], "amount_applied": Decimal(100)}]
+
+    made = change(writer, "vendorpayment", old, again)
+    assert made.request.body["bills"][0]["bill_payment_id"] == old["bills"][0]["bill_payment_id"]
+    outcome = book(writer, made)
+    assert outcome.status == BOOKED and not outcome.differences
+
+
+def test_a_payment_without_its_invoices_is_a_credit(writer, zoho):
+    old = first(writer, "customerpayments", reference_number="EING-2")
+    made = change(writer, "customerpayment", old, lambda *_: [])
+    assert made.request.body["invoices"] == [] and any("als Guthaben" in note for note in made.notes)
+    outcome = book(writer, made)
+    assert outcome.status == BOOKED and not outcome.differences and outcome.record["invoices"] == []
+    invoice = zoho.of("muster").record("books", "invoices", old["invoices"][0]["invoice_id"])
+    assert invoice["balance"] == invoice["total"] and invoice["payments"] == []
+
+
+def test_bank_charges_can_be_taken_out(writer):
+    values, lines = CASES["customerpayment"]
+    old = book(writer, plan(writer, "customerpayment", {**values, "bank_charges": "10"}, lines)).record
+    assert old["bank_charges"] == 10
+    made = change(writer, "customerpayment", old, bank_charges="")
+    assert made.request.body["bank_charges"] == 0 and dict(made.preview)["Bankgebühr bisher"] == "10,00"
+    outcome = book(writer, made)
+    assert not outcome.differences and outcome.record["bank_charges"] == 0
+
+
+def test_what_the_form_of_a_payment_does_not_show_goes_back(writer):
+    old = first(writer, "vendorpayments", reference_number="AUSG-2")
+    old |= {
+        "location_id": "L1",
+        "tags": [{"tag_id": "T1", "tag_option_id": "O1", "tag_name": "Region", "tag_option_name": "Küste"}],
+        "custom_fields": [
+            {"customfield_id": "CF7", "label": "Freigabe", "value": "ja"},
+            {"index": 2, "label": "Akte", "value": "A-1"},
+            {"customfield_id": "CF9", "label": "Leer", "value": ""},
+        ],
+    }
+    old["bills"][0]["tax_amount_withheld"] = 12.5
+    made = change(writer, "vendorpayment", old, description="Neu")
+    body = made.request.body
+    assert body["location_id"] == "L1" and body["tags"] == [{"tag_id": "T1", "tag_option_id": "O1"}]
+    assert body["custom_fields"] == [
+        {"customfield_id": "CF7", "value": "ja"},
+        {"index": 2, "label": "Akte", "value": "A-1"},
+    ]
+    assert body["bills"][0]["tax_amount_withheld"] == 12.5
+    kept = made.expect["custom_fields"]
+    assert kept(old["custom_fields"]) == "" and "A-1 erwartet, leer gefunden" in kept(old["custom_fields"][:1])
+
+
+def test_a_payment_stays_with_its_contact_and_its_currency(writer):
+    old = first(writer, "vendorpayments", reference_number="AUSG-2")
+    with pytest.raises(InputError, match="bei ihrem Kontakt"):
+        change(writer, "vendorpayment", old, lambda *_: [], vendor="Savanne")
+    with pytest.raises(InputError, match="in ihrer Währung"):
+        change(writer, "vendorpayment", old, lambda *_: [], currency="USD", exchange_rate="2500")
+
+
+def test_a_payment_keeps_what_has_been_paid_back(writer):
+    old = first(writer, "customerpayments", reference_number="EING-2") | {"amount_refunded": 50.0}
+    with pytest.raises(InputError, match="50,00 .* schon zurückgezahlt"):
+        change(writer, "customerpayment", old)
+    made = change(writer, "customerpayment", old, lambda *_: [])
+    left = Decimal(str(old["amount"])) - 50
+    assert any(note.startswith(write_field(FORMS["customerpayment"].fields[4], left)) for note in made.notes)
+    paid = first(writer, "vendorpayments", reference_number="AUSG-2")
+    paid["vendorpayment_refunds"] = [{"amount_fcy": 30.0}, {"amount_fcy": 20.0}]
+    with pytest.raises(InputError, match="50,00 TZS schon zurückgezahlt"):
+        change(writer, "vendorpayment", paid)
+
+
+def test_a_payment_in_a_foreign_currency_without_an_id_of_it(writer):
+    """Payments received are documented with the code of the currency only."""
+    old = first(writer, "customerpayments", reference_number="EING-1")
+    del old["currency_id"]
+    values, _ = load(FORMS["customerpayment"], old, writer.masters)
+    assert values["currency"].label == "USD" and values["exchange_rate"] == Decimal(str(old["exchange_rate"]))
+    del old["exchange_rate"]
+    with pytest.raises(InputError, match="Kurs für USD fehlt"):
+        change(writer, "customerpayment", old)
+
+
+def test_a_wrong_split_of_a_changed_payment_is_noticed(writer, zoho, monkeypatch):
+    old = first(writer, "vendorpayments", reference_number="AUSG-2")
+    books = zoho.of("muster")
+    honest = books.change
+
+    def careless(product, path, record_id, body):  # as if Zoho left the bills alone
+        return honest(product, path, record_id, {**body, "bills": old["bills"]})
+
+    monkeypatch.setattr(books, "change", careless)
+    made = change(writer, "vendorpayment", old, lambda rows, _: [{**rows[0], "amount_applied": Decimal(100)}])
+    outcome = book(writer, made)
+    assert outcome.status == BOOKED and outcome.check == "weicht ab"
+    assert len(outcome.differences) == 1 and "100,00 erwartet" in outcome.differences[0]
+
+
+def test_a_copy_of_a_payment_received_knows_its_account(writer):
+    old = first(writer, "customerpayments", reference_number="EING-2")
+    values, lines = load(FORMS["customerpayment"], old, writer.masters, copy=True)
+    assert values["account"].id == old["account_id"] and lines == [] and "_paid" not in values
+
+
+# --- bookings between two accounts ---
+
+
+def test_a_transfer_is_changed_and_deleted(writer, zoho):
+    old = first(writer, "banktransactions", reference_number="BAR-1")
+    assert "last_modified_time" not in old
+    made = change(writer, "transfer", old, amount="750000", to_account="1002", currency="TZS")
+    assert dict(made.preview)["Nach Konto bisher"].startswith("1003")
+    assert made.request.method == "PUT" and made.request.body["transaction_type"] == "transfer_fund"
+    outcome = book(writer, made)
+    assert outcome.status == BOOKED and not outcome.differences
+    assert (outcome.record["amount"], outcome.record["to_account_id"]) == (750000, "A1002")
+    gone = delete_plan(MODULES["banktransactions"], outcome.record, writer.company)
+    assert dict(gone.preview)["Nach Konto"].startswith("1002") and writer.gate.review(gone).word == "MUSTER LÖSCHEN"
+    outcome = book(writer, gone)
+    assert outcome.status == BOOKED and outcome.gone and len(zoho.writes()) == 2
+    assert old["transaction_id"] not in zoho.of("muster").table("books", "banktransactions")
+
+
+@pytest.mark.parametrize("act", ["change", "delete"])
+def test_a_transfer_changed_by_somebody_else_stays(writer, zoho, act):
+    """Its record has no time of the last change, so its fields are compared."""
+    old = first(writer, "banktransactions", reference_number="BAR-1")
+    made = (
+        change(writer, "transfer", old, description="Neu")
+        if act == "change"
+        else delete_plan(MODULES["banktransactions"], old, writer.company)
+    )
+    zoho.of("muster").record("books", "banktransactions", old["transaction_id"])["amount"] += 1
+    with pytest.raises(GateError, match="inzwischen geändert"):
+        book(writer, made)
+    assert zoho.writes() == []
+
+
+@pytest.mark.parametrize(
+    "kind, form",
+    [
+        ("card_payment", "transfer"),
+        ("owner_drawings", "drawing"),
+        ("interest_income", "moneyin"),
+        ("owner_contribution", "moneyin"),
+    ],
+)
+def test_the_kind_of_a_booking_decides_about_its_form(writer, zoho, kind, form):
+    stored = next(iter(zoho.of("muster").table("books", "banktransactions").values()))
+    stored |= {"transaction_type": kind, "customer_id": "K001", "tax_id": "S18", "is_inclusive_tax": False}
+    stored["from_account_tags"] = [{"tag_id": "T1", "tag_option_id": "O1", "tag_name": "Region"}]
+    old = writer.client.get(f"banktransactions/{stored['transaction_id']}")["banktransaction"]
+    assert form_for(MODULES["banktransactions"], old).key == form
+    made = change(writer, form, old, description="Neu")
+    body = made.request.body
+    assert body["transaction_type"] == kind and body["customer_id"] == "K001" and body["is_inclusive_tax"] is False
+    assert body["from_account_tags"] == [{"tag_id": "T1", "tag_option_id": "O1"}] and "payment_mode" not in body
+    assert not book(writer, made).differences
+
+
+@pytest.mark.parametrize(
+    "record, message",
+    [
+        ({"transaction_type": "expense"}, "Ausgabe bitte in der Liste Ausgaben öffnen"),
+        ({"transaction_type": "customer_payment"}, "in der Liste Zahlungseingänge"),
+        ({"transaction_type": "sales_return"}, "Rückgabe bitte in Zoho selbst"),
+        ({}, "Diese Buchung bitte in Zoho selbst"),
+        ({"transaction_type": "transfer_fund", "status": "uncategorized"}, "noch keine Buchung"),
+        ({"transaction_type": "deposit", "line_items": [{}, {}]}, "mehrere Zeilen"),
+    ],
+)
+def test_bookings_without_a_form_say_where_to_go(muster, record, message):
+    module, record = MODULES["banktransactions"], {"transaction_id": "1", **record}
+    with pytest.raises(InputError, match=message):
+        form_for(module, record)
+    with pytest.raises(InputError, match=message):
+        delete_plan(module, record, muster.company)
+    with pytest.raises(InputError, match=message):
+        build(FORMS["transfer"], {}, [], muster.masters, muster.company, record)
+
+
+# --- expenses in Zoho Expense ---
+
+
+def test_an_expense_keeps_what_its_form_does_not_show(writer, zoho):
+    books = zoho.of("muster")
+    stored = next(r for r in books.table("expense", "expenses").values() if r["reference_number"] == "B-7")
+    stored |= {"is_reimbursable": False, "is_billable": True, "customer_id": "K001", "project_id": "PR1"}
+    stored |= {"paid_through_account_id": "A1003", "attendees": [{"attendee_id": "AT1", "name": "Erika Beispiel"}]}
+    stored["custom_fields"].append({"customfield_id": "CF2", "label": "Fahrzeug", "value": "Bus"})
+    stored["line_items"][0]["tags"] = [{"tag_id": "T1", "tag_option_id": "O1"}]
+    old = first(writer, "ze_expenses", reference_number="B-7")
+
+    def more(rows, _):
+        return [rows[0], {**rows[0], "_line": {}, "amount": Decimal(500), "description": "Nachtrag"}]
+
+    made = change(writer, "ze_expense", old, more, control_number="4712")
+    body = made.request.body
+    assert (body["is_reimbursable"], body["is_billable"], body["paid_through_account_id"]) == (False, True, "A1003")
+    assert body["attendees"] == [{"attendee_id": "AT1"}] and "reference_number" not in body
+    assert {f["customfield_id"]: f["value"] for f in body["custom_fields"]} == {"CF1": "4712", "CF2": "Bus"}
+    assert body["line_items"][0]["line_item_id"] == old["line_items"][0]["line_item_id"]
+    assert body["line_items"][0]["tags"] and "line_item_id" not in body["line_items"][1]
+    assert dict(made.preview)["Kontrollnummer bisher"] == "996" and not any("ganzen" in n for n in made.notes)
+    outcome = book(writer, made)
+    assert outcome.status == BOOKED and not outcome.differences, outcome.differences
+    assert outcome.record["total"] == old["total"] + 500 and outcome.record["customer_id"] == "K001"
+    assert len(zoho.writes()) == 1
+
+
+def test_a_new_reference_of_an_expense_is_sent_and_checked(writer):
+    old = first(writer, "ze_expenses", reference_number="B-7")
+    made = change(writer, "ze_expense", old, reference_number="T-9", control_number="")
+    assert made.request.body["reference_number"] == "T-9"
+    outcome = book(writer, made)
+    assert not outcome.differences and outcome.record["reference_number"] == "T-9"
+    assert [f["value"] for f in outcome.record["custom_fields"]] == [""]
+
+
+def test_a_submitted_expense_is_left_alone(writer, zoho):
+    old = first(writer, "ze_expenses", reference_number="B-1")
+    with pytest.raises(InputError, match="Die Auslage ist erstattet"):
+        form_for(MODULES["ze_expenses"], old)
+    with pytest.raises(InputError, match="Die Auslage ist erstattet"):
+        change(writer, "ze_expense", old)
+    assert form_for(MODULES["ze_expenses"], old, copy=True).key == "ze_expense"
+    with pytest.raises(InputError, match="Kilometern"):
+        form_for(MODULES["ze_expenses"], {"mileage_type": "odometer"}, copy=True)
+
+
+def test_an_expense_without_a_report_can_stay_there(writer, zoho):
+    stored = next(r for r in zoho.of("muster").table("expense", "expenses").values() if r["reference_number"] == "B-7")
+    stored |= {"report_id": "", "report_name": "", "status": "unreported"}
+    old = first(writer, "ze_expenses", reference_number="B-7")
+    made = change(writer, "ze_expense", old, date="01.02.2026")
+    assert "report_id" not in made.request.body
+    assert not book(writer, made).differences
+    with pytest.raises(InputError, match="liegt nicht im Bericht"):
+        change(writer, "ze_expense", old, report="ER-00002", date="01.02.2026")
+    assert "ER-00002" in dict(change(writer, "ze_expense", old, report="ER-00002").preview)["Bericht (Entwurf)"]
 
 
 def test_a_copy_is_a_new_record_with_todays_date(writer):

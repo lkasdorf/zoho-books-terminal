@@ -1721,17 +1721,83 @@ async def test_every_record_opens_with_its_actions(ui, group):
         await ui.keys("f3")
 
 
-async def test_only_transfers_can_be_copied_as_transfers(ui, zoho):
+async def test_a_booking_of_the_bank_opens_in_the_form_of_its_kind(ui, zoho):
     await ui.go("3.2 BAR")
     await ui.keys("3", "enter")
     assert isinstance(ui.screen, FormScreen) and ui.screen.query_one("#f-amount", Input).value
     await ui.keys("f12")
     for row in zoho.of("muster").table("books", "banktransactions").values():
         row["transaction_type"] = "deposit"
-    await ui.keys("3", "enter")
-    assert isinstance(ui.screen, ListScreen) and "nur bei Umbuchungen" in ui.message()
     await ui.keys("2", "enter")
-    assert isinstance(ui.screen, ListScreen) and "in Zoho selbst ändern" in ui.message()
+    assert "Andere Einnahme ändern" in ui.top() and ui.screen.query_one("#f-kind", Input).value == "Einzahlung"
+    assert ui.screen.query_one("#f-payment_mode", Input).value == ""  # the default is for new ones
+    await ui.keys("f12", "f12")
+    await ui.go("3.2 AUSG-1")
+    for code in "234":
+        await ui.keys(code, "enter")
+        assert isinstance(ui.screen, ListScreen) and "in der Liste Zahlungsausgänge öffnen" in ui.message()
+    await ui.keys("f9")
+    assert not {"2", "3", "4"} & set(dict(ui.screen.actions))
+
+
+async def test_a_transfer_is_changed_and_then_deleted(writing, zoho):
+    ui = writing
+    await ui.go("3.2 BAR-1")
+    await ui.keys("2", "enter")
+    assert "Umbuchung ändern" in ui.top()
+    ui.screen.query_one("#f-description", Input).value = "Kasse Büro"
+    await ui.keys("f2")
+    assert "Kasse aufgefüllt" in ui.shown("#fields-view") and "PUT" not in ui.shown("#fields-view")
+    await ui.type("muster", "enter")
+    assert "stimmt überein" in ui.shown("#warnings")
+    await ui.keys("f12")
+    assert "Kasse Büro" in " ".join(ui.rows()[0])
+    await ui.keys("4", "enter")
+    assert "Bankbuchung löschen" in ui.top() and "1003_Handkasse" in ui.shown("#fields-view")
+    await ui.type("muster löschen", "enter")
+    assert "nicht mehr vorhanden" in ui.shown("#warnings")
+    await ui.keys("f12")
+    assert ui.rows() == [] and [s.method for s in zoho.writes()] == ["PUT", "DELETE"]
+
+
+async def test_a_payment_gets_another_bill_on_the_screen(writing, zoho):
+    ui = writing
+    await ui.go("2.3 AUSG-2")
+    await ui.keys("2", "enter")
+    assert "Zahlungsausgang ändern" in ui.top() and len(ui.rows("#lines")) == 1
+    ui.screen.query_one("#lines", DataTable).focus()
+    await ui.keys("enter")
+    paid = ui.screen.query_one("#f-bill", Input).value
+    await ui.keys("f4")  # the bill it has paid is among the open ones, as if it was still to be paid
+    assert isinstance(ui.screen, ChoiceDialog) and paid in [c.label for c in ui.screen.choices]
+    await ui.keys("f12")
+    ui.screen.query_one("#f-amount_applied", Input).value = "1000"
+    await ui.keys("f2", "f2")
+    assert isinstance(ui.screen, PreviewScreen), ui.message()
+    assert [r[-1] for r in ui.rows("#plan-lines")] != ["0,00"] and "als Guthaben" in ui.shown("#warnings")
+    await ui.type("muster", "enter")
+    assert "stimmt überein" in ui.shown("#warnings") and [s.method for s in zoho.writes()] == ["PUT"]
+
+
+async def test_an_employee_expense_is_changed_until_it_is_submitted(writing, zoho):
+    ui = writing
+    await ui.go("7.1")
+    ui.screen.query_one("#table", DataTable).move_cursor(row=next(i for i, r in enumerate(ui.rows()) if "B-7" in r))
+    await ui.keys("2", "enter")
+    assert "Auslage ändern" in ui.top() and ui.screen.query_one("#f-control_number", Input).value == "996"
+    assert ui.screen.query_one("#f-report", Input).value.startswith("ER-00002")
+    ui.screen.query_one("#f-payment_mode", Input).value = "Cheque"
+    await ui.keys("f2")
+    assert isinstance(ui.screen, PreviewScreen), ui.message()
+    await ui.type("muster", "enter")
+    assert "stimmt überein" in ui.shown("#warnings")
+    await ui.keys("f12")
+    ui.screen.query_one("#table", DataTable).move_cursor(row=next(i for i, r in enumerate(ui.rows()) if "B-1" in r))
+    await ui.keys("2", "enter")
+    assert isinstance(ui.screen, ListScreen) and "Die Auslage ist erstattet" in ui.message()
+    await ui.keys("f9")
+    assert "2" not in dict(ui.screen.actions) and "3" in dict(ui.screen.actions)
+    assert len(zoho.writes()) == 1
 
 
 async def test_tax_numbers_of_a_customer(writing, zoho):

@@ -27,10 +27,9 @@ MAIL = FormSpec(
         FormField("subject", "Betreff", required=True),
         FormField("files", "Belege mitsenden", "choice", True, choices=(("true", "ja"), ("false", "nein"))),
     ),
-    editable=False,
 )
-REMINDER = FormSpec("reminder", "Zahlungserinnerung", "invoices", MAIL.fields[:3], editable=False)
-CREDIT_MAIL = FormSpec("credit_mail", "Mail", "creditnotes", MAIL.fields[:3], editable=False)
+REMINDER = FormSpec("reminder", "Zahlungserinnerung", "invoices", MAIL.fields[:3])
+CREDIT_MAIL = FormSpec("credit_mail", "Mail", "creditnotes", MAIL.fields[:3])
 LETTERS = {form.key: form for form in (MAIL, REMINDER, CREDIT_MAIL)}
 # under the record, to read as well as to send
 PATHS = {"mail": "email", "reminder": "paymentreminder", "credit_mail": "email"}

@@ -377,17 +377,24 @@ class Gate:
     def _still_the_same(self, plan: Plan) -> None:
         """A change replaces the whole record, so nobody else may have touched it meanwhile."""
         if plan.before and plan.target and plan.record_id:
-            now = self._fetch(plan.target, plan.record_id)
-            for stamp in ("last_modified_time", "updated_time"):  # credit notes are documented with the second
-                seen, current = plan.before.get(stamp), now.get(stamp)
-                if seen and current and seen != current:
-                    raise GateError(t("Der Datensatz wurde in Zoho inzwischen geändert. Bitte neu laden."))
+            if self._moved_on(plan, self._fetch(plan.target, plan.record_id)):
+                raise GateError(t("Der Datensatz wurde in Zoho inzwischen geändert. Bitte neu laden."))
         if source := plan.source:
             now = self._fetch(source.target, source.record_id)
             if any(now.get(key) != source.before.get(key) for key in ("status", "last_modified_time")):
                 raise GateError(t("{} wurde in Zoho inzwischen geändert. Bitte neu laden.", source.name))
         if plan.trace and (problem := plan.trace.ready(self.client)):
             raise GateError(problem)
+
+    @staticmethod
+    def _moved_on(plan: Plan, now: dict) -> bool:
+        stamps = ("last_modified_time", "updated_time")  # credit notes are documented with the second
+        known = [key for key in stamps if plan.before.get(key) and now.get(key)]
+        if not known and plan.request.method in ("PUT", "DELETE"):
+            # bookings of the bank are documented with neither, then all that is about to be replaced counts
+            wanted = plan.request.body or now
+            known = [key for key in wanted if key in plan.before and key in now]
+        return any(plan.before[key] != now[key] for key in known)
 
     def _fetch(self, target: Target, record_id: str) -> dict:
         body = self.client.get(target.path.format(id=record_id), product=target.product, essential=True)
