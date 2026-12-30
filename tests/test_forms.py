@@ -1,5 +1,6 @@
 """Every form: from typed text to the body Zoho gets, and back from a record."""
 
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 
@@ -220,6 +221,22 @@ def test_gross_or_net_must_be_said_when_there_is_tax(writer):
             writer, "bill", {"vendor": "Baobab", "bill_number": "1", "date": "h", "tax_mode": mode}, [line]
         ).request.body
         assert body["is_inclusive_tax"] is wanted
+
+
+def test_a_tax_of_zero_percent_does_not_ask_for_gross_or_net(writer):
+    values, (line,) = CASES["ze_expense"]
+    outcome = book(writer, plan(writer, "ze_expense", values, [{**line, "tax": "Zero Rate"}]))
+    assert (outcome.status, outcome.differences) == (BOOKED, [])
+    with pytest.raises(InputError, match="brutto oder netto"):
+        plan(writer, "ze_expense", values, [{**line, "tax": "Zero Rate"}, {**line, "tax": "VAT"}])
+
+
+def test_a_tax_without_a_known_rate_still_asks(writer):
+    values = {"vendor": "Baobab", "bill_number": "1", "date": "h"}
+    head, lines = fill(writer, "bill", values, [{"account": "2030", "rate": "100", "tax": "Zero Rate"}])
+    lines[0]["tax"] = replace(lines[0]["tax"], data={})
+    with pytest.raises(InputError, match="brutto oder netto"):
+        build(FORMS["bill"], head, lines, writer.masters, writer.company)
 
 
 def test_expense_product_is_reimbursable_and_never_submitted(writer, zoho):

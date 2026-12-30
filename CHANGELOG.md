@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+### Changed
+
+- Whether prices include tax no longer has to be entered if all lines have a tax of 0 %, such as "Zero Rate". Both answers come to the same amounts there.
+
 ## [0.8.0] - 2026-12-31
 
 ### Added

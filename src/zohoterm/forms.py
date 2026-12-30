@@ -79,7 +79,7 @@ TAX_MODE = FormField(
     "Preise sind",
     "choice",
     choices=(("gross", "brutto"), ("net", "netto")),
-    hint="Pflicht, sobald eine Zeile Steuer hat",
+    hint="Pflicht, sobald eine Zeile Steuer über 0 % hat",
 )
 CURRENCY = FormField("currency", "Währung", "lookup", True, "currencies")
 RATE = FormField("exchange_rate", "Kurs", "rate", hint="Basiswährung je Einheit, bei Basiswährung leer")
@@ -1211,7 +1211,9 @@ def _money(values: dict, masters: Masters) -> tuple[Choice, Decimal]:
 
 def _taxes(values: dict, lines: list[dict], amounts: list[Decimal]) -> tuple[bool, Decimal, Decimal, Decimal]:
     """Gross or net, then net, tax and gross of the document."""
-    if any(line.get("tax") for line in lines) and not values.get("tax_mode"):
+    rates = [to_decimal(line["tax"].data.get("tax_percentage")) for line in lines if line.get("tax")]
+    # with 0 % both answers come to the same amounts, only a rate that Zoho does not name has to be asked for
+    if any(rate != 0 for rate in rates) and not values.get("tax_mode"):
         raise InputError(t("Preise sind brutto oder netto? Bei Zeilen mit Steuer ist die Angabe Pflicht"))
     gross = values.get("tax_mode") == "gross"
     tax = ZERO
