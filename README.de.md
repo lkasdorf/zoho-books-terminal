@@ -229,7 +229,7 @@ Das Zugriffstoken liegt in `%LOCALAPPDATA%\zoho-terminal\zoho_token.json` oder `
 
 ## Grenzen dieses Stands
 
-Geprüft ist alles gegen den nachgebauten Server. Am echten Zoho laufen Anmeldung und Lesen im Alltag, bisher nur in der Region `zoho.com`. Das Schreiben ist dort noch nicht geprüft, ebenso wenig die geführte Einrichtung und die anderen Regionen. Am unsichersten sind das Hochladen von Belegen zu Zoho Expense und die Bankverbindung von Lieferanten.
+Geprüft ist alles gegen den nachgebauten Server. Am echten Zoho laufen Anmeldung und Lesen im Alltag, und die geführte Einrichtung ist für Zoho Books einmal erfolgreich durchlaufen, bisher nur in der Region `zoho.com`. Das Schreiben ist dort noch nicht geprüft, ebenso wenig die geführte Einrichtung mit Zoho Expense und die anderen Regionen. Am unsichersten sind das Hochladen von Belegen zu Zoho Expense und die Bankverbindung von Lieferanten.
 
 Wer damit bucht, prüft das Ergebnis in Zoho selbst nach. Das Programm kommt ohne Gewähr, siehe [Lizenz](LICENSE).
 

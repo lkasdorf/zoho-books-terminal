@@ -229,7 +229,7 @@ The access token is in `%LOCALAPPDATA%\zoho-terminal\zoho_token.json` or `~/.loc
 
 ## Limits of this version
 
-Everything is tested against the simulated server. With the real Zoho, sign-in and reading are in daily use, so far only in the region `zoho.com`. Writing has not been verified there yet, and neither have the guided setup and the other regions. The least certain parts are uploading receipts to Zoho Expense and the bank details of vendors.
+Everything is tested against the simulated server. With the real Zoho, sign-in and reading are in daily use, and the guided setup has been run successfully for Zoho Books, so far only in the region `zoho.com`. Writing has not been verified there yet, and neither have the guided setup with Zoho Expense and the other regions. The least certain parts are uploading receipts to Zoho Expense and the bank details of vendors.
 
 If you book with it, check the result in Zoho itself. The program comes without any warranty, see the [license](LICENSE).
 
