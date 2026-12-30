@@ -1177,6 +1177,9 @@ async def test_wrong_input_is_marked(ui):
     assert field.has_class("wrong") and "nicht gefunden" in ui.message()
     await ui.keys("f2")
     assert isinstance(ui.screen, FormScreen) and field.has_focus
+    field.value = ""  # as it was at the start: the mistake is gone, and so is the message
+    await ui.keys("tab")
+    assert not field.has_class("wrong") and "nicht gefunden" not in ui.message()
 
 
 async def test_lookup_narrows_while_typing(ui):

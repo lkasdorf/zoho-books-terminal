@@ -166,6 +166,7 @@ class FieldsMixin:
 
     def leaving(self, field: FieldInput) -> bool:
         """Take over one field; a mistake is shown and marks the field."""
+        was_wrong = field.has_class("wrong")
         try:
             changed = self.set_.take(field.spec, field.value)
         except InputError as exc:
@@ -173,7 +174,7 @@ class FieldsMixin:
             self.note(str(exc), "error")
             return False
         field.remove_class("wrong")
-        if changed:
+        if changed or was_wrong:  # back to what it was before is no change, but the mistake is gone
             self.note("")
         return changed
 
