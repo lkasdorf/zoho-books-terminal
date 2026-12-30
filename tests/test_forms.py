@@ -156,6 +156,7 @@ CASES = {
             "report": "ER-00002",
             "merchant": "Taxi",
             "payment_mode": "M-Pesa",
+            "reimbursable": "ja",
             "reference_number": "T-1",
             "control_number": "4711",
         },
@@ -243,8 +244,72 @@ def test_expense_product_is_reimbursable_and_never_submitted(writer, zoho):
     made = plan(writer, "ze_expense", *CASES["ze_expense"])
     assert made.request.body["is_reimbursable"] is True and made.request.body["report_id"] == "R2"
     assert made.request.body["custom_fields"] == [{"customfield_id": "CF1", "value": "4711"}]
+    assert "paid_through_account_id" not in made.request.body  # Zoho knows the account for reimbursements itself
     book(writer, made)
     assert not any("submit" in s.path or "expensereports" in s.path for s in zoho.writes())
+
+
+def test_an_expense_paid_by_the_company_names_the_account(writer):
+    values, lines = CASES["ze_expense"]
+    with pytest.raises(InputError, match="Bezahlt über fehlt"):
+        plan(writer, "ze_expense", {**values, "reimbursable": "nein"}, lines)
+    before = first(writer, "ze_reports", report_id="R2")
+    made = plan(writer, "ze_expense", {**values, "reimbursable": "nein", "paid_through": "1003"}, lines)
+    assert made.request.body["is_reimbursable"] is False and made.request.body["paid_through_account_id"] == "A1003"
+    assert dict(made.preview)["Bezahlt über"].startswith("1003") and "von der Firma bezahlt" in made.notes[0]
+    outcome = book(writer, made)
+    assert (outcome.status, outcome.differences) == (BOOKED, [])
+    after = first(writer, "ze_reports", report_id="R2")
+    assert after["total"] == before["total"] + 15000 and after["reimbursable_total"] == before["reimbursable_total"]
+
+
+def test_an_account_that_zoho_did_not_take_is_named(writer, zoho):
+    values, lines = CASES["ze_expense"]
+    made = plan(writer, "ze_expense", {**values, "reimbursable": "nein", "paid_through": "1003"}, lines)
+    review = writer.gate.review(made)
+    books, make = zoho.of("muster"), zoho.of("muster")._ze_expense
+    books._ze_expense = lambda body, old: make({**body, "paid_through_account_id": "A3010"}, old)
+    outcome = writer.gate.execute(made, review, review.word)
+    assert outcome.status == BOOKED and any("A3010" in text for text in outcome.differences)
+
+
+def test_an_account_typed_before_reimbursable_was_chosen_stays_out(writer):
+    values, lines = CASES["ze_expense"]
+    made = plan(writer, "ze_expense", {**values, "paid_through": "1003"}, lines)
+    assert "paid_through_account_id" not in made.request.body and "Bezahlt über" not in dict(made.preview)
+
+
+def test_an_expense_changes_who_paid_it(writer):
+    old = first(writer, "ze_expenses", reference_number="B-7")
+    made = change(writer, "ze_expense", old, reimbursable="nein", paid_through="1003")
+    assert dict(made.preview)["Erstattungsfähig bisher"] == "ja" and "nicht unter" in " ".join(made.notes)
+    assert "Bezahlt über bisher" not in dict(made.preview)  # the form did not know it, so it was not empty either
+    outcome = book(writer, made)
+    assert not outcome.differences and outcome.record["paid_through_account_id"] == "A1003"
+
+    # the way back needs the account for reimbursements, or that of the company would stay
+    made = change(writer, "ze_expense", outcome.record, reimbursable="ja")
+    assert made.request.body["is_reimbursable"] is True and made.request.body["paid_through_account_id"] == "A3010"
+    assert dict(made.preview)["Bezahlt über"] == "3010_Auslagen Mitarbeiter"
+    assert dict(made.preview)["Bezahlt über bisher"].startswith("1003")
+    outcome = book(writer, made)
+    assert not outcome.differences and outcome.record["paid_through_account_id"] == "A3010"
+
+
+def test_without_a_known_account_for_reimbursements_nothing_is_guessed(writer, zoho):
+    for row in zoho.of("muster").table("expense", "expenses").values():
+        row |= {"is_reimbursable": False, "paid_through_account_id": "A1003"}
+    old = first(writer, "ze_expenses", reference_number="B-7")
+    with pytest.raises(InputError, match="Konto für Erstattungen"):
+        change(writer, "ze_expense", old, reimbursable="ja")
+
+
+def test_a_copy_of_an_expense_keeps_who_paid_it(writer, zoho):
+    row = next(r for r in zoho.of("muster").table("expense", "expenses").values() if r["reference_number"] == "B-7")
+    row |= {"is_reimbursable": False, "paid_through_account_id": "A1003"}
+    old = first(writer, "ze_expenses", reference_number="B-7")
+    values, _ = load(FORMS["ze_expense"], old, writer.masters, copy=True)
+    assert values["reimbursable"] == "no" and values["paid_through"].id == "A1003"
 
 
 def test_only_draft_reports_and_only_their_days(writer):
