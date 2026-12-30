@@ -1,9 +1,11 @@
 import os
+import tomllib
 from pathlib import Path
 
 import pytest
 
 from zohoterm import __main__ as cli
+from zohoterm import __version__
 from zohoterm.config import load_settings
 
 
@@ -83,3 +85,12 @@ def test_set_up_from_the_template(capsys):
     assert "Muster GmbH" in capsys.readouterr().out
     assert load_settings().level("muster") == "gesperrt"
     assert cli.main(["einrichten", "gibt-es-nicht.toml"]) == 2
+
+
+def test_one_version_everywhere():
+    root = Path(__file__).parents[1]
+    assert tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"] == __version__
+    changelog = (root / "CHANGELOG.md").read_text(encoding="utf-8")
+    assert f"\n## [{__version__}] - " in changelog
+    for name in ("README.md", "README.de.md"):
+        assert f"/archive/refs/tags/v{__version__}.zip" in (root / name).read_text(encoding="utf-8")

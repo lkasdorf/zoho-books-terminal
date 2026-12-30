@@ -13,10 +13,10 @@ Ein privates Projekt, das nicht zu Zoho gehört und von Zoho weder geprüft noch
 Am einfachsten geht es mit [uv](https://docs.astral.sh/uv/getting-started/installation/), das auch ein passendes Python mitbringt:
 
 ```
-uv tool install https://github.com/lkasdorf/zoho-books-terminal/archive/refs/heads/main.zip
+uv tool install https://github.com/lkasdorf/zoho-books-terminal/archive/refs/tags/v0.2.0.zip
 ```
 
-Mit einem eigenen Python ab 3.11 geht es genauso mit `pipx install` und derselben Adresse. Eine neue Fassung holt derselbe Befehl mit `--force` am Ende.
+Mit einem eigenen Python ab 3.11 geht es genauso mit `pipx install` und derselben Adresse. Alle Versionen stehen unter [Releases](https://github.com/lkasdorf/zoho-books-terminal/releases). Eine neuere holt der Befehl mit ihrer Nummer und `--force` am Ende.
 
 ## Ausprobieren ohne echte Bücher
 
