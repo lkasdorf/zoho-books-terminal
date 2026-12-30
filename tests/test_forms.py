@@ -160,6 +160,11 @@ CASES = {
         },
         ({"category": "2020", "amount": "15000"},),
     ),
+    "ze_report": (
+        {"report_name": "Fahrt nach Mwanza", "start_date": "2.6.26", "end_date": "5.6.26", "description": "Messe"},
+        ({"expense": "B-9"}, {"expense": "B-10"}),
+    ),
+    "ze_report_head": ({"report_name": "Fahrt nach Kigoma", "start_date": "6.6.26", "end_date": "9.6.26"}, ()),
 }
 
 

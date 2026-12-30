@@ -20,6 +20,8 @@ It copies what is known about the real one:
 - the list of vendor credits takes no vendor_id, and they have neither mails nor files
 - the record of a movement on a bank account lacks last_modified_time
 - an expense in Zoho Expense changes only in the fields that are sent, and not at all once its report is submitted
+- a report takes and gives back expenses by a text with their numbers, is submitted only with expenses in it and only
+  as a draft or taken back, is deleted only as a draft or rejected, and all of that is answered with a message only
 - a line of the bank that is not booked yet is missing from the list with all movements
 - requests about such a line are answered with a message only; its number then stands in the bookings behind it
 - uncategorize wants the number of the line, and it deletes the booking that was made from the line
@@ -37,6 +39,8 @@ cannot be voided either is a guess too, and so is how a refund is called among t
 For recurring ones it is a guess that their records name the status, how often they come back and, for an expense,
 the account it is paid from, and what Zoho says to a second one of the same name. Nothing is ever created here.
 That invoiced hours can be neither changed nor deleted is a guess, and so is what Zoho says then.
+For reports it is a guess that a change without their expenses empties them, that Zoho picks the usual approver if none
+is named, that an expense cannot be moved straight from one report to another, and what counts as a violation.
 Faults can be switched on for the tests, see Fault.
 """
 
@@ -269,6 +273,7 @@ class Books:
         ids = {(m.product, m.path): m.id_field for m in MODULES.values()}
         ids[("books", "settings/fields")] = "field_id"
         ids[("books", HOURS)] = "time_entry_id"
+        ids[("expense", "users")] = "user_id"
         ids |= {("books", f"{path}/refunds"): f"{refund.name}_id" for path, refund in REFUNDS.items()}
         self.ids = ids
         sources = [("books", data.books(company, today))]
@@ -562,6 +567,10 @@ class Books:
         if path in OFFSETS:
             self._must_be_whole(path, record)
             self._release(path, record)
+        if path == "expensereports":
+            if record["status"] not in ("draft", "rejected"):
+                raise Refusal(400, 3011, f"This report is {record['status']}. It cannot be deleted.")
+            self._put_into(None, self.in_report(record_id))
         del self.table(product, path)[record_id]
         self._let_go(record_id)
 
@@ -876,6 +885,8 @@ class Books:
 
     def _shape(self, product: str, path: str, body: dict, old: dict | None) -> dict:
         if product == "expense":
+            if path == "expensereports":
+                return self._ze_report(body, old)
             if path != "expenses":
                 raise Refusal(400, 57, "You are not authorized to perform this operation")
             return self._ze_expense(body, old)
@@ -1421,6 +1432,99 @@ class Books:
             "status": report.get("status", "unreported"),
         }
 
+    # --- reports of Zoho Expense ---
+
+    def in_report(self, report_id: str) -> list[dict]:
+        return [e for e in self.table("expense", "expenses").values() if e.get("report_id") == report_id]
+
+    def _put_into(self, report: dict | None, expenses: list[dict]) -> None:
+        """What an expense says about its report, also after the report has changed."""
+        for row in expenses:
+            row.update({key: (report or {}).get(key, "") for key in ("report_id", "report_number", "report_name")})
+            row["status"] = report["status"] if report else "unreported"
+
+    def _picked(self, numbers, report_id: str = "") -> list[dict]:
+        """These expenses, each in no report yet, or in this one."""
+        rows = [self.record("expense", "expenses", str(number).strip()) for number in numbers]
+        for row in rows:
+            if (row.get("report_id") or "") not in ("", report_id):
+                raise Refusal(400, 3012, "The expense is already part of another report.")
+        return rows
+
+    def _ze_report(self, body: dict, old: dict | None) -> dict:
+        if old and old["status"] not in ("draft", "recalled"):
+            raise Refusal(400, 3010, f"This report is {old['status']}. It cannot be edited.")
+        given = body.pop("expenses", [])
+        body = {**(old or {}), **body}
+        self._must(body, "report_name", "start_date", "end_date")
+        report_id = old["report_id"] if old else str(self.next_id)
+        rows = self._picked([part["expense_id"] for part in given], report_id)
+        usual = {} if old else {"report_number": f"ER-{self._number_of_report():05}", "status": "draft"}
+        user = next(u for u in self.table("expense", "users").values() if u["is_current_user"])
+        report = {
+            "description": "",
+            "submitter_name": user["name"],
+            "submitter_email": user["email"],
+            "currency_code": self.base,
+            "currency_id": f"C-{self.base}",
+            "approver_id": "",
+            "approver_name": "",
+            **usual,
+            **body,
+            "report_id": report_id,
+        }
+        self._put_into(None, self.in_report(report_id))
+        self._put_into(report, rows)
+        return report
+
+    def _number_of_report(self) -> int:
+        numbers = (int(r["report_number"][3:]) for r in self.table("expense", "expensereports").values())
+        return max(numbers, default=0) + 1
+
+    def violations(self, report_id: str) -> list[dict]:
+        """An invented rule: whatever costs more than 23,000 needs a receipt."""
+        return [
+            {
+                "expense_id": row["expense_id"],
+                "violation_type": "receipt_required",
+                "message": "A receipt is required for expenses above TZS 23,000.",
+            }
+            for row in self.in_report(report_id)
+            if row["total"] > 23000 and not row["documents"]
+        ]
+
+    def handle_report(self, report: dict, action: str, body: dict) -> str:
+        """One of the requests below a report. What it answers is a message only."""
+        status, rows = report["status"], self.in_report(report["report_id"])
+        if action in ("addexpenses", "removeexpenses", "submit") and status not in ("draft", "recalled"):
+            raise Refusal(400, 3013, f"This report is {status}.")
+        if action in ("addexpenses", "removeexpenses"):
+            self._must(body, "expense_ids")
+            picked = self._picked(body["expense_ids"].split(","), report["report_id"])
+            self._put_into(report if action == "addexpenses" else None, picked)
+            said = "The expenses have been added." if action == "addexpenses" else "The expenses have been removed."
+        elif action == "submit":
+            if not rows:
+                raise Refusal(400, 3014, "The report has no expenses.")
+            users = self.table("expense", "users")
+            mine = next(u for u in users.values() if u["is_current_user"])
+            chosen = body.get("approver_id") or mine["default_approver_id"]
+            if not users.get(chosen, {}).get("can_approve"):
+                raise Refusal(400, 3015, "This user cannot approve reports.")
+            report.update(status="submitted", approver_id=chosen, approver_name=users[chosen]["name"])
+            report["submitted_date"] = self.today.isoformat()
+            self.mails.append({"report_id": report["report_id"], "to": users[chosen]["email"], **body})
+            said = "The report has been submitted."
+        elif action == "takeback":
+            if status != "submitted":
+                raise Refusal(400, 3016, "Only a submitted report can be recalled.")
+            report["status"], said = "recalled", "The report has been recalled."
+        else:
+            raise Refusal(404, 5, "Invalid URL Passed")
+        self._put_into(report, self.in_report(report["report_id"]))
+        report["last_modified_time"] = self._stamp()
+        return said
+
     # --- the ledger behind the reports ---
 
     def postings(self) -> list[dict]:
@@ -1926,6 +2030,8 @@ class _Handler(BaseHTTPRequestHandler):
         if path == "settings/fields" and self.command == "GET":
             rows = [f for f in books.table("books", path).values() if f["entity"] == params.get("entity")]
             return 200, {**ok, "fields": rows}, ""
+        if product == "expense" and path == "users" and self.command == "GET":
+            return 200, {**ok, **self._page(list(books.table(product, path).values()), "users", params)}, ""
         module, rest = self._module(product, path)
         if module is None:
             raise Refusal(404, 5, "Invalid URL Passed")
@@ -1936,6 +2042,8 @@ class _Handler(BaseHTTPRequestHandler):
                 self._own_number(module, params, body or {}, None)
                 record = books.create(product, module.path, body or {})
                 answer = {"expenses": [record]} if product == "expense" else {module.wrapper: record}
+                if module.path == "expensereports":
+                    answer = {module.wrapper: self._detail(books, module, record)}
                 return 201, {**ok, **answer}, ""
             raise Refusal(405, 5, "Method not allowed")
         record_id, action = rest[0], "/".join(rest[1:])
@@ -1957,6 +2065,11 @@ class _Handler(BaseHTTPRequestHandler):
         if self.command == "DELETE" and not action:
             books.delete(product, module.path, record_id)
             return 200, ok, ""
+        if module.path == "expensereports" and action == "validate" and self.command == "GET":
+            found = books.violations(record_id)
+            return 200, {**ok, "is_valid": not found, "violations": found}, ""
+        if module.path == "expensereports" and self.command == "POST":
+            return 200, {**ok, "message": books.handle_report(record, action, body or {})}, ""
         if module.path == "invoices" and action == "email":
             if self.command == "GET":
                 return 200, {**ok, "data": books.mail_draft(record)}, ""
@@ -2126,7 +2239,7 @@ class _Handler(BaseHTTPRequestHandler):
     @staticmethod
     def _detail(books: Books, module, record: dict) -> dict:
         if module.path == "expensereports":
-            rows = [e for e in books.table("expense", "expenses").values() if e.get("report_id") == record["report_id"]]
+            rows = books.in_report(record["report_id"])
             total = round(sum(e["total"] for e in rows), 2)
             return {**record, "expenses": rows, "total": total, "reimbursable_total": total}
         if module.path == "vendorpayments":
@@ -2234,7 +2347,8 @@ class _Handler(BaseHTTPRequestHandler):
                 or kind in r["account_type"]
             ]
         elif wanted.startswith("Status.") and wanted != "Status.All":
-            name = {"overdue": "overdue", "partiallypaid": "partially_paid"}.get(wanted[7:].lower(), wanted[7:].lower())
+            said = {"overdue": "overdue", "partiallypaid": "partially_paid", "takenback": "recalled"}
+            name = said.get(wanted[7:].lower(), wanted[7:].lower())
             if name == "unpaid":
                 rows = [r for r in rows if r.get("status") in ("sent", "overdue", "partially_paid")]
             else:

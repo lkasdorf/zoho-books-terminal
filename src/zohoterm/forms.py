@@ -16,7 +16,7 @@ from pathlib import Path
 from .api import Request, Upload
 from .config import Company
 from .i18n import Text, seconds, t
-from .masters import OWN_FIELDS, Choice, Masters, own_name
+from .masters import OPEN_REPORTS, OWN_FIELDS, Choice, Masters, expense_label, own_name, report_label
 from .modules import MODULES, SOURCES, Module, StatusAction
 from .months import Month, move, strays
 from .taccounts import of_lines
@@ -144,6 +144,13 @@ RHYTHM = (
     ),
     FormField("start_date", "Beginn", "date", True),
     FormField("end_date", "Endet am", "date", hint="leer: ohne Ende"),
+)
+# a report of Zoho Expense
+REPORT = (
+    FormField("report_name", "Name", required=True),
+    FormField("start_date", "Von", "date", True, default="1"),
+    FormField("end_date", "Bis", "date", True),
+    FormField("description", "Zweck"),
 )
 
 FORMS: dict[str, FormSpec] = {
@@ -469,6 +476,16 @@ FORMS: dict[str, FormSpec] = {
             ),
             "Positionen",
         ),
+        FormSpec(
+            "ze_report",
+            "Expense-Bericht",
+            "ze_reports",
+            REPORT,
+            (FormField("expense", "Auslage", "lookup", True, "open_expenses"),),
+            "Auslagen",
+        ),
+        # a change leaves the expenses alone, they come and go by requests of their own
+        FormSpec("ze_report_head", "Expense-Bericht", "ze_reports", REPORT),
     )
 }
 
@@ -659,6 +676,8 @@ def write_field(spec: FormField, value) -> str:
 def follow_up(form: FormSpec, key: str, values: dict, masters: Masters) -> dict:
     """Fields that a choice fills in, only where the person has not entered anything."""
     chosen, out = values.get(key), {}
+    if form.key == "ze_report" and key == "start_date" and chosen and not values.get("end_date"):
+        out["end_date"] = month_end(chosen)  # most reports are about one month
     if form.key in ("bill", "invoice") and key in ("vendor", "customer", "date") and not values.get("due_date"):
         if due := _due_by_terms(values):
             out["due_date"] = due
@@ -699,8 +718,12 @@ def _due_by_terms(values: dict) -> date | None:
     if terms is None or not day:
         return None
     if terms == -2:  # Zoho's number for "Due end of the month"
-        return day.replace(day=calendar.monthrange(day.year, day.month)[1])
+        return month_end(day)
     return day + timedelta(days=int(terms)) if terms >= 0 else None
+
+
+def month_end(day: date) -> date:
+    return day.replace(day=calendar.monthrange(day.year, day.month)[1])
 
 
 # --- from a record to a form ----------------------------------------------------
@@ -719,9 +742,24 @@ def form_for(module: Module, record: dict, copy: bool = False) -> FormSpec:
         if not copy and record.get("status") in LOCKED:
             status = show(record["status"], "status")
             raise InputError(t("Die Auslage ist {}. Ändern geht nur, solange ihr Bericht ein Entwurf ist", status))
+    if module.key == "ze_reports" and not copy:
+        in_hand(record)
+        return FORMS["ze_report_head"]
     if module.key == "recurringexpenses" and len(record.get("line_items") or []) > 1:
         raise InputError(t("Diese Ausgabe hat mehrere Zeilen, bitte in Zoho selbst bearbeiten"))
     return form
+
+
+def in_hand(report: dict, *documented: str) -> tuple[str, ...]:
+    """Refuse what no longer works once a report is submitted. What Zoho documents for fewer cases gets a word."""
+    status = report.get("status")
+    name = show(status, "status")
+    if status not in OPEN_REPORTS:
+        raise InputError(t("Der Bericht ist {}. Das geht nur, solange er nicht eingereicht ist", name))
+    if status in (documented or OPEN_REPORTS):
+        return ()
+    words = ", ".join(show(word, "status") for word in documented)
+    return (t("Der Bericht ist {}. Dokumentiert ist dieser Schritt nur für: {}. Zoho kann ablehnen.", name, words),)
 
 
 def _move(record: dict) -> str:
@@ -2447,6 +2485,94 @@ def _ze_expense(form: FormSpec, values: dict, lines: list[dict], masters: Master
     )
 
 
+# --- a report of Zoho Expense ---
+
+
+def picked(lines: list[dict]) -> list[dict]:
+    """The expenses of these lines, each only once."""
+    seen: dict[str, int] = {}
+    for number, line in enumerate(lines, 1):
+        if first := seen.get(line["expense"].id):
+            raise InputError(t("Zeile {}: Diese Auslage steht schon in Zeile {}", number, first))
+        seen[line["expense"].id] = number
+    return [{**line["expense"].data, "expense_id": line["expense"].id} for line in lines]
+
+
+def worth(rows: list[dict]) -> str:
+    """How many expenses and what they come to, one sum per currency."""
+    sums: dict[str, Decimal] = {}
+    for row in rows:
+        code = row.get("currency_code") or ""
+        sums[code] = sums.get(code, ZERO) + (to_decimal(row.get("total")) or ZERO)
+    shown = ", ".join(f"{show_amount(total)} {code}".strip() for code, total in sorted(sums.items()))
+    return t("{}, zusammen {}", len(rows), shown) if rows else t("keine")
+
+
+def outside(rows: list[dict], start: str, end: str) -> list[str]:
+    """A word about expenses that are not of the days of the report. Zoho does not say what it makes of them."""
+    odd = [row for row in rows if not start <= str(row.get("date") or start)[:10] <= (end or "9999")]
+    return [t("Nicht im Zeitraum des Berichts: {}", "; ".join(map(expense_label, odd)))] if odd else []
+
+
+def hold(numbers: list[str], but: tuple[str, ...] = ()) -> Callable[[object], str]:
+    """For the read-back: the report has these expenses, and not those."""
+
+    def held(found) -> str:
+        have = {str(row.get("expense_id")) for row in found or [] if isinstance(row, dict)}
+        gone, left = [n for n in numbers if n not in have], [n for n in but if n in have]
+        parts = [t("{} von {} fehlen im Bericht", len(gone), len(numbers))] if gone else []
+        parts += [t("{} noch im Bericht", len(left))] if left else []
+        return ", ".join(parts)
+
+    return held
+
+
+def _ze_report(form: FormSpec, values: dict, lines: list[dict], masters: Masters, old: dict | None) -> _Draft:
+    name, start, end = " ".join(values["report_name"].split()), values["start_date"], values["end_date"]
+    if end < start:
+        raise InputError(t("Das Ende liegt vor dem Beginn"))
+    # whether a change without them leaves the report empty is not documented, so they go along
+    rows = [row for row in old.get("expenses") or [] if row.get("expense_id")] if old else picked(lines)
+    numbers, days = [str(row["expense_id"]) for row in rows], (start.isoformat(), end.isoformat())
+    text = values.get("description") or ""
+    body = {
+        **_keep(old, "customer_id", "project_id"),
+        "tags": _tags(old or {}),
+        "report_name": name,
+        "start_date": days[0],
+        "end_date": days[1],
+        "description": text if text or old else None,
+        "expenses": [{"expense_id": number, "order": i} for i, number in enumerate(numbers, 1)] or None,
+    }
+    expect = {
+        "report_name": name,
+        "start_date": _on(start),
+        "end_date": _on(end),
+        "description": _told(text),
+        **({"expenses": hold(numbers)} if numbers else {}),
+        **({} if old else {"status": _status("draft")}),
+    }
+    if body.get("custom_fields"):
+        expect["custom_fields"] = _still_there(body["custom_fields"])
+    notes = [*outside(rows, *days)]
+    if old:
+        notes += in_hand(old, "draft", "recalled")
+    else:
+        notes.append(t("Der Bericht ist danach ein Entwurf. Eingereicht wird er erst mit F9 und Einreichen."))
+
+    def same(row: dict) -> bool:
+        period = tuple(str(row.get(key) or "")[:10] for key in ("start_date", "end_date"))
+        return same_text(row.get("report_name"), name) or period == days
+
+    return _Draft(
+        _clean(body),
+        expect,
+        [(t("Auslagen"), worth(rows))],
+        Search("expensereports", "expense_reports", {"filter_by": "Status.All"}, same, report_label, "expense"),
+        tuple(notes),
+    )
+
+
 def _control(expense: dict) -> dict | None:
     """The custom field Control Number of an expense."""
     rows = [f for f in expense.get("custom_fields") or [] if f.get("customfield_id")]
@@ -2455,12 +2581,22 @@ def _control(expense: dict) -> dict | None:
 
 def _control_field(masters: Masters, report: Choice | None) -> str:
     """Id of the custom field Control Number, taken from an expense that has it."""
-    body = masters.client.get(f"expensereports/{report.id}", product="expense") if report else {}
-    for row in (body.get("expense_report") or {}).get("expenses") or []:
-        record = masters.client.get(f"expenses/{row['expense_id']}", product="expense").get("expense") or {}
-        if custom := _control(record):
-            return str(custom["customfield_id"])
-    raise InputError(t("Feld Control Number nicht gefunden: keine Auslage im Bericht hat es"))
+    client, seen = masters.client, set()
+
+    def in_report() -> list[dict]:
+        body = client.get(f"expensereports/{report.id}", product="expense") if report else {}
+        return (body.get("expense_report") or {}).get("expenses") or []
+
+    def lately() -> list[dict]:
+        rows, _ = client.page("expenses", "expenses", product="expense")
+        return sorted(rows, key=lambda row: str(row.get("date") or ""), reverse=True)[:10]
+
+    for look in (in_report, lately):  # a new report has none yet
+        for number in [row["expense_id"] for row in look() if row["expense_id"] not in seen]:
+            seen.add(number)
+            if custom := _control(client.get(f"expenses/{number}", product="expense").get("expense") or {}):
+                return str(custom["customfield_id"])
+    raise InputError(t("Feld Control Number nicht gefunden: keine der letzten Auslagen hat es"))
 
 
 # --- what comes back by itself ---
@@ -2729,6 +2865,8 @@ BUILDERS: dict[str, Callable[..., _Draft]] = {
     "moneyin": _transfer,
     "drawing": _transfer,
     "ze_expense": _ze_expense,
+    "ze_report": _ze_report,
+    "ze_report_head": _ze_report,
 }
 
 
@@ -2821,6 +2959,9 @@ def delete_plan(module: Module, record: dict, company: Company) -> Plan:
         notes.append(t(REFUNDED_NOTE))
     if module.key in CREDIT_FORMS and _is_settled(record):
         notes.append(t(SETTLED_NOTE))
+    if module.key == "ze_reports":
+        notes += in_hand(record, "draft", "rejected")
+        notes.append(t("Die Auslagen bleiben in Zoho und gehören danach zu keinem Bericht mehr."))
     if module.key in RECURRING:
         notes.append(t("Gelöscht wird nur die Vorlage. Belege, die Zoho daraus schon angelegt hat, bleiben."))
     return Plan(

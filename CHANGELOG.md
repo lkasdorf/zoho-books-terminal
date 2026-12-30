@@ -11,10 +11,19 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - Timesheet (5.4): a week as a grid with a row for each project and task and a column for each day, like the weekly log of Zoho Books. Hours are typed straight into the day, each with a note. F2 shows all new, changed and deleted entries of the week in one preview and books them with one confirmation. Each entry is sent, logged and read back on its own, and the first one that is not booked as planned stops the rest. Invoiced hours are locked.
 - `5.4 25.12.` in the menu opens the timesheet of the week with that day.
 - The demo has a second project, tasks and the hours of five weeks.
+- Reports of Zoho Expense (7.2) can be entered, edited and deleted. A new one starts with your expenses from its days that are in no report yet.
+- Code `B` in the list of employee expenses (7.1) puts all marked expenses into one report, or into a new one, with a single booking. F9 on a report adds expenses and takes them out again.
+- F9 “Submit” hands a report in, with approver and copy, and the preview names what Zoho finds against the policy of the company. “Take back” brings a submitted report back.
+- F7 in the list of reports also shows those that were taken back.
 
 ### Changed
 
 - Menu group 5 is now called "Time and master data".
+- An employee expense can also be entered into a report that was taken back or rejected, not only into a draft.
+
+### Fixed
+
+- The first expense in a new report could not have a Control Number, because the program looked for the field only in that report. It now also looks at the latest expenses.
 
 ## [0.7.2] - 2026-12-31
 
