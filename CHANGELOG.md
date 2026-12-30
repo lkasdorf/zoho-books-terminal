@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-30
+
 ### Added
 
 - `zoho-terminal setup` without a file guides you through your own Zoho login: region, Self Client, code, company and the release for reading. The login is then kept in the password store of the computer, Proton Pass is no longer required.
@@ -47,6 +49,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Changed
 
+- The README installs a fixed version instead of the current state of the repository.
 - README and changelog are in English. The German manual is [README.de.md](README.de.md).
 - The preview shows long texts in full over several lines, the list of items shortens them. The price stays visible that way.
 - The program starts in English as long as nobody has chosen German.
@@ -94,4 +97,5 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - Start in read mode. Every booking is preceded by a preview, a search for duplicates and a typed confirmation. It is sent exactly once, then read back, and everything is logged.
 - Logins come from Proton Pass only and are never stored.
 
-[Unreleased]: https://github.com/lkasdorf/zoho-books-terminal/commits/main
+[Unreleased]: https://github.com/lkasdorf/zoho-books-terminal/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/lkasdorf/zoho-books-terminal/releases/tag/v0.2.0

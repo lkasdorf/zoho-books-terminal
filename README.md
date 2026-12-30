@@ -1,10 +1,10 @@
 # zoho-terminal
 
-[Deutsch](README.de.md)
+[Deutsch](https://github.com/lkasdorf/zoho-books-terminal/blob/main/README.de.md)
 
 A terminal interface for Zoho Books and Zoho Expense, for one or several companies. You drive it with menu numbers, function keys and option codes in front of the rows, modelled on [odoo-terminal](https://github.com/mgielissen/odoo-terminal). It runs on Windows and Linux.
 
-![Main menu](docs/bilder/menu.png)
+![Main menu](https://raw.githubusercontent.com/lkasdorf/zoho-books-terminal/main/docs/bilder/menu.png)
 
 This is a private project. It does not belong to Zoho and is neither reviewed nor supported by Zoho. Zoho, Zoho Books and Zoho Expense are trademarks of Zoho Corporation.
 
@@ -13,10 +13,10 @@ This is a private project. It does not belong to Zoho and is neither reviewed no
 The easiest way is [uv](https://docs.astral.sh/uv/getting-started/installation/), which also brings a matching Python:
 
 ```
-uv tool install https://github.com/lkasdorf/zoho-books-terminal/archive/refs/heads/main.zip
+uv tool install https://github.com/lkasdorf/zoho-books-terminal/archive/refs/tags/v0.2.0.zip
 ```
 
-With your own Python 3.11 or later, `pipx install` works with the same address. To get a newer version, run the same command with `--force` at the end.
+With your own Python 3.11 or later, `pipx install` works with the same address. All versions are listed under [Releases](https://github.com/lkasdorf/zoho-books-terminal/releases). To get a newer one, run the command with its number and `--force` at the end.
 
 ## Try it without real books
 
@@ -67,7 +67,7 @@ Instead of the password store, the login can also live in [Proton Pass](https://
 
 1. Install `pass-cli` and sign in once with `pass-cli login`. On a Linux machine without a keyring, `PROTON_PASS_KEY_PROVIDER=fs` helps.
 2. Create one item per company with the fields `Client ID`, `Secret` and `Refresh Token`.
-3. Copy [firmen.beispiel.toml](firmen.beispiel.toml), fill in organization ID, short word, region, vault and item, and import it:
+3. Copy [firmen.beispiel.toml](https://github.com/lkasdorf/zoho-books-terminal/blob/main/firmen.beispiel.toml), fill in organization ID, short word, region, vault and item, and import it:
 
    ```
    zoho-terminal setup my-companies.toml
@@ -198,7 +198,7 @@ Submitting expense reports, bank reconciliation and unattended runs are not plan
 
 ## Booking
 
-![Preview](docs/bilder/preview.png)
+![Preview](https://raw.githubusercontent.com/lkasdorf/zoho-books-terminal/main/docs/bilder/preview.png)
 
 1. The program always starts in read mode. `8.2` turns on write mode, and the header turns red. It ends when you change the company or quit.
 2. Every booking has a preview first. Meanwhile the program looks for duplicates in Zoho and in its own log.
@@ -231,11 +231,11 @@ The access token is in `%LOCALAPPDATA%\zoho-terminal\zoho_token.json` or `~/.loc
 
 Everything is tested against the simulated server. With the real Zoho, sign-in and reading are in daily use, and the guided setup has been run successfully for Zoho Books, so far only in the region `zoho.com`. Writing has not been verified there yet, and neither have the guided setup with Zoho Expense and the other regions. The least certain parts are uploading receipts to Zoho Expense and the bank details of vendors.
 
-If you book with it, check the result in Zoho itself. The program comes without any warranty, see the [license](LICENSE).
+If you book with it, check the result in Zoho itself. The program comes without any warranty, see the [license](https://github.com/lkasdorf/zoho-books-terminal/blob/main/LICENSE).
 
 Zoho limits the requests per day depending on the plan, the free one has 1,000. The program stops when fewer than 300 requests are left, so that other programs on the same login keep running.
 
-Structure and reasons are described in [docs/entwurf.md](docs/entwurf.md) (in German), the changes per version in the [changelog](CHANGELOG.md).
+Structure and reasons are described in [docs/entwurf.md](https://github.com/lkasdorf/zoho-books-terminal/blob/main/docs/entwurf.md) (in German), the changes per version in the [changelog](https://github.com/lkasdorf/zoho-books-terminal/blob/main/CHANGELOG.md).
 
 ## Development
 
@@ -254,4 +254,4 @@ The tests run against the simulated server only. Connections to other computers 
 
 ## License
 
-[MIT](LICENSE)
+[MIT](https://github.com/lkasdorf/zoho-books-terminal/blob/main/LICENSE)
