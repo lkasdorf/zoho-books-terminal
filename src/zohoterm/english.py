@@ -1438,6 +1438,31 @@ ENGLISH: dict[str, str] = {
         "It stopped there. The rest was not sent and is still in the week."
     ),
     "jeder Eintrag zurückgelesen, alles stimmt überein": "every entry read back, everything matches",
+    # the main menu in a large window
+    "Zu erledigen": "To do",
+    "Überfällige Rechnungen": "Overdue invoices",
+    "Überfällige Eingangsrechnungen": "Overdue bills",
+    "Zu zahlen, nächste {} Tage": "Bills due within {} days",
+    "Nr.": "No.",
+    "Älteste": "Oldest",
+    "Stand {}, F5 lädt neu": "As of {}, F5 reloads",
+    "ohne Platz: {}": "no room for: {}",
+    "wird geladen ...": "loading ...",
+    "nicht geladen: {}": "not loaded: {}",
+    "und {} weitere Währungen": "and {} more currencies",
+    "und {} weitere, alle mit {}": "and {} more, all with {}",
+    "Es fehlt kein Beleg": "No receipt is missing",
+    "Es ist nichts offen": "Nothing is open",
+    "Ansicht": "View",
+    "Andere Ansicht": "Other view",
+    "Für eine andere Ansicht ist das Fenster zu klein": "The window is too small for another view",
+    "Für die Übersicht ist das Fenster zu klein. Eine kleinere Schrift schafft Platz": (
+        "The window is too small for the overview. A smaller font makes room"
+    ),
+    "Die Ansicht gilt nur für diesen Lauf, sie ließ sich nicht speichern: {}": (
+        "The view is only valid for this run, it could not be saved: {}"
+    ),
+    "ansicht: möglich sind {}": "ansicht: possible are {}",
 }
 
 # words that are the same for one and for many in German

@@ -20,7 +20,7 @@ from textual.widgets.option_list import Option
 from .. import __version__
 from ..ahead import Ahead
 from ..cashflow import spans
-from ..config import LOCKED, WRITE, ConfigError, Settings, save_language
+from ..config import LOCKED, OVERVIEW, ROOMY, WRITE, ConfigError, Settings, save_language, save_view
 from ..i18n import language, other, t, use
 from ..masters import Choice, fold
 from ..modules import LISTS, MODULES, Column, Entry, menu_for
@@ -28,11 +28,13 @@ from ..reports import REPORTS, SIDES, Side, run
 from ..session import DemoWorld, Query, Session, open_company
 from ..tables import Table
 from ..values import InputError, parse_date, show_date
+from ..work import PARTS
 from ..writes import GateError
 from .bank import MatchScreen, choose_way
 from .base import BaseScreen, count, fill_table, key, width_of
 from .booking import form_screen
 from .cashchart import HEIGHT, WIDTH, CashChart
+from .desk import Desk, Layout, lay_out
 from .dialogs import ChoiceDialog, PeriodDialog, TextDialog, TextView
 from .help import HELP
 from .lists import SORT, ListScreen, RecordScreen, SearchScreen, Sortable, export
@@ -41,6 +43,9 @@ from .week import WeekScreen
 
 THREADS = 64  # threads start only when needed
 ROOM = (120, 40)  # a window of this size has room for the chart in the menu
+TALL = 4  # head, message, keys and command line, the rest of the window is free for the menu
+
+NOTHING = dict.fromkeys(PARTS, 0)  # rows before Zoho has answered
 
 GREEN = Theme(
     name="gruen",
@@ -115,10 +120,13 @@ class CompanyScreen(BaseScreen):
 
     def prepare(self) -> None:
         """Fetch for every released company while the person chooses. Nothing is asked for a locked one."""
-        app, room = self.app, self.app.size.width >= ROOM[0] and self.app.size.height >= ROOM[1]
+        app, (width, height) = self.app, self.app.size
+        room = width >= ROOM[0] and height >= ROOM[1]
         for name in app.companies:
             if app.world or app.settings.level(name) != LOCKED:
-                ahead = Ahead(app.open_session(name), room, lambda: self.post_message(self.Loaded()))
+                groups = [entries for _, entries in menu_for(app.companies[name].products)]
+                large = bool(lay_out(ROOMY, width - 2, height - TALL, groups, NOTHING, (0, 0)))
+                ahead = Ahead(app.open_session(name), room, large, lambda: self.post_message(self.Loaded()))
                 app.ahead[name] = ahead
                 app.loads.append(ahead.start())
         self.on_company_screen_loaded()
@@ -172,38 +180,45 @@ class CompanyScreen(BaseScreen):
         self.app.action_quit_safely()
 
 
-class MenuScreen(BaseScreen):
-    """All menu entries with their numbers and the command line."""
+class MenuScreen(Desk, BaseScreen):
+    """All menu entries with their numbers and the command line. What a large window adds is in desk.py."""
 
     TITLE = "Hauptmenü"
     connected = False
     BINDINGS = [
         *key("f12", "back", "Firma", "escape"),
         *key("f2", "app.language", "English"),
+        *key("f4", "view", "Ansicht"),
         *key("f5", "reload", "Neu laden", "ctrl+r"),
     ]
 
-    def groups(self) -> list[str]:
-        """The text of each block of the menu."""
-        groups = []
-        self.entries: dict[str, Entry] = {}
-        for title, entries in menu_for(self.app.session.company.products):
-            lines = [f"[b]{escape(title)}[/b]"]
-            for e in entries:
-                self.entries[e.number] = e
-                lines.append(f"[@click=screen.open('{e.number}')]{e.number:<4} {escape(e.title)}[/]")
-            groups.append("\n".join(lines))
-        return groups
+    def menu(self) -> tuple[tuple[str, tuple[Entry, ...]], ...]:
+        return menu_for(self.app.session.company.products)
+
+    def write_groups(self) -> None:
+        """Every block of the menu in the language and the view of the moment."""
+        for group, (title, entries) in zip(self.query(".group").results(Static), self.menu(), strict=True):
+            group.border_title = title if self.layout_ else ""
+            if self.layout_:
+                group.update(self.group_text(entries))
+                continue
+            lines = [f"[@click=screen.open('{e.number}')]{e.number:<4} {escape(e.title)}[/]" for e in entries]
+            group.update("\n".join([f"[b]{escape(title)}[/b]", *lines]))
 
     def body(self) -> list:
+        self.entries: dict[str, Entry] = {e.number: e for _, entries in self.menu() for e in entries}
         return [
-            Grid(*[Static(text, classes="group") for text in self.groups()], id="menu"),
-            Container(CashChart(), Logo(self.app.session.company.logo), id="start"),
+            Container(
+                Grid(*[Static(classes="group") for _ in self.menu()], id="menu"),
+                Container(CashChart(), Logo(self.app.session.company.logo), *self.parts(), id="start"),
+                id="main",
+            ),
             Horizontal(Label(self.prompt(), id="prompt"), Input(id="command", compact=True), id="command-line"),
         ]
 
     def on_mount(self) -> None:
         super().on_mount()
+        self.write_groups()
         self.query_one("#command").focus()
         self.connect()
 
@@ -211,8 +226,10 @@ class MenuScreen(BaseScreen):
         return t("Auswahl oder Suchwort ===>")
 
     def relabel(self) -> None:
-        for group, text in zip(self.query(".group").results(Static), self.groups(), strict=True):
-            group.update(text)
+        self.entries = {e.number: e for _, entries in self.menu() for e in entries}
+        self.write_groups()
+        self.fit()  # the titles of the other language have another length
+        self.paint_parts()
         self.query_one("#prompt", Label).update(self.prompt())
         self.query_one("#command", Input).value = ""
         self.chart.paint()
@@ -223,14 +240,26 @@ class MenuScreen(BaseScreen):
         self.call_after_refresh(self.fit)
 
     def fit(self) -> None:
-        """Chart and logo take the room below the entries: side by side, one above the other, or the chart alone."""
+        """A large window has frames. In others chart and logo take the room below the entries.
+
+        They stand side by side, one above the other, or the chart alone.
+        """
+        before, logo = self.layout_, self.query_one(Logo)
+        self.layout_ = self.wanted((logo.wide, logo.high))
+        if self.layout_ != before:
+            self.place_parts()
+            self.write_groups()
+            self.chart.framed = self.layout_ is not None
+        if self.layout_:
+            self.chart.appear(True, self.connected)
+            if self.connected and not self.work and not self.trouble:
+                self.look()
+            return
+        if before:  # the entries have to find their old places first
+            self.call_after_refresh(self.fit)
+            return
         entries = max(group.virtual_region.bottom for group in self.query(".group"))
-        body, start, chart, logo = (
-            self.query_one("#body").size,
-            self.query_one("#start"),
-            self.chart,
-            self.query_one(Logo),
-        )
+        body, start, chart = self.query_one("#body").size, self.query_one("#start"), self.chart
         high, wide = body.height - entries - 3, body.width  # a free line above and below them, and the command line
         chart.appear(HEIGHT <= high and WIDTH <= wide, self.connected)
         beside = 0 < logo.high <= high and logo.wide + 4 + WIDTH <= wide
@@ -238,6 +267,13 @@ class MenuScreen(BaseScreen):
         alone = not chart.display and 0 < logo.high <= high and logo.wide <= wide
         logo.display = beside or below or alone
         start.set_class(not beside, "stacked")
+
+    def wanted(self, logo: tuple[int, int] = (0, 0), view: str = "") -> Layout | None:
+        """How the parts would stand in this window."""
+        width, height = self.query_one("#body").size
+        groups = [entries for _, entries in self.menu()]
+        rows = {part: len(self.work.rows.get(part, [])) for part in PARTS} if self.work else NOTHING
+        return lay_out(view or self.app.settings.view or ROOMY, width, height - 1, groups, rows, logo)
 
     @property
     def chart(self) -> CashChart:
@@ -249,16 +285,20 @@ class MenuScreen(BaseScreen):
         work = ahead.connected.result if ahead and not self.connected else lambda: client.get("organizations")
 
         def ready(_) -> None:
-            self.connected = True
+            self.connected, self.trouble = True, ""
             self.greet()
             if self.chart.display:
                 self.chart.load()
+            if self.layout_:
+                self.look()
 
         def failed(error: BaseException) -> None:
             # the chart asks several times at once, and Zoho counts every failed login
             self.session.ahead = None
             self.say(t("{}. F5 versucht es noch einmal", error), "error")
             self.chart.fail(t("keine Verbindung zu Zoho"))
+            if not self.looking:
+                self.looked(None, t("keine Verbindung zu Zoho"))
 
         self.job(work, ready, t("Verbindung zu Zoho wird aufgebaut ..."), failed)
 
@@ -270,6 +310,7 @@ class MenuScreen(BaseScreen):
         command = self.query_one("#command", Input)
         command.value = ""
         command.focus()
+        self.look_again()
 
     def greet(self) -> None:
         session = self.session
@@ -335,6 +376,7 @@ class MenuScreen(BaseScreen):
                 "check": self.check,
                 "help": self.app.action_help,
                 "language": self.app.action_language,
+                "view": self.action_view,
                 "times": lambda: self.times(text),
             }[name]()
 
@@ -346,6 +388,25 @@ class MenuScreen(BaseScreen):
             self.say(str(exc), "error")
             return
         self.app.push_screen(WeekScreen(day))
+
+    def action_view(self) -> None:
+        """The other view of a large window, from now on and for the next start."""
+        self.query_one("#command", Input).value = ""
+        if not self.layout_:
+            self.say(t("Für eine andere Ansicht ist das Fenster zu klein"), "warn")
+            return
+        other = ROOMY if self.layout_.view == OVERVIEW else OVERVIEW
+        if self.wanted(view=other).view != other:
+            self.say(t("Für die Übersicht ist das Fenster zu klein. Eine kleinere Schrift schafft Platz"), "warn")
+            return
+        self.app.settings.view = other
+        self.fit()
+        self.paint_parts()
+        self.greet()
+        try:
+            save_view(other)
+        except (ConfigError, OSError) as exc:
+            self.say(t("Die Ansicht gilt nur für diesen Lauf, sie ließ sich nicht speichern: {}", exc), "warn")
 
     def switch_mode(self) -> None:
         gate = self.session.gate

@@ -573,7 +573,7 @@ MENU: tuple[tuple[str, tuple[Entry, ...]], ...] = (
     ("8 System", _numbered(8, [
         ("Firma wechseln", "do:company"), ("Schreibmodus ein oder aus", "do:mode"), ("Buchungsprotokoll", "do:log"),
         ("Verbindung prüfen", "do:check"), ("Hilfe", "do:help"),
-        ("Switch to English", "do:language")], "")),
+        ("Switch to English", "do:language"), ("Andere Ansicht", "do:view")], "")),
 )
 
 

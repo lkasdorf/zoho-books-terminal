@@ -52,14 +52,13 @@ from ..taccounts import of_record
 from ..values import (
     InputError,
     days_until,
-    dig,
     is_linked,
-    is_void,
     owed,
     show,
     show_amount,
     show_date,
     to_decimal,
+    totals,
     unpaid,
 )
 from ..writes import Outcome, Plan
@@ -115,14 +114,7 @@ def export(screen: BaseScreen, make: Callable[[], Table]) -> None:
 
 
 def sums(rows: list[dict], key: str) -> str:
-    """One sum per currency, void ones left out."""
-    found: dict[str, object] = {}
-    for row in rows:
-        if is_void(row):
-            continue
-        code = row.get("currency_code") or ""
-        found[code] = found.get(code, 0) + (to_decimal(dig(row, key)) or 0)
-    return "  ".join(f"{show_amount(v)} {k}".strip() for k, v in sorted(found.items()) if v)
+    return "  ".join(f"{show_amount(v)} {k}".strip() for k, v in sorted(totals(rows, key).items()) if v)
 
 
 def origin_of(module: Module, record: dict) -> str:

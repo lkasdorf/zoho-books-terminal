@@ -107,6 +107,7 @@ class ZohoClient:
         self.pause = pause  # seconds between two tries of a GET, 0 in the tests
         self.remaining: int | None = None
         self.calls = 0
+        self.written = 0  # requests that may have changed the books
         self._local = threading.local()
 
     # --- building blocks ---
@@ -246,6 +247,7 @@ class ZohoClient:
     def transmit(self, permit: Permit, token: str) -> Reply:
         """Send the permitted request once. No retry, no redirect, whatever comes back."""
         req = permit.consume()
+        self.written += 1
         kwargs: dict = {}
         if req.body is not None:
             kwargs["json"] = req.body

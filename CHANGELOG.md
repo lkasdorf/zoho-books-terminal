@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+### Added
+
+- The main menu fills a large window. Its groups have frames, and beside them stands what is waiting: overdue invoices and bills, bills due within 14 days, open statement lines and missing receipts, with number, sum per currency and oldest date. Below are the due dates, the open statement lines and a larger cash flow chart. A click on a line opens the list with its rows. The window needs about 180 by 44 characters, in a smaller one the menu stays as it was.
+- F4 in the main menu, or menu entry 8.7, switches to a second view with the menu in one narrow column, the same figures in large digits and up to three lists. It needs a window of about 200 by 75 characters. The choice is saved (`ansicht` in `config.toml`).
+- After a booking the figures in the main menu are loaded again.
+
+### Changed
+
+- In a large window, opening a company costs a few more Zoho requests, 8 with the books of the demo.
+
 ## [0.8.0] - 2026-12-31
 
 ### Added

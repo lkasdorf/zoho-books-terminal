@@ -36,8 +36,10 @@ Aus dem Vorbild kommt nur die Bedienung, kein Code.
 | Expense-Berichte | `expense_reports.py` | Auslagen in einen Bericht legen und herausnehmen, Bericht einreichen |
 | T-Konten | `taccounts.py` | zeichnet die Zeilen eines Journals als T-Konten |
 | Berichte | `reports.py` | Berichte und ihre Umwandlung in Tabellen |
-| Vorladen | `ahead.py` | holt Verbindung und Grafik der freigegebenen Firmen während der Firmenauswahl |
+| Vorladen | `ahead.py` | holt Verbindung und Grafik der freigegebenen Firmen während der Firmenauswahl, bei großem Fenster auch, was zu erledigen ist |
 | Cashflow | `cashflow.py`, `ui/cashchart.py` | Bestand je Monatsende und seine Grafik aus Blockzeichen im Hauptmenü |
+| Zu erledigen | `work.py` | was überfällig, bald fällig, nicht verbucht oder ohne Beleg ist, aus den Listen 3.4, 3.6 und 2.10 |
+| Großes Hauptmenü | `ui/desk.py` | zwei Ansichten für große Fenster und die Rechnung, welcher Teil wo steht |
 | Export | `export.py` | Excel und CSV |
 | Oberfläche | `ui/` | Textual-Bildschirme |
 | Sprache | `i18n.py`, `english.py` | deutscher Text im Code, englischer im Verzeichnis, Umschaltung im laufenden Programm |
@@ -159,6 +161,8 @@ Wer das Programm für die eigenen Bücher benutzt, braucht einen eigenen Self Cl
 - `reports/salesbycustomer` nennt in `currency_code` die Währung des Kunden, `sales` und `sales_with_tax` stehen aber in der Währung der Bücher. Das Programm zeigt deshalb diese an.
 - Der Start wartet auf nichts: Das Menü steht, bevor der Zugang gelesen und Zoho gefragt wird (`LateTokens`). Die Grafik beginnt erst, wenn die Verbindung steht, sonst würde eine falsche Anmeldung mehrmals gleichzeitig versucht. Zoho begrenzt Token-Anfragen.
 - Bei der Firmenauswahl lädt `Ahead` schon für jede freigegebene Firma. Wer früh wählt, schließt sich dem laufenden Abruf an, statt einen zweiten zu starten. `pass-cli` wird dabei nacheinander gefragt, Zoho je Firma gleichzeitig, denn die Grenzen gelten je Organisation.
+- Ein Programm im Terminal kann seine Schrift nicht vergrößern, das kann nur das Terminal. Ein großes Fenster füllt das Hauptmenü deshalb mit Rahmen, Leerzeilen und dem, was zu erledigen ist. `lay_out` in `ui/desk.py` rechnet aus Fenster, Menü, Zeilenzahl und Logo die Plätze aus, ohne einen Bildschirm zu kennen, so lassen sich alle Größen im Test durchgehen. Reicht der Platz für die gewählte Ansicht nicht, kommt die andere, darunter das kleine Menü. Die Wahl bleibt dabei gespeichert.
+- „Zu erledigen“ zählt dieselben Zeilen, die auch die Listen zeigen, statt eigene Abfragen zu stellen. Zahl und Liste können sich so nicht widersprechen. Grafik und Zahlen laden nacheinander (`Session.loading`), weil beide mehrere Abrufe zugleich stellen und Zoho fünf erlaubt. Neu geladen wird mit F5 und nach einem Schreibaufruf (`written` in `api.py`), nicht bei jeder Rückkehr ins Menü.
 - Für den Verlauf des Geldbestands gibt es keinen Aufruf. Die Grafik fragt `reports/cashflow` einmal je Monat, vier Monate gleichzeitig (Zoho erlaubt fünf Abrufe zugleich, in bezahlten Tarifen zehn), und prüft, ob jeder Monat mit dem Endbestand des vorigen beginnt. Einnahmen und Ausgaben nennt dieser Bericht nicht getrennt.
 - Eine gemeinsame Liste (`JOINED` in `modules.py`) kennt Zoho nicht. `load_next` holt von jeder Liste eine Seite und zeigt nur die Tage, zu denen keine der Listen noch etwas nachliefern kann. Der Rest wartet bis zum nächsten F8. So steht jede Zeile an ihrem Tag, und keine fehlt.
 - Die Fälligkeiten (`whole` in `modules.py`) lädt das Programm vollständig und wählt selbst aus, was offen ist. Einen dokumentierten Filter für „alles Unbezahlte“ gibt es bei Eingangsrechnungen nicht, und eine übersehene Schuld wäre schlimmer als ein paar Abrufe mehr.

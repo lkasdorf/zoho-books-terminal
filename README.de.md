@@ -103,7 +103,7 @@ chafa -f symbols --symbols half -s 48x24 logo.png > muster.ans
 | F1 | | Hilfe |
 | F2 | Strg+S | Vorschau, Übernehmen, Ändern |
 | F3 | | Menü |
-| F4 | | Auswahl zum Feld, Notiz in der Zeiterfassung |
+| F4 | | Auswahl zum Feld, Notiz in der Zeiterfassung, Ansicht des Hauptmenüs |
 | F5 | Strg+R | neu laden |
 | F6 | | neuer Datensatz, neue Zeile, Beleg anhängen |
 | F7 | Strg+F | suchen, filtern, sortieren, Zeitraum, Vorwoche in der Zeiterfassung |
@@ -264,7 +264,16 @@ Gewinn und Verlust nach Monaten (6.8) beginnt mit den letzten 12 Monaten, mögli
 
 Das Hauptmenü zeigt den Bestand von Bank und Kasse an jedem Monatsende der letzten 12 Monate als Grafik. Sie braucht ein Fenster mit etwa 120 mal 40 Zeichen und kostet 13 Zoho-Abrufe. F5 lädt sie neu.
 
-Solange die Firmenauswahl offen ist, lädt das Programm Verbindung und Grafik schon für alle freigegebenen Firmen, je Firma 14 Abrufe. Für eine gesperrte Firma fragt es nichts. Geladenes gilt zehn Minuten und nur für das erste Öffnen.
+**Großes Fenster:** Ab etwa 180 mal 44 Zeichen zeigt das Hauptmenü auch, was zu erledigen ist: überfällige Rechnungen und Eingangsrechnungen, Eingangsrechnungen der nächsten 14 Tage, offene Bankumsätze und fehlende Belege, jeweils mit Anzahl, Summe je Währung und ältestem Datum. Ein Klick öffnet die Liste mit diesen Zeilen. Es gibt zwei Ansichten, F4 oder der Menüpunkt 8.7 wechselt zwischen ihnen:
+
+- Die erste hat das Menü in zwei Spalten, eine Tabelle mit allen Zahlen, die Fälligkeiten und die Grafik, in einem breiten Fenster auch die offenen Bankumsätze. Ist das Fenster sehr hoch, trennt eine Leerzeile die Menüpunkte.
+- Die zweite hat das Menü in einer schmalen Spalte, die Zahlen in großen Ziffern, zwei oder drei Listen und die Grafik. Sie braucht etwa 200 mal 75 Zeichen. Ist das Fenster dafür zu klein, erscheint die erste.
+
+Die Wahl wird gespeichert (`ansicht = "menue"` oder `"uebersicht"` in `config.toml`). Eine kleinere Schrift im Terminal, meist mit Strg und Minus, schafft Platz für mehr, eine größere macht das Menü besser lesbar. Die Zahlen kosten bei jedem Öffnen weitere Zoho-Abrufe, mit den Büchern der Vorführung 8, bei vielen Bankkonten oder Belegen mehr. Nach einer Buchung werden sie neu geladen.
+
+![Hauptmenü von zoho-terminal in einem großen Fenster mit überfälligen Rechnungen und Eingangsrechnungen, offenen Bankumsätzen und dem Verlauf von Bank und Kasse](docs/bilder/uebersicht.de.png)
+
+Solange die Firmenauswahl offen ist, lädt das Programm Verbindung und Grafik schon für alle freigegebenen Firmen, je Firma 14 Abrufe, in einem großen Fenster auch diese Zahlen. Für eine gesperrte Firma fragt es nichts. Geladenes gilt zehn Minuten und nur für das erste Öffnen.
 
 Nicht vorgesehen sind das Abstimmen des Endsaldos mit dem Kontoauszug und unbeaufsichtigte Läufe.
 
@@ -290,7 +299,7 @@ In Zoho erscheint jede Buchung unter dem Benutzer, dem der API-Zugang gehört. W
 
 | Was | Windows | Linux |
 |---|---|---|
-| Firmen, Freigaben, Sprache und Ordner | `%APPDATA%\zoho-terminal\config.toml` | `~/.config/zoho-terminal/config.toml` |
+| Firmen, Freigaben, Sprache, Ansicht und Ordner | `%APPDATA%\zoho-terminal\config.toml` | `~/.config/zoho-terminal/config.toml` |
 | Zugang, nur ohne Passwortspeicher | `%APPDATA%\zoho-terminal\zugang.json` | `~/.config/zoho-terminal/zugang.json` |
 | Buchungsprotokoll | `%LOCALAPPDATA%\zoho-terminal\protokoll` | `~/.local/state/zoho-terminal/protokoll` |
 | Export und Belege | `Downloads` | `~/Downloads` |
