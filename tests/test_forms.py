@@ -320,6 +320,26 @@ def test_sales_start_with_the_income_accounts(writer):
         assert "sales_accounts" in [f.lookup for f in FORMS[form].lines]
 
 
+def test_other_money_in_offers_the_accounts_of_its_type(writer):
+    masters = writer.masters
+
+    def offered(**values) -> list[str]:
+        return [c.id for c in masters.choices("source_accounts", values)]
+
+    every = [c.id for c in masters.choices("sales_accounts")]
+    assert offered(kind="interest_income") == offered(kind="other_income") == ["A4000", "A4010"]
+    assert offered(kind="owner_contribution") == ["A3500"]
+    assert {c.data["account_type"] for c in masters.choices("source_accounts", {"kind": "expense_refund"})} == {
+        "expense"
+    }
+    assert offered(kind="deposit") == offered() == every
+    # what is typed may be another account, and the short list decides first
+    assert masters.find("source_accounts", "3010", {"kind": "interest_income"}).id == "A3010"
+    assert masters.find("source_accounts", "beratung", {"kind": "interest_income"}).id == "A4000"
+    with pytest.raises(InputError, match="nicht gefunden"):
+        masters.find("source_accounts", "9999", {"kind": "interest_income"})
+
+
 def test_a_template_leaves_out_what_belongs_to_the_old_bill(writer):
     vendor = writer.masters.find("vendors", "Savanne").id
     (last,) = writer.masters.last("bill", vendor)

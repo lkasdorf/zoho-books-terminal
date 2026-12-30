@@ -423,7 +423,7 @@ FORMS: dict[str, FormSpec] = {
                         ("expense_refund", "Erstattung Ausgabe"),
                     ),
                 ),
-                FormField("from_account", "Konto", "lookup", True, "sales_accounts"),
+                FormField("from_account", "Konto", "lookup", True, "source_accounts"),
                 FormField("to_account", "Eingang auf", "lookup", True, "money"),
                 FormField("amount", "Betrag", "amount", True),
                 CURRENCY,

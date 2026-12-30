@@ -25,6 +25,13 @@ MONEY_TYPES = {
     "loan",
     "other_liability",
 }
+# where other money in comes from, by the kind of the booking; a deposit can come from any account
+SOURCE_TYPES = {
+    "other_income": ("income", "other_income"),
+    "interest_income": ("income", "other_income"),
+    "owner_contribution": ("equity",),
+    "expense_refund": ("expense", "cost_of_goods_sold", "other_expense"),
+}
 
 
 @dataclass(frozen=True)
@@ -74,6 +81,9 @@ class Masters:
         """The choices for a lookup. Lists that depend on the form (open bills) are never kept."""
         if kind in ("open_bills", "open_invoices"):
             return self._open(kind, values or {})
+        if kind == "source_accounts":
+            rows, types = self.choices("sales_accounts"), SOURCE_TYPES.get((values or {}).get("kind"), ())
+            return [c for c in rows if c.data.get("account_type") in types] or rows
         with self._lock:
             if kind not in self._cache:
                 self._cache[kind] = getattr(self, f"_load_{kind}")()
@@ -94,6 +104,8 @@ class Masters:
                 return hits[0]
             if hits:
                 raise InputError(t("'{}' ist nicht eindeutig ({} Treffer), F4 zeigt die Auswahl", text, len(hits)))
+        if kind == "source_accounts":  # the short list is a help, Zoho decides what it takes
+            return self.find("accounts", text)
         raise InputError(t("'{}' nicht gefunden, F4 zeigt die Auswahl", text))
 
     def by_id(self, kind: str, record_id, label: str = "", values: dict | None = None) -> Choice | None:

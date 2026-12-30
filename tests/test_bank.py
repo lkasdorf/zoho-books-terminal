@@ -31,7 +31,7 @@ from zohoterm.session import Query, bank_lines, load_next, load_record
 from zohoterm.ui.app import ZohoTerminal
 from zohoterm.ui.bank import BankFormScreen, MatchScreen
 from zohoterm.ui.booking import LineDialog, PreviewScreen
-from zohoterm.ui.dialogs import MenuDialog
+from zohoterm.ui.dialogs import ChoiceDialog, MenuDialog
 from zohoterm.ui.lists import ListScreen, RecordScreen
 from zohoterm.values import InputError
 from zohoterm.writes import BOOKED, REFUSED, UNCLEAR, GateError, Traced
@@ -535,7 +535,9 @@ async def test_money_in_starts_at_the_first_empty_field(ui):
     assert [text for _, text in ui.screen.actions] == ["Zahlungseingang", "Umbuchung", "Andere Einnahme"]
     await ui.keys("3")
     assert isinstance(ui.screen, BankFormScreen) and ui.screen.focused.id == "f-kind"
-    await ui.keys("f12")
+    await ui.type("zinsen", "tab", "f4")  # the choice follows the kind just typed
+    assert isinstance(ui.screen, ChoiceDialog) and {c.data["account_type"] for c in ui.screen.choices} == {"income"}
+    await ui.keys("f12", "f12", "f12")  # the choice, a word about what was typed, the form
     assert isinstance(ui.screen, MatchScreen)
 
 

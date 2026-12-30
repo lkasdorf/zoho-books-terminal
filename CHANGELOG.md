@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+### Changed
+
+- For other money in, the choice of the account follows the type: income accounts for interest and other income, equity for an owner contribution, expense accounts for the refund of an expense. A deposit still offers every account, and any other account can still be typed.
+
 ### Fixed
 
 - After matching a statement line the program could report a difference although all was well, because the lists of Zoho were a moment behind. It now reads them again, up to twice within six seconds, before it says so.
