@@ -54,7 +54,6 @@ LABELS = {
     "contact_name": "Name",
     "payment_terms": "Zahlungsziel",
     "custom_fields": "Zusatzfelder",
-    "bank_accounts": "Bankverbindung",
     "documents": "Belege",
     "debit_or_credit": "Soll/Haben",
     "report_id": "Bericht",

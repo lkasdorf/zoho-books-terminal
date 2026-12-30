@@ -96,13 +96,6 @@ CONTACT = (
     FormField("notes", "Notiz"),
 )
 # Zoho keeps a bank account apart from the contact, so it is booked as a step of its own
-BANK = (
-    FormField("bank_name", "Bank"),
-    FormField("account_number", "Kontonummer", hint="wird nach dem Lieferanten gebucht, mit eigener Vorschau"),
-    FormField("beneficiary_name", "Kontoinhaber"),
-    FormField("routing_number", "SWIFT/Bankcode"),
-)
-BANK_KEYS = tuple(f.key for f in BANK)
 TAX_NUMBERS = (
     FormField("tin", "TIN", "tin", hint="9 Ziffern"),
     FormField("vrn", "VRN", "vrn", hint="8 Ziffern und Buchstabe"),
@@ -114,7 +107,6 @@ VENDOR = (
     *TAX_NUMBERS,
     FormField("payment_terms", "Zahlungsziel", "days", hint="Tage, 0 = sofort fällig"),
     *CONTACT[3:],
-    *BANK,
 )
 
 SALES_FIELDS = (
@@ -572,8 +564,6 @@ def load(form: FormSpec, record: dict, masters: Masters, copy: bool = False) -> 
         terms = to_decimal(record.get("payment_terms"))
         if terms is not None and terms >= 0:  # Zoho uses negative numbers for "end of the month" and the like
             values["payment_terms"] = terms
-        account = _bank_account(record)
-        values.update({key: str(account.get(key) or "") for key in BANK_KEYS})
     elif form.key == "journal":
         values["date"] = date.fromisoformat(record["journal_date"][:10])
         lines = [
@@ -649,7 +639,7 @@ def load(form: FormSpec, record: dict, masters: Masters, copy: bool = False) -> 
             "reference_number",
             "control_number",
         )
-        for key in (*numbers, *OWN_FIELDS, *BANK_KEYS):
+        for key in (*numbers, *OWN_FIELDS):
             values.pop(key, None)
         if "date" in values:
             values["date"] = date.today()
@@ -960,11 +950,6 @@ def _own_field(record: dict | None, name: str) -> dict | None:
     return next((f for f in rows if own_name(f.get("label")) == name and f.get("customfield_id")), None)
 
 
-def _bank_account(record: dict | None) -> dict:
-    """The first bank account of a contact; more than one is left alone."""
-    return next(iter((record or {}).get("bank_accounts") or []), {})
-
-
 def _tags(line: dict) -> list[dict] | None:
     rows = [
         {"tag_id": t["tag_id"], "tag_option_id": t["tag_option_id"]}
@@ -1205,64 +1190,6 @@ def _tax_numbers(kind: str, values: dict, masters: Masters, old: dict | None, bo
         )
 
     expect["custom_fields"] = stored
-
-
-def _bank_step(form: FormSpec, values: dict, company: Company, old: dict | None) -> Callable[[dict], Plan] | None:
-    """The booking of the bank account, made once the vendor is there. None if nothing about it changed."""
-    if form.key != "vendor":
-        return None
-    account = _bank_account(old)
-    was = {key: str(account.get(key) or "") for key in BANK_KEYS}
-    new = {key: values.get(key) or "" for key in BANK_KEYS}
-    if new == was:
-        return None
-    if not any(new.values()):
-        raise InputError(t("Eine Bankverbindung lässt sich hier nicht löschen, bitte in Zoho selbst"))
-    if not new["bank_name"]:
-        raise InputError(t("Zur Bankverbindung fehlt die Bank"))
-    if not new["account_number"]:
-        raise InputError(t("Zur Bankverbindung fehlt die Kontonummer"))
-    if re.search(r"[*•]|X{3}", new["account_number"], re.IGNORECASE):
-        raise InputError(t("Zoho zeigt die Kontonummer nur verkürzt, bitte ganz eintippen"))
-    number = new["account_number"] = re.sub(r"\s", "", new["account_number"])
-    account_id = str(account.get("bank_account_id") or account.get("account_id") or "")
-    if account and not account_id:
-        raise InputError(t("Diese Bankverbindung lässt sich hier nicht ändern, bitte in Zoho selbst"))
-
-    def stored(found) -> str:
-        # Zoho may shorten the number, its end is always there
-        have = [re.sub(r"\s", "", str(a.get("account_number") or "")) for a in found or []]
-        if any(h == number or (len(h) >= 4 and h.endswith(number[-4:])) for h in have):
-            return ""
-        return t("Konto mit der Endung {} erwartet, {} gefunden", number[-4:], ", ".join(have) or t("keines"))
-
-    changed = tuple(
-        (t("{} bisher", f.label), was[f.key] or t("leer")) for f in BANK if account and was[f.key] != new[f.key]
-    )
-
-    def step(record: dict) -> Plan:
-        vendor_id = str(record["contact_id"])
-        return Plan(
-            company.key,
-            t("Bankverbindung ändern") if account else t("Bankverbindung anlegen"),
-            Request(
-                "PUT" if account else "POST",
-                f"contacts/{vendor_id}/bankaccount" + (f"/{account_id}" if account else ""),
-                body={k: v for k, v in new.items() if v or was[k]},
-            ),
-            (
-                (t("Lieferant"), str(record.get("contact_name") or "")),
-                *((f.label, new[f.key]) for f in BANK if new[f.key]),
-                *changed,
-            ),
-            (),
-            target_of(MODULES["vendors"]),
-            vendor_id,
-            {"bank_accounts": stored},
-            record,
-        )
-
-    return step
 
 
 def _expense(form: FormSpec, values: dict, lines: list[dict], masters: Masters, old: dict | None) -> _Draft:
@@ -2125,15 +2052,13 @@ def build(
         raise InputError(no_change(form))
     values, lines = dict(values), [dict(line) for line in lines]
     _need(form, values, lines)
-    step, after = _bank_step(form, values, company, old), ()
-    if step:
-        after = (t("Die Bankverbindung folgt danach als zweiter Schritt und bekommt eine eigene Vorschau."),)
+    step, after = None, ()
     if values.get("receipt"):
         step, name = _receipt_step(module, values["receipt"], company)
         after = (t("Der Beleg {} folgt danach als zweiter Schritt und bekommt eine eigene Vorschau.", name),)
-    later = (*BANK_KEYS, "receipt")  # not part of this booking, so not in its preview
     draft = BUILDERS[form.key](form, values, lines, masters, old)
-    preview = _preview(form, {k: v for k, v in values.items() if k not in later}, draft.extra)
+    # the receipt is not part of this booking, so not in its preview
+    preview = _preview(form, {k: v for k, v in values.items() if k != "receipt"}, draft.extra)
     if not old:
         return Plan(
             company.key,
@@ -2153,7 +2078,7 @@ def build(
     changed = [
         (t("{} bisher", f.label), write_field(f, was.get(f.key)) or t("leer"))
         for f in form.fields
-        if f.key not in later and write_field(f, was.get(f.key)) != write_field(f, values.get(f.key))
+        if f.key != "receipt" and write_field(f, was.get(f.key)) != write_field(f, values.get(f.key))
     ]
     if step and not changed and lines == was_lines:
         return step(old)

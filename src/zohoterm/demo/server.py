@@ -613,19 +613,6 @@ class Books:
                 out.append({**row, "label": spec["label"]})
         return out
 
-    def bank_account(self, record: dict, account_id: str, body: dict) -> None:
-        self._must(body, "account_number")
-        accounts = record.setdefault("bank_accounts", [])
-        if account_id:
-            account = next((a for a in accounts if a["bank_account_id"] == account_id), None)
-            if account is None:
-                raise Refusal(404, 1002, "Resource does not exist.")
-            account.update(body)
-        else:
-            self.next_id += 1
-            accounts.append({**body, "bank_account_id": str(self.next_id)})
-        record["last_modified_time"] = self._stamp()
-
     def _lines(self, body: dict, key: str, id_key: str = "line_item_id", account: str = "") -> tuple[float, float]:
         """Fill in the lines, with the account for those that name none; returns net and tax."""
         self._must(body, "line_items")
@@ -1445,12 +1432,6 @@ class _Handler(BaseHTTPRequestHandler):
             return 200, {**ok, module.wrapper: books.change(product, module.path, record_id, body or {})}, ""
         if self.command == "DELETE" and not action:
             books.delete(product, module.path, record_id)
-            return 200, ok, ""
-        if module.path == "contacts" and action.split("/")[0] == "bankaccount":
-            account_id = action.partition("/")[2]
-            if self.command != ("PUT" if account_id else "POST"):
-                raise Refusal(405, 5, "Method not allowed")
-            books.bank_account(record, account_id, body or {})
             return 200, ok, ""
         if module.path == "invoices" and action == "email":
             if self.command == "GET":

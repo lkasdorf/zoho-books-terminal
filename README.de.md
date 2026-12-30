@@ -200,7 +200,7 @@ Anders als bei Rechnungen bleiben die Beträge stehen. Die Vorschau sagt, welche
 
 Notiz, Bedingungen und die Texte der Zeilen können mehrere Zeilen haben. In der Maske steht `↵` für eine neue Zeile, F4 öffnet ein größeres Feld.
 
-Ein Lieferant bekommt TIN, VRN, Tax Number, Zahlungsziel und Bankverbindung in derselben Maske, ein Kunde TIN, VRN und Tax Number. Jede Nummer braucht in Zoho ein Zusatzfeld, dessen Name `TIN`, `VRN` oder `Tax Number` enthält, bei Kunden und Lieferanten je ein eigenes. Eine neue TIN oder VRN muss das tansanische Format haben, Tax Number nimmt jede Form. Vorhandene Nummern bleiben beim Ändern anderer Felder, wie sie sind. Die Bankverbindung führt Zoho getrennt vom Lieferanten, deshalb folgt sie als zweiter Schritt mit eigener Vorschau. Löschen lässt sie sich nur in Zoho selbst.
+Ein Lieferant bekommt TIN, VRN, Tax Number und Zahlungsziel in derselben Maske, ein Kunde TIN, VRN und Tax Number. Jede Nummer braucht in Zoho ein Zusatzfeld, dessen Name `TIN`, `VRN` oder `Tax Number` enthält, bei Kunden und Lieferanten je ein eigenes. Eine neue TIN oder VRN muss das tansanische Format haben, Tax Number nimmt jede Form. Vorhandene Nummern bleiben beim Ändern anderer Felder, wie sie sind. Die Bankverbindung eines Lieferanten trägst du in Zoho selbst ein, denn die Schnittstelle von Zoho nimmt nur Konten an, von denen Geld eingezogen wird. Das Programm zeigt sie in der Ansicht des Lieferanten.
 
 Berichte: Gewinn und Verlust, Bilanz, Saldenliste, Kapitalfluss, Kontoblatt, Umsatz nach Kunden, Steuerübersicht, Gewinn und Verlust nach Monaten. Nennt Zoho einen anderen Zeitraum als den verlangten, zeigt das Programm den Bericht nicht. Die Saldenliste erscheint nur, wenn ihre Konten mit der Bilanz desselben Tages übereinstimmen. Umsatz nach Kunden steht in der Währung der Bücher, auch bei Kunden mit Fremdwährung.
 
@@ -245,7 +245,7 @@ Das Zugriffstoken liegt in `%LOCALAPPDATA%\zoho-terminal\zoho_token.json` oder `
 
 ## Grenzen dieses Stands
 
-Geprüft ist alles gegen den nachgebauten Server. Am echten Zoho laufen Anmeldung und Lesen im Alltag, und die geführte Einrichtung ist für Zoho Books einmal erfolgreich durchlaufen, bisher nur in der Region `zoho.com`. Das Schreiben ist dort noch nicht geprüft, ebenso wenig die geführte Einrichtung mit Zoho Expense und die anderen Regionen. Am unsichersten sind das Hochladen von Belegen zu Zoho Expense und die Bankverbindung von Lieferanten.
+Geprüft ist alles gegen den nachgebauten Server. Am echten Zoho laufen Anmeldung und Lesen im Alltag, und die geführte Einrichtung ist für Zoho Books einmal erfolgreich durchlaufen, bisher nur in der Region `zoho.com`. Das Schreiben ist dort noch nicht geprüft, ebenso wenig die geführte Einrichtung mit Zoho Expense und die anderen Regionen. Am unsichersten ist das Hochladen von Belegen zu Zoho Expense.
 
 Wer damit bucht, prüft das Ergebnis in Zoho selbst nach. Das Programm kommt ohne Gewähr, siehe [Lizenz](LICENSE).
 

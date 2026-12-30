@@ -839,14 +839,7 @@ def test_a_custom_field_is_known_by_the_words_of_its_label(label, name):
     assert own_name(label) == name
 
 
-# --- vendors: tax numbers, payment terms and bank account ---
-
-BANK = {
-    "bank_name": "Musterbank",
-    "account_number": "0150 1234 5678",
-    "beneficiary_name": "Palmöl Mwanza Ltd",
-    "routing_number": "MUSTTZTZ",
-}
+# --- vendors: tax numbers and payment terms ---
 
 
 def test_a_vendor_gets_tax_numbers_and_payment_terms(writer):
@@ -871,8 +864,6 @@ def test_a_vendor_gets_tax_numbers_and_payment_terms(writer):
         ("vrn", "4012345", "8 Ziffern"),
         ("payment_terms", "-3", "ganze Tage"),
         ("payment_terms", "1,5", "ganze Tage"),
-        ("account_number", "123", "Bank"),
-        ("bank_name", "Musterbank", "Kontonummer"),
     ],
 )
 def test_wrong_vendor_input_is_refused(writer, field, text, message):
@@ -921,53 +912,16 @@ def test_a_wrong_tax_number_on_read_back_is_noticed(writer):
     assert "leer" in made.expect["custom_fields"]([])
 
 
-def test_the_bank_account_is_a_step_of_its_own(writer, zoho):
-    made = plan(writer, "vendor", CASES["vendor"][0] | BANK)
-    assert "account_number" not in str(made.request.body) and "Kontonummer" not in dict(made.preview)
-    assert any("eigene Vorschau" in n for n in made.notes)
-    outcome = book(writer, made)
-    step = made.then(outcome.record)
-    assert (step.request.method, step.request.path) == ("POST", f"contacts/{outcome.record_id}/bankaccount")
-    assert step.request.body == BANK | {"account_number": "015012345678"}
-    assert dict(step.preview)["Lieferant"] == "Palmöl Mwanza Ltd"
-    done = book(writer, step)
-    assert done.status == BOOKED and not done.differences, done
-    assert len(zoho.writes()) == 2
-
-
-def test_only_the_bank_account_changes(writer, zoho):
-    made = plan(writer, "vendor", CASES["vendor"][0] | BANK)
-    record = book(writer, made.then(book(writer, made).record)).record
-    values, lines = load(FORMS["vendor"], record, writer.masters)
-    assert values["account_number"] == "015012345678"
-    untouched = build(FORMS["vendor"], values | {"city": "Mwanza"}, lines, writer.masters, writer.company, record)
-    assert untouched.then is None and untouched.request.path == f"contacts/{record['contact_id']}"
-    step = build(FORMS["vendor"], values | {"account_number": "99"}, lines, writer.masters, writer.company, record)
-    account = record["bank_accounts"][0]["bank_account_id"]
-    assert (step.request.method, step.request.path) == (
-        "PUT",
-        f"contacts/{record['contact_id']}/bankaccount/{account}",
-    )
-    assert ("Kontonummer bisher", "015012345678") in step.preview
-    outcome = book(writer, step)
-    assert outcome.status == BOOKED and not outcome.differences
-    assert [a["account_number"] for a in outcome.record["bank_accounts"]] == ["99"]
-
-
-def test_a_shortened_account_number_is_never_sent_back(writer):
+def test_bank_details_are_left_to_zoho(writer):
     old = first(writer, "vendors", contact_name="Savanne Bürobedarf Ltd")
     old["bank_accounts"] = [{"bank_account_id": "B1", "bank_name": "Musterbank", "account_number": "XXXX5678"}]
     values, lines = load(FORMS["vendor"], old, writer.masters)
-    build(FORMS["vendor"], values, lines, writer.masters, writer.company, old)
-    with pytest.raises(InputError, match="ganz eintippen"):
-        build(FORMS["vendor"], values | {"bank_name": "Neu"}, lines, writer.masters, writer.company, old)
-    empty = {k: v for k, v in values.items() if k not in BANK}
-    with pytest.raises(InputError, match="nicht löschen"):
-        build(FORMS["vendor"], empty, lines, writer.masters, writer.company, old)
+    made = build(FORMS["vendor"], values | {"city": "Mwanza"}, lines, writer.masters, writer.company, old)
+    assert made.request.path == f"contacts/{old['contact_id']}" and made.then is None
+    assert "Musterbank" not in str((made.request.body, made.preview))
 
 
 def test_a_copied_vendor_has_no_numbers_of_the_old_one(writer):
-    made = plan(writer, "vendor", CASES["vendor"][0] | BANK)
-    record = book(writer, made.then(book(writer, made).record)).record
+    record = book(writer, plan(writer, "vendor", *CASES["vendor"])).record
     values, _ = load(FORMS["vendor"], record, writer.masters, copy=True)
-    assert not {"tin", "vrn", *BANK} & set(values)
+    assert not {"tin", "vrn"} & set(values)

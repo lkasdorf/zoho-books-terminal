@@ -122,7 +122,7 @@ Wer das Programm für die eigenen Bücher benutzt, braucht einen eigenen Self Cl
 - Die Liste der Zahlungen nennt keine Währung. Sie kommt aus dem Kontakt, denn Zoho bucht Zahlungen in dessen Währung.
 - Kontakte, Artikel, Kontenplan und Währungsanpassungen brauchen ihren `filter_by`, sonst fehlt still etwas.
 - TIN, VRN und Tax Number sind Zusatzfelder, erkannt an den Wörtern ihres Namens. Ihre Nummern kommen aus `settings/fields`, für Lieferanten mit `entity=vendor`, für Kunden mit `entity=contact`.
-- Eine Bankverbindung entsteht mit `POST contacts/{id}/bankaccount`. Die Dokumentation beschreibt sie nur für den Einzug bei Kunden und nennt keine Antwortfelder. Zurückgelesen wird deshalb `bank_accounts` am Kontakt, verglichen werden notfalls nur die letzten vier Stellen.
+- Die Bankverbindung eines Lieferanten lässt sich über die Schnittstelle nicht anlegen. `POST contacts/{id}/bankaccount` ist laut Dokumentation für den Einzug über einen Zahlungsdienst gedacht und verlangt ihn in `gateway`; ohne ihn lehnt das echte Zoho ab („Invalid value passed for gateway“). Einen Dienst wie `stripe` mitzuschicken, würde das Konto des Lieferanten womöglich für einen Einzug hinterlegen. Die Maske hat deshalb keine Bankfelder, die Ansicht zeigt `bank_accounts` am Kontakt.
 - `expenses` mit Datum und `filter_by` zusammen ignoriert das Datum; das Programm schickt nie beides und prüft die Zeilen selbst nach.
 - Ein GET mit leerem Körper darf wiederholt werden, ein Schreibaufruf nie.
 - Zoho Expense: jede Auslage ist erstattungsfähig, liegt in einem Entwurf und wird nie eingereicht.

@@ -1741,19 +1741,18 @@ async def fill_vendor(ui, **more):
     await ui.keys("f2")
 
 
-async def test_a_new_vendor_with_its_bank_account(writing, zoho):
+async def test_a_new_vendor_and_its_bank_details(writing, zoho):
     ui = writing
-    await fill_vendor(ui, bank_name="Musterbank", account_number="0150 1234")
-    assert "100200300" in ui.shown("#fields-view") and "eigene Vorschau" in ui.shown("#warnings")
+    await fill_vendor(ui)
+    assert "100200300" in ui.shown("#fields-view")
     await ui.type("muster", "enter")
-    assert "GEBUCHT" in ui.shown("#warnings") and "Bankverbindung" in str(ui.screen.query_one("#ask").content)
+    assert "GEBUCHT" in ui.shown("#warnings") and "stimmt überein" in ui.shown("#warnings")
     await ui.keys("f12")
-    assert isinstance(ui.screen, PreviewScreen) and "01501234" in ui.shown("#fields-view")
-    assert len(zoho.writes()) == 1
-    await ui.type("muster", "enter")
-    assert "stimmt überein" in ui.shown("#warnings") and len(zoho.writes()) == 2
-    await ui.keys("f12")
-    assert isinstance(ui.screen, MenuScreen)
+    assert isinstance(ui.screen, MenuScreen) and len(zoho.writes()) == 1
+    # the form has no fields for them, but what was entered in Zoho itself is shown
+    contacts = zoho.of("muster").table("books", "contacts").values()
+    vendor = next(r for r in contacts if r["contact_name"] == "Palmöl Mwanza Ltd")
+    vendor["bank_accounts"] = [{"bank_name": "Musterbank", "account_number": "01501234"}]
     await ui.go("2.4")
     row = next(i for i, r in enumerate(ui.rows()) if "Palmöl Mwanza Ltd" in r)
     await ui.keys(*["down"] * row, "5", "enter")
@@ -1761,18 +1760,15 @@ async def test_a_new_vendor_with_its_bank_account(writing, zoho):
     assert "01501234" in [str(c) for r in ui.rows("#section-2") for c in r]
 
 
-async def test_the_bank_account_can_be_left_out(writing, zoho):
+async def test_no_second_step_after_an_unclear_booking(writing, zoho, tmp_path):
     ui = writing
-    await fill_vendor(ui, bank_name="Musterbank", account_number="0150 1234")
-    await ui.type("muster", "enter")
-    await ui.keys("f12", "f12")
-    assert isinstance(ui.screen, MenuScreen) and len(zoho.writes()) == 1
-
-
-async def test_no_second_step_after_an_unclear_booking(writing, zoho):
-    ui = writing
-    zoho.faults.append(Fault("lost", "POST", "contacts"))
-    await fill_vendor(ui, bank_name="Musterbank", account_number="0150 1234")
+    file = tmp_path / "beleg.pdf"
+    file.write_bytes(b"%PDF-1.4")
+    zoho.faults.append(Fault("lost", "POST", "bills"))
+    await fill_bill(ui)
+    ui.screen.query_one("#f-receipt", Input).value = str(file)
+    await ui.keys("f2")
+    assert "eigene Vorschau" in ui.shown("#warnings")
     await ui.type("muster", "enter")
     assert "UNKLAR" in ui.shown("#warnings")
     await ui.keys("f12")

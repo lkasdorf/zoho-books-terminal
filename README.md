@@ -200,7 +200,7 @@ Unlike invoices, the amounts stay. The preview says which lines still have the o
 
 Note, terms and the texts of the lines can have several lines. In the form, `↵` stands for a new line, and F4 opens a larger field.
 
-A vendor gets TIN, VRN, Tax Number, payment terms and bank details in the same form, a customer TIN, VRN and Tax Number. In Zoho, each number needs a custom field whose name contains `TIN`, `VRN` or `Tax Number`, one for customers and one for vendors. A new TIN or VRN must have the Tanzanian format, Tax Number takes any form. Existing numbers stay as they are when other fields are edited. Zoho keeps bank details apart from the vendor, so they follow as a second step with a preview of their own. They can only be deleted in Zoho itself.
+A vendor gets TIN, VRN, Tax Number and payment terms in the same form, a customer TIN, VRN and Tax Number. In Zoho, each number needs a custom field whose name contains `TIN`, `VRN` or `Tax Number`, one for customers and one for vendors. A new TIN or VRN must have the Tanzanian format, Tax Number takes any form. Existing numbers stay as they are when other fields are edited. Bank details of a vendor are entered in Zoho itself, because its interface for programs only takes accounts to collect money from. The program shows them in the view of the vendor.
 
 Reports: profit and loss, balance sheet, trial balance, cash flow statement, account transactions, sales by customer, tax summary, P&L by month. If Zoho names another period than the one asked for, the program does not show the report. The trial balance only appears if its accounts match the balance sheet of the same day. Sales by customer is in the currency of the books, also for customers with a foreign currency.
 
@@ -245,7 +245,7 @@ The access token is in `%LOCALAPPDATA%\zoho-terminal\zoho_token.json` or `~/.loc
 
 ## Limits of this version
 
-Everything is tested against the simulated server. With the real Zoho, sign-in and reading are in daily use, and the guided setup has been run successfully for Zoho Books, so far only in the region `zoho.com`. Writing has not been verified there yet, and neither have the guided setup with Zoho Expense and the other regions. The least certain parts are uploading receipts to Zoho Expense and the bank details of vendors.
+Everything is tested against the simulated server. With the real Zoho, sign-in and reading are in daily use, and the guided setup has been run successfully for Zoho Books, so far only in the region `zoho.com`. Writing has not been verified there yet, and neither have the guided setup with Zoho Expense and the other regions. The least certain part is uploading receipts to Zoho Expense.
 
 If you book with it, check the result in Zoho itself. The program comes without any warranty, see the [license](https://github.com/lkasdorf/zoho-books-terminal/blob/main/LICENSE).
 

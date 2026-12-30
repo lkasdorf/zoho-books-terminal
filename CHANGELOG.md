@@ -22,6 +22,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 - The README installs the program from [PyPI](https://pypi.org/project/zoho-terminal/).
 
+### Removed
+
+- The vendor form no longer has fields for bank details. Zoho refused every attempt, because its interface only takes accounts to collect money from through a payment service. Enter them in Zoho itself, the view of the vendor shows them.
+
 ### Fixed
 
 - An invoice with a number of your own is now announced to Zoho as such. According to Zoho's documentation it was refused before if Zoho numbers the invoices automatically.
