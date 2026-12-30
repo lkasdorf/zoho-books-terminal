@@ -37,7 +37,7 @@ from .values import (
     to_decimal,
     unpaid,
 )
-from .writes import Plan, Search, Source, Target, same_text
+from .writes import Plan, Search, Source, Target, booked_record, same_text
 
 ZERO = Decimal(0)
 
@@ -447,7 +447,51 @@ OFFSETS: dict[str, Offset] = {
         "vendor_credit_bill_id",
     ),
 }
+
+
+@dataclass(frozen=True)
+class Refund:
+    """Money for what is left of a credit: the form, and what Zoho calls the refund and its account."""
+
+    form: FormSpec
+    party: str
+    wrapper: str  # around one refund, in front of its id and of the name of the list
+    account: str  # in the request
+
+    @property
+    def id_field(self) -> str:
+        return f"{self.wrapper}_id"
+
+    @property
+    def shown(self) -> str:
+        """The list of refunds, also in the record of a vendor credit."""
+        return f"{self.wrapper}s"
+
+
+def _refund(module: str, party: str, account: str, wrapper: str, account_key: str) -> Refund:
+    form = FormSpec(
+        f"refund_{module}",
+        "Erstattung",
+        module,
+        (
+            FormField("date", "Datum", "date", True, default="h"),
+            FormField("account", account, "lookup", True, "money"),
+            FormField("payment_mode", "Zahlart", "choice", True, choices=PAYMENT_MODES, default="Bank Transfer"),
+            FormField("amount", "Betrag", "amount", hint="leer: alles, was offen ist"),
+            RATE,
+            FormField("reference_number", "Referenz"),
+            FormField("description", "Beschreibung"),
+        ),
+    )
+    return Refund(form, party, wrapper, account_key)
+
+
+REFUNDS: dict[str, Refund] = {
+    "creditnotes": _refund("creditnotes", "customer", "Bezahlt über", "creditnote_refund", "from_account_id"),
+    "vendorcredits": _refund("vendorcredits", "vendor", "Eingang auf", "vendor_credit_refund", "account_id"),
+}
 SET_OFF_NOTE = "Die Gutschrift ist schon verrechnet. Fällt sie weg, sind die Rechnungen wieder offen."
+REFUNDED_NOTE = "Von dieser Gutschrift ist schon Geld erstattet. Bitte zuerst mit F9 die Erstattung löschen."
 SETTLED_NOTE = (
     "Darauf ist schon etwas bezahlt oder verrechnet. Zoho löscht den Beleg erst, wenn die Zahlungen gelöscht "
     "und die Gutschriften gelöst sind."
@@ -465,6 +509,7 @@ MOVES = {
     "deposit": "moneyin",
     "expense_refund": "moneyin",
 }
+REFUND_KINDS = {refund.wrapper: module for module, refund in REFUNDS.items()}  # among the bookings of the bank
 LOCKED = ("submitted", "approved", "reimbursed")  # an expense whose report has left the hands of the person
 
 
@@ -603,9 +648,9 @@ def _move(record: dict) -> str:
     kind = str(record.get("transaction_type") or "")
     if str(record.get("status") or "").lower() in ("uncategorized", "excluded", "pending"):
         raise InputError(t("Das ist ein Bankumsatz und noch keine Buchung. Er wird im Bankabgleich verbucht"))
-    if kind in SOURCES:
+    if home := {**SOURCES, **REFUND_KINDS}.get(kind):
         name = show(kind, "booking")
-        raise InputError(t("{} bitte in der Liste {} öffnen", name, MODULES[SOURCES[kind]].title))
+        raise InputError(t("{} bitte in der Liste {} öffnen", name, MODULES[home].title))
     if kind not in MOVES:
         raise InputError(t("{} bitte in Zoho selbst bearbeiten", show(kind, "booking") or t("Diese Buchung")))
     if len(record.get("line_items") or []) > 1:
@@ -617,12 +662,18 @@ TEXTS = ("subject_content", "notes", "terms")  # what a new invoice may repeat, 
 TAGGED = ("invoice", "estimate", "creditnote", "vendorcredit")  # a copy keeps the tags of the lines
 
 
+def _currency(record: dict, masters: Masters) -> Choice | None:
+    """Payments received are documented with the code only."""
+    code = record.get("currency_code") or ""
+    if found := masters.by_id("currencies", record.get("currency_id"), code):
+        return found
+    return next((c for c in masters.choices("currencies") if c.label == code), None) if code else None
+
+
 def load(form: FormSpec, record: dict, masters: Masters, copy: bool = False) -> tuple[dict, list[dict]]:
     """Form values of an existing record. Every line keeps its original under "_line"."""
     look = masters.by_id
-    values: dict = {"currency": look("currencies", record.get("currency_id"), record.get("currency_code") or "")}
-    if not values["currency"] and (code := record.get("currency_code")):  # payments received are documented without id
-        values["currency"] = next((c for c in masters.choices("currencies") if c.label == code), None)
+    values: dict = {"currency": _currency(record, masters)}
     rate = to_decimal(record.get("exchange_rate"))
     if rate and values["currency"] and not values["currency"].data.get("is_base_currency"):
         values["exchange_rate"] = rate
@@ -1135,6 +1186,15 @@ def _sales_amounts(lines: list[dict]) -> list[Decimal]:
 def _preview(form: FormSpec, values: dict, extra: list[tuple[str, str]]) -> tuple[tuple[str, str], ...]:
     shown = [(f.label, write_field(f, values.get(f.key))) for f in form.fields if values.get(f.key) not in (None, "")]
     return tuple(shown + extra)
+
+
+def _before(form: FormSpec, was: dict, values: dict, but: tuple[str, ...] = ()) -> list[tuple[str, str]]:
+    """What the fields said that are different now."""
+    return [
+        (t("{} bisher", f.label), write_field(f, was.get(f.key)) or t("leer"))
+        for f in form.fields
+        if f.key not in but and write_field(f, was.get(f.key)) != write_field(f, values.get(f.key))
+    ]
 
 
 def _table(form: FormSpec, lines: list[dict]) -> tuple[tuple[str, ...], ...]:
@@ -2394,11 +2454,7 @@ def build(
         )
     record_id = str(old[module.id_field])
     was, was_lines = load(form, old, masters)
-    changed = [
-        (t("{} bisher", f.label), write_field(f, was.get(f.key)) or t("leer"))
-        for f in form.fields
-        if f.key != "receipt" and write_field(f, was.get(f.key)) != write_field(f, values.get(f.key))
-    ]
+    changed = _before(form, was, values, ("receipt",))
     if step and not changed and lines == was_lines:
         return step(old)
     return Plan(
@@ -2444,6 +2500,8 @@ def delete_plan(module: Module, record: dict, company: Company) -> Plan:
     notes += _on_statement(record, True)
     if _is_set_off(module, record):
         notes.append(t(SET_OFF_NOTE))
+    if refunded(module, record):
+        notes.append(t(REFUNDED_NOTE))
     if module.key in CREDIT_FORMS and _is_settled(record):
         notes.append(t(SETTLED_NOTE))
     return Plan(
@@ -2471,6 +2529,8 @@ def status_plan(module: Module, action: StatusAction, record: dict, company: Com
     notes = [action.note] if action.note else []
     if wanted == "void" and _is_set_off(module, record):
         notes.append(t(SET_OFF_NOTE))
+    if wanted == "void" and refunded(module, record):
+        notes.append(t(REFUNDED_NOTE))
     return Plan(
         company.key,
         f"{module.single}: {action.title}",
@@ -2622,6 +2682,191 @@ def undo_plan(module: Module, record: dict, row: dict, company: Company) -> Plan
         {"balance": free + amount},
         record,
         notes=(t("Der Betrag ist danach in der Gutschrift und in der Rechnung wieder offen."),),
+    )
+
+
+# --- refunding a credit --------------------------------------------------------------
+
+
+def refund_amount(row: dict) -> Decimal:
+    """What a refund comes to in the currency of its credit. The list and the record name it differently."""
+    return next((a for key in ("amount_fcy", "amount", "amount_bcy") if (a := to_decimal(row.get(key)))), ZERO)
+
+
+def refunded(module: Module, record: dict) -> Decimal:
+    """What of a credit has been paid out, or has come in. Its record says what is open and what is set off.
+
+    The row of a list does not name the invoices, there it is all that is used.
+    """
+    total, balance = to_decimal(record.get("total")), to_decimal(record.get("balance"))
+    if module.key not in REFUNDS or record.get("status") in ("draft", "void") or None in (total, balance):
+        return ZERO
+    offset = OFFSETS[module.key]
+    rest = total - balance - sum(_set_off(record.get(offset.shown), offset.doc).values(), ZERO)
+    return rest if rest > Decimal("0.005") else ZERO
+
+
+def refunds_of(module: Module, record: dict, masters: Masters) -> list[dict]:
+    """The refunds of this credit, as the list names them."""
+    path = f"{module.path}/{record[module.id_field]}/refunds"
+    return list(masters.client.pages(path, REFUNDS[module.key].shown))
+
+
+def _refund_target(module: Module, record: dict) -> Target:
+    refund = REFUNDS[module.key]
+    return Target(f"{module.path}/{record[module.id_field]}/refunds/{{id}}", refund.wrapper, refund.id_field)
+
+
+def refund_record(module: Module, record: dict, row: dict, masters: Masters) -> dict:
+    """One refund with all that Zoho says about it, some of it only in the list."""
+    target = _refund_target(module, record)
+    body = masters.client.get(target.path.format(id=row[target.id_field]))
+    return {**row, **booked_record(body, target)}
+
+
+def refund_values(module: Module, record: dict, masters: Masters, old: dict | None = None) -> dict:
+    """What stands in the form at first: everything that is open, or the refund that is to be changed."""
+    currency = _currency(record, masters)
+    foreign = currency and not currency.data.get("is_base_currency")
+    if not old:
+        rate = to_decimal(record.get("exchange_rate")) if foreign else None
+        return _clean({"currency": currency, "amount": to_decimal(record.get("balance")), "exchange_rate": rate})
+    rate = to_decimal(old.get("exchange_rate"))
+    if not rate and (both := [to_decimal(old.get(key)) for key in ("amount_bcy", "amount_fcy")]) and all(both):
+        rate = round(both[0] / both[1], 10)  # of a credit note only the list tells, by the two amounts
+    return _clean(
+        {
+            "currency": currency,
+            "date": date.fromisoformat(old["date"][:10]),
+            "account": masters.by_id("money", old.get("account_id"), old.get("account_name") or ""),
+            "payment_mode": old.get("refund_mode") or None,
+            "amount": refund_amount(old),
+            "exchange_rate": rate if foreign else None,
+            "reference_number": old.get("reference_number") or None,
+            "description": old.get("description") or None,
+        }
+    )
+
+
+def refund_plan(
+    module: Module, record: dict, values: dict, masters: Masters, company: Company, old: dict | None = None
+) -> Plan:
+    """What is left of a credit note goes out to the customer, what is left of a vendor credit comes in."""
+    refund, name, code = REFUNDS[module.key], _credit_name(module, record), record.get("currency_code") or ""
+    free = (to_decimal(record.get("balance")) or ZERO) + (refund_amount(old) if old else ZERO)
+    if record.get("status") == "draft":
+        raise InputError(t("{} ist noch ein Entwurf. Zuerst mit F9 öffnen", name))
+    if is_void(record) or free <= 0:
+        raise InputError(t("{} hat nichts mehr zu erstatten", name))
+    amount = free if values.get("amount") is None else values["amount"]
+    if amount <= 0:
+        raise InputError(t("Der Betrag muss größer als null sein"))
+    if amount > free:
+        raise InputError(t("Erstattet würden {}, offen sind nur {}", show_amount(amount), show_amount(free)))
+    values = {**values, "currency": _currency(record, masters), "amount": amount}
+    _need(refund.form, values, [])
+    currency, rate = _money(values, masters)
+    day, account, mode, rest = values["date"], values["account"], values["payment_mode"], free - amount
+    texts = {key: values.get(key) or "" for key in ("reference_number", "description")}
+    target, notes, changed = _refund_target(module, record), [], []
+    if old:
+        was = refund_values(module, record, masters, old)
+        # for a credit note Zoho does not say which account it was
+        changed = _before(refund.form, was, values, () if was.get("account") else ("account",))
+        notes = _on_statement(old, refund_amount(old) != amount or was.get("account", account).id != account.id)
+        if not was.get("account"):
+            notes.append(t("Zoho nennt das bisherige Konto dieser Erstattung nicht. Gebucht wird das hier gewählte."))
+    record_id = str(record[module.id_field])
+    path = f"{module.path}/{record_id}/refunds"
+    return Plan(
+        company.key,
+        t("{}: Erstattung ändern", module.single) if old else t("{}: Erstattung erfassen", module.single),
+        Request(
+            "PUT" if old else "POST",
+            f"{path}/{old[refund.id_field]}" if old else path,
+            module.product,
+            body={
+                "date": day.isoformat(),
+                "refund_mode": mode,
+                "amount": _num(amount),
+                "exchange_rate": _num(rate),
+                refund.account: account.id,
+                **texts,
+            },
+        ),
+        (
+            (module.single, f"{record.get(module.name_field)}, {record.get(f'{refund.party}_name')}"),
+            (t("Offen ohne diese Erstattung") if old else t("Offen bisher"), f"{show_amount(free)} {code}"),
+            *_preview(refund.form, values, _sums(ZERO, ZERO, amount, currency, rate, masters)),
+            *changed,
+            (t("Bleibt offen"), f"{show_amount(rest)} {code}"),
+        ),
+        (),
+        target,
+        str(old[refund.id_field]) if old else "",
+        {
+            "date": day.isoformat(),
+            "amount": amount,
+            "refund_mode": _told(mode),
+            "account_id": _told(account.id),
+            **({"exchange_rate": _told(rate)} if rate != 1 else {}),
+            **texts,
+        },
+        old,
+        None if old else _same_refund(path, refund, day, amount),
+        tuple(notes),
+        source=Source(target_of(module), record, {"balance": rest}, name),
+    )
+
+
+def _same_refund(path: str, refund: Refund, day: date, amount: Decimal) -> Search:
+    return Search(
+        path,
+        refund.shown,
+        {},
+        lambda r: _within(r, day, 7) and abs(refund_amount(r) - amount) <= Decimal("0.005"),
+        refund_text,
+    )
+
+
+def refund_text(row: dict) -> str:
+    """A refund in one line."""
+    words = (show_date(row.get("date")), show_amount(refund_amount(row)), row.get("reference_number") or "")
+    return t("Erstattung vom {} über {} {}", *words).strip()
+
+
+def refund_undo_plan(module: Module, record: dict, old: dict, company: Company) -> Plan:
+    """Delete a refund. What it took from the credit is open again."""
+    refund, code = REFUNDS[module.key], record.get("currency_code") or ""
+    amount, balance = refund_amount(old), to_decimal(record.get("balance")) or ZERO
+    target, refund_id = _refund_target(module, record), str(old[refund.id_field])
+    facts = (
+        (t("Datum"), show_date(old.get("date"))),
+        (refund.form.fields[1].label, old.get("account_name")),
+        (t("Zahlart"), old.get("refund_mode")),
+        (t("Referenz"), old.get("reference_number")),
+    )
+    return Plan(
+        company.key,
+        t("{}: Erstattung löschen", module.single),
+        Request("DELETE", target.path.format(id=refund_id), module.product),
+        (
+            (module.single, f"{record.get(module.name_field)}, {record.get(f'{refund.party}_name')}"),
+            *((label, str(value)) for label, value in facts if value),
+            (t("Betrag"), f"{show_amount(amount)} {code}"),
+            (t("Danach offen"), f"{show_amount(balance + amount)} {code}"),
+        ),
+        (),
+        target,
+        refund_id,
+        before=old,
+        notes=(
+            t("Löschen lässt sich in Zoho nicht zurücknehmen. Der Datensatz bleibt im Protokoll."),
+            t("Gelöscht wird nur die Buchung in Zoho. Geld, das schon geflossen ist, kommt dadurch nicht zurück."),
+            *_on_statement(old, True),
+        ),
+        deletes=True,
+        source=Source(target_of(module), record, {"balance": balance + amount}, _credit_name(module, record)),
     )
 
 

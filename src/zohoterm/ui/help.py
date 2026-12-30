@@ -26,6 +26,7 @@ HELP = {
   6 Kontoübersicht, nur bei Kunden und Lieferanten
   7 Mail senden, nur bei Rechnungen, Angeboten und Gutschriften für Kunden
   9 Erinnern, nur bei offenen Rechnungen
+  E Erstattung erfassen, nur bei offenen Gutschriften
   N Für den nächsten Monat anlegen, nur bei Journalen
   R In Rechnung umwandeln, nur bei Angeboten
   V Mit Rechnungen verrechnen, nur bei offenen Gutschriften
@@ -71,6 +72,7 @@ HELP = {
   6 Account overview, only for customers and vendors
   7 Send email, only for invoices, quotes and credit notes
   9 Remind, only for open invoices
+  E Enter a refund, only for open credits
   N Enter for the next month, only for journals
   R Convert to invoice, only for quotes
   V Apply to invoices or bills, only for open credits

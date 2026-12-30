@@ -126,6 +126,7 @@ ENGLISH: dict[str, str] = {
     "Ausbuchung": "Write-off",
     "Gutschriften {}": "Credits {}",
     "Ausbuchungen {}": "Written off {}",
+    "Erstattungen {}": "Refunds {}",
     "Ohne Datum": "Undated",
     "Offen {} {}": "Open {} {}",
     "davon überfällig {}": "overdue {}",
@@ -462,6 +463,7 @@ ENGLISH: dict[str, str] = {
     # kinds of bookings
     "Erstattung Ausgabe": "Expense refund",
     "Rückzahlung": "Refund",
+    "Erstattung": "Refund",
     "Sonstige Einnahme": "Other income",
     "Zinsen": "Interest",
     "Einzahlung": "Deposit",
@@ -825,6 +827,33 @@ ENGLISH: dict[str, str] = {
     "nicht wie gewünscht verrechnet: {}": "not applied as wanted: {}",
     "Zoho nennt diese Verrechnung nicht vollständig, bitte dort lösen": "Zoho does not name all of this entry, please "
     "undo it there",
+    # refunding a credit
+    "Erstatten": "Refund",
+    "Erstattungen": "Refunds",
+    "Erstattung erfassen": "Enter refund",
+    "Erstattung ändern": "Edit refund",
+    "Erstattung löschen": "Delete refund",
+    "Welche Erstattung ändern?": "Which refund should be edited?",
+    "Welche Erstattung löschen?": "Which refund should be deleted?",
+    "Erstatten lassen sich nur offene Gutschriften": "Only open credits can be refunded",
+    "Von dieser Gutschrift ist nichts erstattet": "Nothing of this credit is refunded",
+    "Die Erstattungen ließen sich nicht laden: {}": "The refunds could not be loaded: {}",
+    "{} {} erstatten": "Refund: {} {}",
+    "{} {}: Erstattung ändern": "{} {}: edit refund",
+    "{}: Erstattung erfassen": "{}: enter refund",
+    "{}: Erstattung ändern": "{}: edit refund",
+    "{}: Erstattung löschen": "{}: delete refund",
+    "leer: alles, was offen ist": "empty: all that is open",
+    "Offen ohne diese Erstattung": "Open without this refund",
+    "{} hat nichts mehr zu erstatten": "{} has nothing left to refund",
+    "Erstattet würden {}, offen sind nur {}": "{} would be refunded, but only {} is open",
+    "Erstattung vom {} über {} {}": "Refund of {} for {} {}",
+    "Zoho nennt das bisherige Konto dieser Erstattung nicht. Gebucht wird das hier gewählte.": "Zoho does not say "
+    "which account this refund had before. The one chosen here is booked.",
+    "Gelöscht wird nur die Buchung in Zoho. Geld, das schon geflossen ist, kommt dadurch nicht zurück.": "Only the "
+    "booking in Zoho is deleted. Money that has already moved does not come back by it.",
+    "Von dieser Gutschrift ist schon Geld erstattet. Bitte zuerst mit F9 die Erstattung löschen.": "Money of this "
+    "credit is already refunded. Please delete the refund first with F9.",
     "Eine stornierte Gutschrift wird nicht versendet": "A void credit note is not sent",
     "Die Gutschrift ist noch ein Entwurf. Ob Zoho sie mit dem Versand öffnet, ist ungewiss.": "The credit note is "
     "still a draft. Whether Zoho opens it by sending is uncertain.",
@@ -869,8 +898,8 @@ ENGLISH: dict[str, str] = {
     "Es ist keine Buchung markiert": "No booking is marked",
     "Eine offene Rechnung braucht erst ihre Zahlung. Enter auf der Rechnung erfasst sie": "An open invoice or bill "
     "needs its payment first. Enter on it enters one",
-    "Die Auszahlung einer Gutschrift bitte in Zoho selbst erfassen": "Please enter the refund of a credit in Zoho "
-    "itself",
+    "Eine offene Gutschrift braucht erst ihre Erstattung, in der Liste {} mit Code E": "An open credit needs its "
+    "refund first, in the list {} with code E",
     "Markiert sind {}, der Bankumsatz ist {}. Es muss aufgehen": "Marked are {}, the statement line is {}. They "
     "have to be the same",
     "Die Buchung ergibt {}, der Bankumsatz ist {}": "The booking comes to {}, the statement line is {}",

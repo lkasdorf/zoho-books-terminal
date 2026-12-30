@@ -22,6 +22,7 @@ from .token import TokenError
 from .values import show_amount, to_decimal
 
 BOOKED, REFUSED, UNCLEAR = "gebucht", "abgelehnt", "unklar"
+STAMPS = ("last_modified_time", "updated_time")  # credit notes are documented with the second
 
 LABELS = {
     "date": "Datum",
@@ -67,6 +68,7 @@ LABELS = {
     "is_reimbursable": "Erstattungsfähig",
     "notes": "Notiz",
     "payment_mode": "Zahlart",
+    "refund_mode": "Zahlart",
     "contact_type": "Art",
     "item_total": "Zeilenbetrag",
     "project_id": "Projekt",
@@ -104,7 +106,7 @@ class Search:
 
 @dataclass(frozen=True)
 class Source:
-    """The record a new one is made from, such as the quote behind an invoice.
+    """The record a new one is made from, such as the quote behind an invoice or the credit behind a refund.
 
     It must still be the same right before sending, and afterwards it has to show what became of it.
     """
@@ -380,16 +382,18 @@ class Gate:
             if self._moved_on(plan, self._fetch(plan.target, plan.record_id)):
                 raise GateError(t("Der Datensatz wurde in Zoho inzwischen geändert. Bitte neu laden."))
         if source := plan.source:
-            now = self._fetch(source.target, source.record_id)
-            if any(now.get(key) != source.before.get(key) for key in ("status", "last_modified_time")):
+            now, before = self._fetch(source.target, source.record_id), source.before
+            # not every record names the time of its last change, then what is open has to tell
+            known = [key for key in STAMPS if before.get(key) and now.get(key)]
+            known += [key for key in ("balance",) if key in before and key in now]
+            if any(now.get(key) != before.get(key) for key in ("status", *known)):
                 raise GateError(t("{} wurde in Zoho inzwischen geändert. Bitte neu laden.", source.name))
         if plan.trace and (problem := plan.trace.ready(self.client)):
             raise GateError(problem)
 
     @staticmethod
     def _moved_on(plan: Plan, now: dict) -> bool:
-        stamps = ("last_modified_time", "updated_time")  # credit notes are documented with the second
-        known = [key for key in stamps if plan.before.get(key) and now.get(key)]
+        known = [key for key in STAMPS if plan.before.get(key) and now.get(key)]
         if not known and plan.request.method in ("PUT", "DELETE"):
             # bookings of the bank are documented with neither, then all that is about to be replaced counts
             wanted = plan.request.body or now

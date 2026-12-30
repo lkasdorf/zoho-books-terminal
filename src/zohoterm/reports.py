@@ -13,6 +13,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 from .api import ApiError, ZohoClient
+from .forms import REFUNDS, refund_amount
 from .i18n import Text, t
 from .modules import MODULES, SOURCES, Column
 from .tables import Table, from_records
@@ -75,7 +76,7 @@ _PARTY = (
     Column("transaction_type", "Art", 21, "booking"),
     Column("number", "Nummer", 18),
     Column("billed", "Rechnung", 16, "amount"),
-    Column("paid", "Ausgleich", 16, "amount"),  # payments, credits and write-offs
+    Column("paid", "Ausgleich", 16, "amount"),  # payments, credits and write-offs, less what was refunded
     Column("saldo", "Saldo", 16, "amount"),
     Column("open", "Offen", 16, "amount"),
 )
@@ -605,12 +606,31 @@ def _write_offs(client: ZohoClient, invoices: dict[str, str]) -> list[dict]:
     return out
 
 
+def _refunds(client: ZohoClient, side: Side, credits: dict[str, str], contact_id: str) -> list[dict]:
+    """What of these credits (id to number) was paid out to the customer, or came back from the vendor."""
+    module, refund = MODULES[side.credits], REFUNDS[side.credits]
+    # the documentation calls this filter customer_id on both sides, so every row is looked at
+    rows = client.pages(f"{module.path}/refunds", refund.shown, {"customer_id": contact_id})
+    return [
+        {
+            "date": str(r.get("date"))[:10],
+            "transaction_type": refund.wrapper,
+            "number": credits[key],
+            "ref": (side.credits, key),
+            "text": ", ".join(str(w) for w in (r.get("reference_number"), r.get("description")) if w),
+            "paid": -refund_amount(r),
+        }
+        for r in rows
+        if (key := str(r.get(module.id_field))) in credits
+    ]
+
+
 def _party(client: ZohoClient, report: Report, start: date, end: date, contact_id: str, name: str, span: str) -> Table:
     """Everything between the company and one vendor or customer, with what is open after each booking.
 
     Zoho documents no call for it. The lists do not name write-offs, refunds and journals, so the result is
-    held against the open amount of the contact. If something is missing, write-offs are looked up, and what
-    is left gets a line of its own.
+    held against the open amount of the contact. If something is missing, the refunds of credits and the
+    write-offs are looked up, and what is left gets a line of its own.
     """
     if not contact_id:
         raise ApiError(t("Für die Kontoübersicht bitte einen Lieferanten oder Kunden wählen"))
@@ -674,6 +694,14 @@ def _party(client: ZohoClient, report: Report, start: date, end: date, contact_i
     owed = to_decimal(contact.get(f"outstanding_{side.owed}_amount"))
     unused = to_decimal(contact.get(f"unused_credits_{side.owed}_amount")) or 0
     rest = None if owed is None else owed - unused - begin - change(lines)
+    credits = {r["ref"][1]: str(r["number"]) for r in lines if r["ref"][0] == side.credits}
+    if credits and rest is not None and abs(rest) > CENT:
+        try:
+            refunds = _refunds(client, side, credits, contact_id)
+        except ApiError:  # then the line for what is missing says so
+            refunds = []
+        lines += refunds
+        rest -= change(refunds)
     if side.write_offs and rest is not None and abs(rest) > CENT:
         written_off = _write_offs(client, {r["ref"][1]: str(r["number"]) for r in lines if "billed" in r})
         lines += written_off
@@ -739,11 +767,12 @@ def _party(client: ZohoClient, report: Report, start: date, end: date, contact_i
     for title, kinds in (
         (t("Zahlungen {}"), (KINDS[side.payments],)),
         (t("Gutschriften {}"), (KINDS[side.credits],)),
+        (t("Erstattungen {}"), (REFUNDS[side.credits].wrapper,)),
         (t("Ausbuchungen {}"), ("write_off",)),
     ):
         some = [r["paid"] for r in inside if r["transaction_type"] in kinds]
         if some:
-            parts.append(title.format(show_amount(sum(some))))
+            parts.append(title.format(show_amount(abs(sum(some)))))
     if direct:
         parts.append(t("Direkt bezahlt {}", "  ".join(f"{show_amount(v)} {k}" for k, v in sorted(direct.items()))))
     if min(r.get("saldo", 0) for r in lines) < 0:
