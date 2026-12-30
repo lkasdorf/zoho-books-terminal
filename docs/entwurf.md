@@ -6,7 +6,7 @@ Stand 30.12.2026.
 
 Eine Terminal-Oberfläche für Zoho Books und Zoho Expense, bedient wie [odoo-terminal](https://github.com/mgielissen/odoo-terminal): Menü mit Nummern, Funktionstasten, Auswahlcodes vor den Zeilen, globale Suche, Export, Berichte. Sie läuft unter Windows und Linux.
 
-Nicht Ziel: unbeaufsichtigte Läufe, Einreichen von Expense-Berichten, das Abstimmen des Endsaldos mit dem Kontoauszug.
+Nicht Ziel: unbeaufsichtigte Läufe, das Genehmigen und Erstatten von Expense-Berichten, das Abstimmen des Endsaldos mit dem Kontoauszug.
 
 ## Wege, die geprüft wurden
 
@@ -32,6 +32,7 @@ Aus dem Vorbild kommt nur die Bedienung, kein Code.
 | Module | `modules.py` | Listen, Spalten, Filter, Aktionen je Zoho-Modul |
 | Erfassung | `forms.py` | Masken und Umsetzung in den API-Körper |
 | Bankabgleich | `bank.py`, `ui/bank.py` | Bankumsätze zuordnen, verbuchen, ausschließen und wieder lösen |
+| Expense-Berichte | `expense_reports.py` | Auslagen in einen Bericht legen und herausnehmen, Bericht einreichen |
 | T-Konten | `taccounts.py` | zeichnet die Zeilen eines Journals als T-Konten |
 | Berichte | `reports.py` | Berichte und ihre Umwandlung in Tabellen |
 | Vorladen | `ahead.py` | holt Verbindung und Grafik der freigegebenen Firmen während der Firmenauswahl |
@@ -134,6 +135,12 @@ Wer das Programm für die eigenen Bücher benutzt, braucht einen eigenen Self Cl
 - Was aus einem Bankumsatz wird, wenn die Buchung davor geändert oder gelöscht wird, sagt die Dokumentation nicht. Umbuchungen mit Bankumsatz löscht das Programm deshalb nicht: Dafür gibt es `uncategorize` und `unmatch`.
 - Zoho Expense ändert mit PUT nur die Felder, die mitkommen, `line_items` ist Pflicht. `reference_number` ist dafür nicht dokumentiert und geht nur mit, wenn sich die Referenz ändert. Eingereichte, genehmigte und erstattete Auslagen lässt das Programm in Ruhe. Zoho dokumentiert das nur für das Löschen.
 - Am echten Zoho haben das Ändern des Betrags bei Zahlungen auf beiden Seiten und bei einer Umbuchung sowie das Löschen einer Umbuchung geklappt (30.12.2026). Das Ändern von Auslagen ist nur am nachgebauten Server geprüft.
+- Berichte in Zoho Expense heißen `expensereports`. Auslagen kommen mit `addexpenses` hinein und mit `removeexpenses` heraus, beide mit `expense_ids` als Text mit Kommas und höchstens 200 Nummern. `submit` nimmt `approver_id` und `cc_mail_ids`, `takeback` nichts, was nötig wäre. Alle vier antworten nur mit einer Meldung, deshalb liest das Programm danach den Bericht selbst zurück und vergleicht Status und Auslagen.
+- PUT auf einen Bericht nimmt auch `expenses` an. Ob Zoho den Bericht leert, wenn die Liste fehlt, ist nicht dokumentiert. Das Programm schickt deshalb beim Ändern alle Auslagen mit, dazu Zusatzfelder, Kunde, Projekt und Tags. Der nachgebaute Server leert den Bericht in diesem Fall, damit ein Fehler dort auffällt.
+- Für welche Zustände ein Schritt gilt, dokumentiert Zoho verschieden: Ändern und Einreichen für Entwürfe und zurückgeholte Berichte, Löschen für Entwürfe und zurückgewiesene. Das Programm bietet alles für alle drei an und sagt in der Vorschau, wo Zoho ablehnen kann. Der nachgebaute Server lehnt dort ab.
+- `validate` nennt vor dem Einreichen Verstöße gegen die Richtlinie der Firma. Ob einer davon das Einreichen verhindert, sagt die Antwort nicht, deshalb stehen sie als Hinweis in der Vorschau. Scheitert die Prüfung, hält sie nichts auf.
+- Einen Filter für Auslagen ohne Bericht gibt es in der Dokumentation nicht. Das Programm lädt alle Auslagen und nimmt die ohne `report_id`. Was Zoho mit Auslagen außerhalb des Zeitraums macht und ob jemand den eigenen Bericht genehmigen darf, ist ebenso wenig beschrieben.
+- Berichte sind am echten Zoho noch nicht ausprobiert.
 - Jede Zeile einer Lieferantengutschrift braucht einen Text, einen Namen oder einen Artikel, sonst lehnt das echte Zoho ab (Code 12020). Die Maske verlangt deshalb den Text.
 - Eine Bill mit Vorsteuer braucht `is_inclusive_tax`, die Maske fragt deshalb immer brutto oder netto.
 - PUT auf Journale und Ausgaben ersetzt den Datensatz; alle Zeilen gehen mit `line_id` beziehungsweise `line_item_id` zurück.
@@ -166,5 +173,5 @@ Wer das Programm für die eigenen Bücher benutzt, braucht einen eigenen Self Cl
 - Die Bankverbindung eines Lieferanten lässt sich über die Schnittstelle nicht anlegen. `POST contacts/{id}/bankaccount` ist laut Dokumentation für den Einzug über einen Zahlungsdienst gedacht und verlangt ihn in `gateway`; ohne ihn lehnt das echte Zoho ab („Invalid value passed for gateway“). Einen Dienst wie `stripe` mitzuschicken, würde das Konto des Lieferanten womöglich für einen Einzug hinterlegen. Die Maske hat deshalb keine Bankfelder, die Ansicht zeigt `bank_accounts` am Kontakt.
 - `expenses` mit Datum und `filter_by` zusammen ignoriert das Datum; das Programm schickt nie beides und prüft die Zeilen selbst nach.
 - Ein GET mit leerem Körper darf wiederholt werden, ein Schreibaufruf nie.
-- Zoho Expense: jede neue Auslage ist erstattungsfähig, liegt in einem Entwurf und wird nie eingereicht.
+- Zoho Expense: jede neue Auslage ist erstattungsfähig und kommt in einen Bericht, der nicht eingereicht ist. Eingereicht wird nur der Bericht, und nur mit eigener Vorschau und Bestätigung.
 - Unter 300 verbleibenden Abrufen am Tag hört das Programm auf, damit andere Programme am selben Zugang Luft behalten.

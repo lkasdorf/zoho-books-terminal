@@ -31,7 +31,7 @@ from ..values import show_date
 from ..writes import GateError
 from .bank import MatchScreen, choose_way
 from .base import BaseScreen, count, fill_table, key, width_of
-from .booking import FormScreen
+from .booking import FormScreen, form_screen
 from .cashchart import HEIGHT, WIDTH, CashChart
 from .dialogs import ChoiceDialog, PeriodDialog, TextDialog, TextView
 from .help import HELP
@@ -319,11 +319,11 @@ class MenuScreen(BaseScreen):
             if new and not module.form:
                 self.say(t("{} lassen sich hier nicht erfassen", module.title), "error")
             elif new:
-                self.app.push_screen(FormScreen(module.form))
+                self.app.push_screen(form_screen(module.form))
             else:
                 self.app.push_screen(ListScreen(module, Query(text=text)))
         elif kind == "form":
-            self.app.push_screen(FormScreen(name))
+            self.app.push_screen(form_screen(name))
         elif kind == "report":
             self.app.push_screen(ReportScreen(name))
         else:

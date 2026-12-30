@@ -211,6 +211,7 @@ STATUS = {
     "submitted": "eingereicht",
     "approved": "genehmigt",
     "rejected": "zurückgewiesen",
+    "recalled": "zurückgeholt",
     "matched": "zugeordnet",
     "categorized": "kategorisiert",
     "manually_added": "manuell",

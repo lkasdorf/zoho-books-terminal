@@ -709,8 +709,8 @@ ENGLISH: dict[str, str] = {
     "Von Konto und Nach Konto sind gleich": "From account and To account are the same",
     "Der Betrag muss größer als null sein": "The amount has to be greater than zero",
     "{} liegt nicht im Bericht ({} bis {})": "{} is not within the report ({} to {})",
-    "Feld Control Number nicht gefunden: keine Auslage im Bericht hat es": "Field Control Number not found: no expense "
-    "in the report has it",
+    "Feld Control Number nicht gefunden: keine der letzten Auslagen hat es": "Field Control Number not found: none of "
+    "the latest expenses has it",
     "{} werden hier nicht gelöscht": "{} cannot be deleted here",
     "{} geht hier nicht: Mit diesem {} arbeitet das Programm selbst": "{} is not possible here: the program itself "
     "works with this {}",
@@ -1276,6 +1276,70 @@ ENGLISH: dict[str, str] = {
     "In allen Bereichen wird gesucht ...": "Searching in all areas ...",
     "{} Treffer": "{} hits",
     ", noch mehr in: {}": ", more in: {}",
+    # reports of Zoho Expense
+    "Zweck": "Purpose",
+    "Eingereicht am": "Submitted on",
+    "Genehmigt von": "Approver",
+    "Zurückgeholt": "Recalled",
+    "Zurückholen": "Recall",
+    "Danach lässt sich der Bericht wieder ändern und neu einreichen. Zoho benachrichtigt die Person, die genehmigt.": (
+        "After that the report can be changed and submitted again. Zoho notifies the approver."
+    ),
+    "Auslagen ohne Bericht": "Expenses without a report",
+    "Auslagen ohne Bericht werden gesucht ...": "Looking for expenses without a report ...",
+    "Es gibt keine Auslage ohne Bericht": "There is no expense without a report",
+    "Wer genehmigen kann": "Who can approve",
+    "In Bericht legen": "Add to report",
+    "In einen Bericht legen lassen sich nur Auslagen": "Only employee expenses can be added to a report",
+    "Schon in einem Bericht: {}": "Already in a report: {}",
+    "In welchen Bericht?": "Which report?",
+    "Neuer Bericht": "New report",
+    "Auslagen hinzufügen": "Add expenses",
+    "{}: Auslagen hinzufügen": "{}: add expenses",
+    "Auslage herausnehmen": "Remove an expense",
+    "Welche Auslage herausnehmen?": "Which expense to remove?",
+    "Aus dem Bericht nehmen": "Remove from its report",
+    "Auslagen in den Bericht legen": "Add expenses to the report",
+    "Auslage aus dem Bericht nehmen": "Remove an expense from the report",
+    "Mindestens eine Auslage angeben": "Enter at least one expense",
+    "Zeile {}: Diese Auslage steht schon in Zeile {}": "Line {}: this expense is already in line {}",
+    "Zoho nimmt höchstens {} Auslagen auf einmal": "Zoho takes at most {} expenses at once",
+    "{}, zusammen {}": "{}, together {}",
+    "im Bericht: {}": "in the report: {}",
+    "Bisher im Bericht": "In the report so far",
+    "Kommen dazu": "To be added",
+    "Danach im Bericht": "In the report after that",
+    "Nicht im Zeitraum des Berichts: {}": "Not within the period of the report: {}",
+    "{} von {} fehlen im Bericht": "{} of {} missing in the report",
+    "{} noch im Bericht": "{} still in the report",
+    "Die Auslage bleibt in Zoho und gehört danach zu keinem Bericht mehr.": "The expense stays in Zoho and belongs to "
+    "no report after that.",
+    "Die Auslagen bleiben in Zoho und gehören danach zu keinem Bericht mehr.": "The expenses stay in Zoho and belong "
+    "to no report after that.",
+    "Der Bericht ist danach ein Entwurf. Eingereicht wird er erst mit F9 und Einreichen.": "The report is a draft "
+    "after that. It is submitted only with F9 and Submit.",
+    "Der Bericht ist {}. Das geht nur, solange er nicht eingereicht ist": "The report is {}. This works only as long "
+    "as it is not submitted",
+    "Der Bericht ist {}. Dokumentiert ist dieser Schritt nur für: {}. Zoho kann ablehnen.": "The report is {}. This "
+    "step is documented only for: {}. Zoho may refuse it.",
+    "Einreichen": "Submit",
+    "{} einreichen": "Submit {}",
+    "Expense-Bericht einreichen": "Submit expense report",
+    "Mailadressen, mit Komma getrennt": "Email addresses, separated by commas",
+    "leer: Zoho bestimmt die Person": "empty: Zoho decides who it is",
+    "Der Bericht hat keine Auslagen": "The report has no expenses",
+    "Der Bericht hat keine Auslagen. Zoho nimmt ihn so nicht an": "The report has no expenses. Zoho does not take it "
+    "like that",
+    "Wer den Bericht genehmigt, bestimmt Zoho nach seinen Einstellungen.": "Zoho decides by its settings who approves "
+    "the report.",
+    "Zoho benachrichtigt die Person, die genehmigt.": "Zoho notifies the approver.",
+    "Bericht und Auslagen sind danach gesperrt, bis er zurückgeholt oder zurückgewiesen wird.": "Report and expenses "
+    "are locked after that, until it is recalled or rejected.",
+    "Zoho hat den Bericht nicht vorab geprüft: {}": "Zoho has not checked the report beforehand: {}",
+    "Verstoß gegen die Richtlinie: {}": "Violates the policy: {}",
+    "Laut Zoho verstößt der Bericht gegen die Richtlinie, einen Grund nennt es nicht.": "Zoho says that the report "
+    "violates the policy, but gives no reason.",
+    "andere Person als gewählt": "not the person chosen",
 }
 
 # words that are the same for one and for many in German

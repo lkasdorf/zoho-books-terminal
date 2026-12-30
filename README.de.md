@@ -119,7 +119,7 @@ chafa -f symbols --symbols half -s 48x24 logo.png > muster.ans
 
 Die Ersatztasten sind für Terminals gedacht, die eine Funktionstaste selbst brauchen. Windows Terminal schaltet zum Beispiel mit F11 auf Vollbild.
 
-**Codes vor den Zeilen:** `2` Ändern, `3` Kopieren, `4` Löschen, `5` Anzeigen, `6` Kontoübersicht (nur bei Kunden und Lieferanten), `7` Mail senden (nur bei Rechnungen, Angeboten und Gutschriften für Kunden), `8` Belege, `9` Erinnern (nur bei offenen Rechnungen), `E` Erstatten (nur bei offenen Gutschriften), `N` für den nächsten Monat anlegen (nur bei Journalen), `R` in Rechnung umwandeln (nur bei Angeboten), `V` Verrechnen (nur bei offenen Gutschriften), `Z` Zuordnen (nur bei offenen Bankumsätzen), `X` Markieren. Mehrere Zeilen lassen sich vorbelegen, Enter arbeitet sie von oben ab. Summen und Export nehmen nur die markierten Zeilen, wenn es welche gibt. Stornierte Belege zählen in den Summen nicht mit.
+**Codes vor den Zeilen:** `2` Ändern, `3` Kopieren, `4` Löschen, `5` Anzeigen, `6` Kontoübersicht (nur bei Kunden und Lieferanten), `7` Mail senden (nur bei Rechnungen, Angeboten und Gutschriften für Kunden), `8` Belege, `9` Erinnern (nur bei offenen Rechnungen), `B` In Bericht legen (nur bei Auslagen in Zoho Expense), `E` Erstatten (nur bei offenen Gutschriften), `N` für den nächsten Monat anlegen (nur bei Journalen), `R` in Rechnung umwandeln (nur bei Angeboten), `V` Verrechnen (nur bei offenen Gutschriften), `Z` Zuordnen (nur bei offenen Bankumsätzen), `X` Markieren. Mehrere Zeilen lassen sich vorbelegen, Enter arbeitet sie von oben ab. Summen und Export nehmen nur die markierten Zeilen, wenn es welche gibt. Stornierte Belege zählen in den Summen nicht mit.
 
 **Eingaben:** Datum als `h` (heute), `g` (gestern), `+7`, `-3`, `25`, `2512` oder `25.12.26`. Beträge als `1.234,56` oder `1234.56`, auch als Rechnung (`700*0,95`). `1.234` wird abgelehnt, weil es zwei Bedeutungen hat.
 
@@ -148,7 +148,8 @@ Eingaben gehen in beiden Sprachen gleich, bei `05/06/26` steht immer der Tag vor
 | Zahlungseingänge und Zahlungsausgänge | ja | ja | ja, Kontakt und Währung bleiben | ja |
 | Umbuchungen, Privatentnahmen und andere Einnahmen | ja | ja | ja | ja |
 | Bankumsätze | ja | zuordnen, verbuchen, ausschließen | Zuordnung lösen | nein, in Zoho selbst |
-| Auslagen in Zoho Expense | ja | ja, nur in einen Bericht im Entwurf | ja, bis der Bericht eingereicht ist | nein, in Zoho selbst |
+| Auslagen in Zoho Expense | ja | ja, in einen Bericht, der nicht eingereicht ist | ja, bis der Bericht eingereicht ist | nein, in Zoho selbst |
+| Berichte in Zoho Expense | ja | ja, auch einreichen und zurückholen | ja, bis der Bericht eingereicht ist | ja, bis der Bericht eingereicht ist |
 | Benutzer | ja | nein, in Zoho selbst | nur aktivieren und deaktivieren | nein, in Zoho selbst |
 | Alles andere im Menü | ja | nein | nein | nein |
 
@@ -201,6 +202,16 @@ F9 zeigt zu jedem Datensatz, was mit ihm möglich ist. Dazu gehören Statuswechs
 
 **Auslage ändern (Code `2` in der Liste 7.1, oder F9):** geht, bis der Bericht eingereicht ist. Erstattungsfähig, berechenbar, Kunde, Projekt, Teilnehmer und andere Zusatzfelder bleiben, wie sie sind. Fahrten nach Kilometern werden in Zoho selbst erfasst und geändert.
 
+**Expense-Berichte (Liste 7.2):** F6 erfasst einen neuen Bericht mit Name, Zeitraum und den Auslagen darin. Deine Auslagen aus diesen Tagen, die noch in keinem Bericht liegen, sind schon eingetragen und folgen dem Zeitraum, bis du eine Zeile änderst. F6 nimmt andere dazu, F8 nimmt eine heraus. Der neue Bericht ist ein Entwurf und bekommt seine Nummer von Zoho. Der Code `2` ändert Name, Zeitraum und Zweck, die Auslagen bleiben darin.
+
+- **Auslagen hinzufügen:** F9 am Bericht oder der Code `B` vor den Auslagen in der Liste 7.1. `B` fragt einmal, welcher Bericht es sein soll, oder beginnt einen neuen, und legt alle mit einer Buchung hinein.
+- **Auslage herausnehmen:** F9 am Bericht oder an der Auslage. Die Auslage bleibt in Zoho und kann in einen anderen Bericht.
+- **Einreichen:** F9 „Einreichen“ fragt, wer den Bericht genehmigt und wer eine Kopie bekommt. Die übliche Person ist eingetragen, bei leerem Feld bestimmt Zoho sie. Die Vorschau zeigt die Auslagen und nennt, was laut Zoho gegen die Richtlinie der Firma verstößt, zum Beispiel ein fehlender Beleg. Danach sind Bericht und Auslagen gesperrt.
+- **Zurückholen:** F9 „Zurückholen“, solange niemand den Bericht genehmigt hat. Danach lässt er sich ändern und neu einreichen.
+- **Löschen:** Der Code `4` löscht nur den Bericht, seine Auslagen bleiben.
+
+Auf Auslagen aus anderen Tagen als denen des Berichts weist die Vorschau hin, abgelehnt werden sie nicht. Einige dieser Schritte dokumentiert Zoho nur für Entwürfe. Bei einem zurückgeholten oder zurückgewiesenen Bericht sagt die Vorschau deshalb, wo Zoho ablehnen kann. Genehmigen, Zurückweisen und Erstatten von Berichten bleiben in Zoho selbst.
+
 Eine neue Eingangsrechnung beginnt mit den Zeilen der letzten Rechnung des Lieferanten. Nur die Preise sind einzutragen, die Zeile über den Positionen nennt die Vorlage. Die Fälligkeit kommt aus dem Zahlungsziel. Im Feld „Beleg“ steht der Pfad der Datei, angehängt wird sie nach der Buchung in einem zweiten Schritt.
 
 Eine neue Rechnung beginnt genauso mit der letzten des Kunden: Positionen mit Projekt und Tags, Währung, Betreff, Notiz, Bedingungen und PDF-Vorlage. Preise und Kurs der alten Rechnung bleiben weg. Zusatzfelder kommen nur mit, wenn sie auf den letzten beiden Rechnungen gleich waren, eine Prüfnummer also nicht. Die Vorschau nennt, was nicht übernommen wurde, und auch, was noch wie in der letzten Rechnung dasteht, obwohl es dort neu war, etwa der Monat im Betreff. Erfasste Zeiten rechnet nur Zoho selbst ab.
@@ -241,7 +252,7 @@ Das Hauptmenü zeigt den Bestand von Bank und Kasse an jedem Monatsende der letz
 
 Solange die Firmenauswahl offen ist, lädt das Programm Verbindung und Grafik schon für alle freigegebenen Firmen, je Firma 14 Abrufe. Für eine gesperrte Firma fragt es nichts. Geladenes gilt zehn Minuten und nur für das erste Öffnen.
 
-Nicht vorgesehen sind das Einreichen von Expense-Berichten, das Abstimmen des Endsaldos mit dem Kontoauszug und unbeaufsichtigte Läufe.
+Nicht vorgesehen sind das Abstimmen des Endsaldos mit dem Kontoauszug und unbeaufsichtigte Läufe.
 
 ## Buchen
 
@@ -276,7 +287,7 @@ Das Zugriffstoken liegt in `%LOCALAPPDATA%\zoho-terminal\zoho_token.json` oder `
 
 ## Grenzen dieses Stands
 
-Geprüft ist alles gegen den nachgebauten Server. Am echten Zoho laufen Anmeldung und Lesen im Alltag, und die geführte Einrichtung ist für Zoho Books einmal erfolgreich durchlaufen, bisher nur in der Region `zoho.com`. Das Schreiben ist dort in Zoho Books einmal ausprobiert, am 30.12.2026 mit je einer kleinen Buchung: Kontakte, Eingangsrechnungen, Ausgaben, Belege, Angebote, Rechnungen, Gutschriften, Zahlungen, ein Journal und eine Umbuchung, dazu der Mailversand von Angeboten und Rechnungen, das Verrechnen und Erstatten von Gutschriften, das Ändern von Zahlungen und einer Umbuchung und das Löschen. Wiederkehrende Rechnungen, Eingangsrechnungen und Ausgaben sind erfasst und gelöscht worden, eine Eingangsrechnung auch geändert, angehalten und fortgesetzt. Der Bankabgleich (3.6) ist mit einem eigenen Konto und einem eingelesenen Kontoauszug ausprobiert: zuordnen, aus einem Umsatz verbuchen, ausschließen, wieder öffnen und lösen. Noch nicht ausprobiert sind dort das Ändern und Anhalten von wiederkehrenden Rechnungen und Ausgaben, Privatentnahmen und Zahlungsausgänge direkt aus einem Bankumsatz, das Ändern von Auslagen, Stornieren, Erinnerungen, die Mail einer Gutschrift, das Verwalten von Benutzern, das Buchen in Zoho Expense, die geführte Einrichtung mit Zoho Expense und die anderen Regionen. Am unsichersten ist das Hochladen von Belegen zu Zoho Expense.
+Geprüft ist alles gegen den nachgebauten Server. Am echten Zoho laufen Anmeldung und Lesen im Alltag, und die geführte Einrichtung ist für Zoho Books einmal erfolgreich durchlaufen, bisher nur in der Region `zoho.com`. Das Schreiben ist dort in Zoho Books einmal ausprobiert, am 30.12.2026 mit je einer kleinen Buchung: Kontakte, Eingangsrechnungen, Ausgaben, Belege, Angebote, Rechnungen, Gutschriften, Zahlungen, ein Journal und eine Umbuchung, dazu der Mailversand von Angeboten und Rechnungen, das Verrechnen und Erstatten von Gutschriften, das Ändern von Zahlungen und einer Umbuchung und das Löschen. Wiederkehrende Rechnungen, Eingangsrechnungen und Ausgaben sind erfasst und gelöscht worden, eine Eingangsrechnung auch geändert, angehalten und fortgesetzt. Der Bankabgleich (3.6) ist mit einem eigenen Konto und einem eingelesenen Kontoauszug ausprobiert: zuordnen, aus einem Umsatz verbuchen, ausschließen, wieder öffnen und lösen. Noch nicht ausprobiert sind dort das Ändern und Anhalten von wiederkehrenden Rechnungen und Ausgaben, Privatentnahmen und Zahlungsausgänge direkt aus einem Bankumsatz, das Ändern von Auslagen, Stornieren, Erinnerungen, die Mail einer Gutschrift, das Verwalten von Benutzern, das Buchen in Zoho Expense samt den Berichten dort, die geführte Einrichtung mit Zoho Expense und die anderen Regionen. Am unsichersten ist das Hochladen von Belegen zu Zoho Expense.
 
 Wer damit bucht, prüft das Ergebnis in Zoho selbst nach. Das Programm kommt ohne Gewähr, siehe [Lizenz](LICENSE).
 

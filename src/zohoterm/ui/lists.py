@@ -15,10 +15,12 @@ from textual.widgets import DataTable, Static
 from ..api import ApiError
 from ..bank import exclude_plan, is_excluded, is_open, release_plan, restore_plan
 from ..cashflow import spans
+from ..expense_reports import add_plan, period_of, remove_plan, rows_of, submit_values
 from ..export import free_path, save
 from ..forms import (
     CREDIT_FORMS,
     FORMS,
+    LOCKED,
     OFFSETS,
     REFUNDS,
     FormSpec,
@@ -41,7 +43,7 @@ from ..forms import (
 )
 from ..i18n import language, t
 from ..mail import CREDIT_MAIL, MAIL, REMINDER, fetch_draft
-from ..masters import Choice
+from ..masters import OPEN_REPORTS, Choice, expense_label
 from ..modules import GLOBAL_SEARCH, LISTS, MODULES, Column, Module, label_of, module_of, parts_of
 from ..months import Month, spoken
 from ..session import Listing, Query, load_next, load_page, load_record, load_rest
@@ -62,7 +64,18 @@ from ..values import (
 )
 from ..writes import Outcome, Plan
 from .base import BaseScreen, TAccounts, append_rows, count, fill_table, key
-from .booking import FormScreen, MailScreen, PreviewScreen, RefundScreen, SetOffScreen, attach
+from .booking import (
+    AddExpensesScreen,
+    ExpenseReportScreen,
+    FormScreen,
+    MailScreen,
+    PreviewScreen,
+    RefundScreen,
+    SetOffScreen,
+    SubmitScreen,
+    attach,
+    form_screen,
+)
 from .dialogs import MenuDialog, QueryDialog
 
 SOON = 7  # days
@@ -76,6 +89,7 @@ CODES = {
     "7": "Mail senden",
     "8": "Belege",
     "9": "Erinnern",
+    "B": "In Bericht legen",
     "E": "Erstatten",
     "N": "Nächster Monat",
     "R": "In Rechnung umwandeln",
@@ -186,6 +200,8 @@ class RecordActions:
         elif code == "E":
             self.say(t("Erstatten lassen sich nur offene Gutschriften"), "warn")
             after(None)
+        elif code == "B":
+            self.into_report([row], after)
         elif code == "Z" and is_open(row):
             self.app.open_line(row, after)
         elif code == "Z":
@@ -211,6 +227,117 @@ class RecordActions:
             )
         else:
             self.status_code(code, row, after)
+
+    def into_report(self, rows: list[dict], after: Callable) -> None:
+        """Put these expenses into one report, all with one booking. It is asked once which one."""
+        session = self.session
+        if problem := self.not_free(rows):
+            self.say(problem, "warn")
+            after(None)
+            return
+
+        def new() -> None:
+            start, end = period_of(rows)
+            lines = [{"expense": Choice(str(r["expense_id"]), expense_label(r), r)} for r in rows]
+            self.app.push_screen(ExpenseReportScreen({"start_date": start, "end_date": end}, lines), after)
+
+        def prepare() -> list[Choice]:
+            session.masters.reload("draft_reports")  # somebody may just have created or submitted one
+            return session.masters.choices("draft_reports")
+
+        def ready(reports: list[Choice]) -> None:
+            def chosen(number: str | None) -> None:
+                if number is None:
+                    after(None)
+                elif number == "new":
+                    new()
+                else:
+                    self.job(lambda: self.put_into(number, rows), self.shown(after))
+
+            if reports:
+                actions = [("new", t("Neuer Bericht")), *((c.id, c.label) for c in reports)]
+                self.app.push_screen(MenuDialog(t("In welchen Bericht?"), actions), chosen)
+            else:
+                new()
+
+        self.job(prepare, ready)
+
+    def not_free(self, rows: list[dict]) -> str:
+        """Why these rows cannot go into a report."""
+        if any(module_of(self.module, row).key != "ze_expenses" for row in rows):
+            return t("In einen Bericht legen lassen sich nur Auslagen")
+        if bound := [row for row in rows if row.get("report_id")]:
+            return t("Schon in einem Bericht: {}", "; ".join(map(expense_label, bound)))
+        return ""
+
+    def put_into(self, report_id: str, rows: list[dict]) -> Plan:
+        report = load_record(self.session, MODULES["ze_reports"], {"report_id": report_id})
+        lines = [{"expense": Choice(str(r["expense_id"]), expense_label(r), r)} for r in rows]
+        return add_plan(report, lines, self.session.company)
+
+    def shown(self, after: Callable) -> Callable[[Plan], None]:
+        """Goes on with the preview of a plan about a report."""
+        return lambda plan: self.app.push_screen(PreviewScreen(plan, MODULES["ze_reports"]), after)
+
+    def add_expenses(self, row: dict, after: Callable) -> None:
+        """The expenses in no report yet, to be put into this one."""
+        session = self.session
+
+        def ready(found: tuple[dict, list[Choice]]) -> None:
+            report, free = found
+            if not free:
+                self.say(t("Es gibt keine Auslage ohne Bericht"), "warn")
+                after(None)
+                return
+            self.app.push_screen(AddExpensesScreen(report, free), after)
+
+        self.job(
+            lambda: (load_record(session, self.module, row), session.masters.choices("open_expenses")),
+            ready,
+            t("Auslagen ohne Bericht werden gesucht ..."),
+        )
+
+    def remove_expense(self, report_id: str, after: Callable, expense_id: str = "") -> None:
+        """Take an expense out of its report. In the report itself the person chooses which."""
+        session = self.session
+
+        def ready(report: dict) -> None:
+            rows = rows_of(report)
+
+            def chosen(number: str | None) -> None:
+                row = next((r for r in rows if str(r["expense_id"]) == number), None)
+                if row is None:
+                    after(None)
+                    return
+                self.job(lambda: remove_plan(report, row, session.company), self.shown(after))
+
+            if expense_id:
+                chosen(expense_id)
+            elif rows:
+                actions = [(str(r["expense_id"]), expense_label(r)) for r in rows]
+                self.app.push_screen(MenuDialog(t("Welche Auslage herausnehmen?"), actions), chosen)
+            else:
+                self.say(t("Der Bericht hat keine Auslagen"), "warn")
+                after(None)
+
+        self.job(lambda: load_record(session, MODULES["ze_reports"], {"report_id": report_id}), ready)
+
+    def submit(self, row: dict, after: Callable) -> None:
+        """Hand a report in."""
+        session = self.session
+
+        def prepare() -> tuple[dict, dict]:
+            report = load_record(session, self.module, row)
+            return report, submit_values(report, session.masters)
+
+        def ready(found: tuple[dict, dict]) -> None:
+            if not rows_of(found[0]):
+                self.say(t("Der Bericht hat keine Auslagen"), "warn")
+                after(None)
+                return
+            self.app.push_screen(SubmitScreen(*found), after)
+
+        self.job(prepare, ready, t("Auswahllisten werden geladen ..."))
 
     def ask_month(self, rows: list[dict], then: Callable[[Month], None]) -> None:
         """One month for all of these journals. The one after the newest of them stands first."""
@@ -444,7 +571,7 @@ class RecordActions:
             return
 
         def open_form(loaded: tuple[dict, list[dict]]) -> None:
-            self.app.push_screen(FormScreen(form.key, *loaded, old=None if copy else record), after)
+            self.app.push_screen(form_screen(form.key, *loaded, old=None if copy else record), after)
 
         self.job(lambda: load(form, record, session.masters, copy), open_form, t("Auswahllisten werden geladen ..."))
 
@@ -493,6 +620,16 @@ class RecordActions:
             out.append(("3", t("Kopieren")))
         if module.key == "journals":
             out.append(("N", t("Für den nächsten Monat anlegen")))
+        if module.key == "ze_reports" and row.get("status") in OPEN_REPORTS:
+            out += [
+                ("add", t("Auslagen hinzufügen")),
+                ("remove", t("Auslage herausnehmen")),
+                ("submit", t("Einreichen")),
+            ]
+        if module.key == "ze_expenses" and not row.get("report_id"):
+            out.append(("B", t(CODES["B"])))
+        elif module.key == "ze_expenses" and row.get("status") not in LOCKED:
+            out.append(("remove", t("Aus dem Bericht nehmen")))
         out += [(a.key, a.title) for a in module.actions if a.fits(row)]
         if module.key in ("bills", "invoices") and unpaid(row):
             out.append(("pay", t("Zahlung erfassen")))
@@ -517,7 +654,7 @@ class RecordActions:
         if module.key == "invoices" and (unpaid(row) or not row):
             out.append(("9", t("Zahlungserinnerung senden")))
         # among the bookings of the bank only what has a form here belongs to this list
-        if module.deletable and (module.key != "banktransactions" or self.has_form(module, row)):
+        if module.deletable and (module.key not in ("banktransactions", "ze_reports") or self.has_form(module, row)):
             out.append(("4", t("Löschen")))
         return out
 
@@ -548,6 +685,14 @@ class RecordActions:
                 self.take_back(module, row, after)
             elif code == "undo":
                 self.undo_set_off(module, row, after)
+            elif code == "add":
+                self.add_expenses(row, after)
+            elif code == "remove" and module.key == "ze_expenses":
+                self.remove_expense(str(row["report_id"]), after, str(row["expense_id"]))
+            elif code == "remove":
+                self.remove_expense(str(row["report_id"]), after)
+            elif code == "submit":
+                self.submit(row, after)
             elif code == "refund2":
                 self.change_refund(module, row, after)
             elif code == "refund4":
@@ -882,6 +1027,9 @@ class ListScreen(Sortable, RecordActions, BaseScreen):
     def start_codes(self) -> None:
         """Journals for another month: it is asked once for all of them, before the first one opens."""
         rows = [self.rows[i] for i, code in self.codes.items() if code == "N"]
+        if problem := self.not_free([self.rows[i] for i, code in sorted(self.codes.items()) if code == "B"]):
+            self.say(problem, "warn")  # the codes stay, so that only the wrong ones have to go
+            return
 
         def go(month: Month) -> None:
             self.month, self.batch, self.place = month, len(rows), ""
@@ -902,6 +1050,14 @@ class ListScreen(Sortable, RecordActions, BaseScreen):
             return
         row = waiting[0]
         code = self.codes[row]
+        if code == "B":  # one booking for all of them
+            chosen = [i for i in waiting if self.codes[i] == "B"]
+            for i in chosen:
+                self.set_code(i, "")
+            self.into_report(
+                [self.rows[i] for i in chosen], lambda result=None: self.next_code(changed or bool(result))
+            )
+            return
         if code == "N" and self.batch > 1:
             left = sum(1 for i in waiting if self.codes[i] == "N")
             self.place = t("{} von {}", self.batch - left + 1, self.batch)
@@ -926,13 +1082,13 @@ class ListScreen(Sortable, RecordActions, BaseScreen):
             forms = [(part.form, part.single) for part in parts_of(self.module)]
             self.app.push_screen(
                 MenuDialog(t("Neu"), forms),
-                lambda form: form and self.app.push_screen(FormScreen(form), self.after_one),
+                lambda form: form and self.app.push_screen(form_screen(form), self.after_one),
             )
         elif self.module.key == "banklines":
             if (row := self.current()) is not None and is_open(row):
                 self.app.open_line(row, self.after_one, new=True)
         elif self.module.form:
-            self.app.push_screen(FormScreen(self.module.form), self.after_one)
+            self.app.push_screen(form_screen(self.module.form), self.after_one)
         else:
             self.say(t("{} lassen sich hier nicht erfassen", self.module.title), "warn")
 

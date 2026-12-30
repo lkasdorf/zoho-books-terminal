@@ -90,7 +90,7 @@ def _status(*values: str) -> tuple[tuple[str, dict], ...]:
              "Active": "Aktiv", "Inactive": "Inaktiv", "Stopped": "Angehalten", "Invited": "Eingeladen", "Invoiced": "Abgerechnet", "Accepted": "Angenommen",
              "Declined": "Abgelehnt", "Expired": "Abgelaufen", "Billable": "Berechenbar",
              "Nonbillable": "Nicht berechenbar", "Reimbursed": "Erstattet", "Submitted": "Eingereicht",
-             "Approved": "Genehmigt", "Rejected": "Zurückgewiesen", "Uncategorized": "Nicht kategorisiert",
+             "Approved": "Genehmigt", "Rejected": "Zurückgewiesen", "TakenBack": "Zurückgeholt", "Uncategorized": "Nicht kategorisiert",
              "Categorized": "Kategorisiert", "ManuallyAdded": "Manuell", "Matched": "Zugeordnet",
              "Excluded": "Ausgeschlossen", "Closed": "Geschlossen"}
     return tuple((names[v], {"filter_by": f"Status.{v}"}) for v in values)
@@ -439,11 +439,21 @@ MODULES: dict[str, Module] = {m.key: m for m in (
             _c("end_date", "Bis", 10, "date"), _c("submitter_name", "Von wem", 20), _c("status", "Status", 12, "status"),
             _c("currency_code", "Whg", 4), _c("total", "Gesamt", 16, "amount"),
             _c("reimbursable_total", "Zu erstatten", 16, "amount")),
+           head=(_c("report_number", "Nummer", 0), _c("report_name", "Name", 0), _c("start_date", "Von", 0, "date"),
+                 _c("end_date", "Bis", 0, "date"), _c("status", "Status", 0, "status"), _c("submitter_name", "Von wem", 0),
+                 _c("submitted_date", "Eingereicht am", 0, "date"), _c("approver_name", "Genehmigt von", 0),
+                 _c("currency_code", "Währung", 0), _c("total", "Gesamt", 0, "amount"),
+                 _c("reimbursable_total", "Zu erstatten", 0, "amount"), _c("description", "Zweck", 0)),
            sections=(Section("expenses", "Auslagen", (
                _c("date", "Datum", 10, "date"), _c("merchant_name", "Händler", 26), _c("category_name", "Kategorie", 26),
                _c("payment_mode", "Zahlart", 14), _c("total", "Betrag", 16, "amount"))),),
-           product="expense", filters=_status("All", "Draft", "Submitted", "Approved", "Rejected", "Reimbursed"),
-           sorts=(("start_date", "Beginn"), ("report_number", "Nummer"), ("total", "Gesamt")), order=("start_date", "D")),
+           product="expense",
+           filters=_status("All", "Draft", "Submitted", "TakenBack", "Approved", "Rejected", "Reimbursed"),
+           sorts=(("start_date", "Beginn"), ("report_number", "Nummer"), ("total", "Gesamt")), order=("start_date", "D"),
+           form="ze_report", deletable=True, actions=(
+               StatusAction("takeback", "Zurückholen", "takeback", {"status": "recalled"}, ("submitted",),
+                            "Danach lässt sich der Bericht wieder ändern und neu einreichen. Zoho benachrichtigt die "
+                            "Person, die genehmigt."),)),
     Module("ze_merchants", "Händler", "Händler", "merchants", "merchants", "merchant", "merchant_id", "merchant_name",
            (_c("merchant_name", "Name", 50), _c("status", "Status", 10, "status")), product="expense", search="", detail=False),
     Module("ze_categories", "Kategorien", "Kategorie", "expensecategories", "expense_accounts", "expense_account",

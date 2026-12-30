@@ -700,7 +700,7 @@ def books(company: str, today: date) -> dict[str, list[dict]]:
 
 
 def expense(today: date) -> dict[str, list[dict]]:
-    """Zoho Expense: one reimbursed report and an own draft for the running month."""
+    """Zoho Expense: one reimbursed report, an own draft for the running month, and two expenses in no report."""
     first = today.replace(day=1)
     before = first - timedelta(days=1)
     next_month = (first + timedelta(days=32)).replace(day=1)
@@ -723,7 +723,13 @@ def expense(today: date) -> dict[str, list[dict]]:
         },
     ]
     for r in reports:
-        r.update(submitter_name="Demo Nutzer", currency_code="TZS", currency_id="C-TZS", last_modified_time=STAMP)
+        r.update(
+            submitter_name="Demo Nutzer",
+            submitter_email="demo@terminal.example",
+            currency_code="TZS",
+            currency_id="C-TZS",
+            last_modified_time=STAMP,
+        )
     merchants = [
         {"merchant_id": f"M{i}", "merchant_name": n, "status": "active"}
         for i, n in enumerate(("Taxi Pwani", "Hotel Seeblick", "Café Mwezi", "Papierladen am Markt"), 1)
@@ -737,14 +743,16 @@ def expense(today: date) -> dict[str, list[dict]]:
         )
     ]
     expenses = []
-    for n in range(8):
+    for n in range(10):
         month = before if n < 6 else today
         when = month.replace(day=min(1 + 3 * n, month.day)) if n < 6 else first
+        if n > 7:  # taken with the phone and not put into a report yet
+            when = min(first + timedelta(days=n - 6), today)
         expenses.append(
             {
                 "date": when.isoformat(),
                 "merchant_id": f"M{n % 4 + 1}",
-                "report_id": "R1" if n < 6 else "R2",
+                "report_id": "R1" if n < 6 else "R2" if n < 8 else "",
                 "payment_mode": ["Cash", "M-Pesa"][n % 2],
                 "currency_id": "C-TZS",
                 "is_reimbursable": True,
@@ -762,7 +770,30 @@ def expense(today: date) -> dict[str, list[dict]]:
                 ],
             }
         )
+    users = [
+        {
+            "user_id": f"U{i}",
+            "name": name,
+            "email": mail,
+            "status": status,
+            "user_role": role,
+            "can_approve": role != "submitter",
+            "is_current_user": i == 1,
+            "default_approver_id": "U4" if i != 4 else "",
+            "default_approver_name": "Frieda Freigabe" if i != 4 else "",
+        }
+        for i, (name, mail, status, role) in enumerate(
+            (
+                ("Demo Nutzer", "demo@terminal.example", "active", "admin"),
+                ("Erika Beispiel", "erika@terminal.example", "inactive", "approver"),
+                ("Max Muster", "max@terminal.example", "active", "submitter"),
+                ("Frieda Freigabe", "frieda@terminal.example", "active", "approver"),
+            ),
+            1,
+        )
+    ]
     return {
+        "users": users,
         "expensereports": reports,
         "merchants": merchants,
         "expensecategories": categories,

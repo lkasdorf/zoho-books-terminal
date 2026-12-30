@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 
 from .api import ApiError, ZohoClient
 from .i18n import t
-from .values import InputError, show_amount, show_date, to_decimal, unpaid
+from .values import InputError, show, show_amount, show_date, to_decimal, unpaid
 
 # accounts money can come from or go to
 BANK_TYPES = ("bank", "cash", "credit_card", "payment_clearing")  # what Zoho lists under its bank accounts
@@ -32,6 +32,9 @@ SOURCE_TYPES = {
     "owner_contribution": ("equity",),
     "expense_refund": ("expense", "cost_of_goods_sold", "other_expense"),
 }
+
+# reports of Zoho Expense that are still, or again, in the hands of the person
+OPEN_REPORTS = ("draft", "recalled", "rejected")
 
 
 @dataclass(frozen=True)
@@ -62,6 +65,27 @@ def own_name(label) -> str | None:
     return next((name for name in OWN_FIELDS if words.issuperset(name.split("_"))), None)
 
 
+def report_label(report: dict) -> str:
+    """A report in one line. That it is a draft goes without saying."""
+    label = t(
+        "{} {} ({} bis {}, {})",
+        report.get("report_number"),
+        report.get("report_name") or "",
+        show_date(report.get("start_date")),
+        show_date(report.get("end_date")),
+        report.get("submitter_name") or t("ohne Namen"),
+    )
+    return label if report.get("status") == "draft" else f"{label}, {show(report.get('status'), 'status')}"
+
+
+def expense_label(expense: dict, whose: bool = False) -> str:
+    """An expense in one line."""
+    worth = f"{show_amount(expense.get('total'))} {expense.get('currency_code') or ''}".strip()
+    words = [show_date(expense.get("date")), expense.get("merchant_name") or expense.get("category_name"), worth]
+    words += [expense.get("reference_number"), expense.get("created_by_name") if whose else ""]
+    return ", ".join(str(word) for word in words if word)
+
+
 class Masters:
     """Loads each list once per session; reload() forgets them."""
 
@@ -81,6 +105,8 @@ class Masters:
         """The choices for a lookup. Lists that depend on the form (open bills) are never kept."""
         if kind in ("open_bills", "open_invoices"):
             return self._open(kind, values or {})
+        if kind == "open_expenses":
+            return self._open_expenses()
         if kind == "source_accounts":
             rows, types = self.choices("sales_accounts"), SOURCE_TYPES.get((values or {}).get("kind"), ())
             return [c for c in rows if c.data.get("account_type") in types] or rows
@@ -225,23 +251,31 @@ class Masters:
         return sorted(found, key=lambda c: fold(c.label))
 
     def _load_draft_reports(self) -> list[Choice]:
-        rows = self._rows("expensereports", "expense_reports", {"filter_by": "Status.Draft"}, "expense")
-        return [
-            Choice(
-                str(r["report_id"]),
-                t(
-                    "{} {} ({} bis {}, {})",
-                    r.get("report_number"),
-                    r.get("report_name") or "",
-                    show_date(r.get("start_date")),
-                    show_date(r.get("end_date")),
-                    r.get("submitter_name") or t("ohne Namen"),
-                ),
-                r,
-            )
-            for r in rows
-            if r.get("status") == "draft"
-        ]
+        """The reports that still take expenses, by far most of them drafts."""
+        rows = self._rows("expensereports", "expense_reports", {"filter_by": "Status.All"}, "expense")
+        found = [Choice(str(r["report_id"]), report_label(r), r) for r in rows if r.get("status") in OPEN_REPORTS]
+        return sorted(found, key=lambda c: str(c.data.get("start_date") or ""), reverse=True)
+
+    def _open_expenses(self) -> list[Choice]:
+        """Expenses that are in no report yet, the oldest first. Zoho documents no filter for them."""
+        rows = [r for r in self._rows("expenses", "expenses", product="expense") if not r.get("report_id")]
+        whose = len({r.get("created_by_name") for r in rows}) > 1  # a report takes only those of one person
+        found = [Choice(str(r["expense_id"]), expense_label(r, whose), r) for r in rows]
+        return sorted(found, key=lambda c: str(c.data.get("date") or ""))
+
+    def _load_expense_users(self) -> list[Choice]:
+        try:
+            rows = self._rows("users", "users", product="expense")
+        except ApiError as exc:
+            if exc.status not in (401, 403) and exc.code != 57:
+                raise
+            return []  # not everybody may see the others, Zoho then knows the approver by itself
+        active = [r for r in rows if str(r.get("status") or "active").lower() == "active"]
+        found = [Choice(str(r["user_id"]), str(r.get("name") or r.get("email") or ""), r) for r in active]
+        return sorted(found, key=lambda c: fold(c.label))
+
+    def _load_approvers(self) -> list[Choice]:
+        return [c for c in self.choices("expense_users") if c.data.get("can_approve", True)]
 
     def _open(self, kind: str, values: dict) -> list[Choice]:
         """Unpaid bills of the chosen vendor or unpaid invoices of the chosen customer.
