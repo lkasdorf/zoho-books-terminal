@@ -9,9 +9,12 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 ### Changed
 
 - For other money in, the choice of the account follows the type: income accounts for interest and other income, equity for an owner contribution, expense accounts for the refund of an expense. A deposit still offers every account, and any other account can still be typed.
+- F7 in the list of bank transactions (3.2) no longer offers the statuses uncategorized and excluded. Zoho shows these lines only for one account at a time, and list 3.6 has them for all accounts.
 
 ### Fixed
 
+- Excluded statement lines were missing in 3.6 after F7 with status Excluded, so they could not be opened again there. Zoho gives them another status than the one it is asked for.
+- If Zoho refuses a search with F7, the list no longer keeps the rows of the search before under the new heading.
 - After matching a statement line the program could report a difference although all was well, because the lists of Zoho were a moment behind. It now reads them again, up to twice within six seconds, before it says so.
 - Zoho refused to change the amount of a payment received ("The amount entered for individual invoice(s) exceeds the total payment the customer has made", code 24015). The program now names the entry behind each invoice, as it already did for the bills of a payment made.
 - A line of a vendor credit without a text is now pointed out before the preview. Zoho refuses such a line ("Item name or description is mandatory", code 12020).

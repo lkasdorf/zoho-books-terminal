@@ -435,6 +435,21 @@ async def test_filter_status_and_period(ui):
     assert "bis 31.05.2026" in ui.top() and 0 < len(ui.rows()) < everything
 
 
+async def test_a_search_that_fails_leaves_no_rows_of_the_one_before(ui, zoho):
+    await ui.go("2.1")
+    everything = len(ui.rows())
+    zoho.faults.append(Fault("http_500", "GET", "bills", 9))
+    await ui.keys("f5")  # the same list again: what is there still fits
+    assert ui.screen.query_one("#message").has_class("error") and len(ui.rows()) == everything
+    await ui.keys("f7")
+    ui.screen.query_one("#text", Input).value = "Savanne"
+    await ui.keys("f2")
+    assert "Savanne" in ui.top() and ui.rows() == [] and ui.screen.query_one("#message").has_class("error")
+    zoho.faults.clear()
+    await ui.keys("f5")
+    assert 0 < len(ui.rows()) < everything
+
+
 @pytest.mark.parametrize("number, key", [("1.3", "customerpayments"), ("2.3", "vendorpayments")])
 async def test_payments_show_their_currency(ui, zoho, number, key):
     """Zoho leaves the currency out of these lists."""

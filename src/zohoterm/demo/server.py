@@ -1938,6 +1938,10 @@ class _Handler(BaseHTTPRequestHandler):
                 rows = [r for r in rows if r["status"] not in ("uncategorized", "excluded")]
             else:
                 rows = [r for r in rows if r["status"].replace("_", "") == wanted]
+            if wanted == "excluded":
+                if not params.get("account_id"):
+                    raise Refusal(400, 4, "The account does not exist.")
+                rows = [{**r, "status": "uncategorized"} for r in rows]  # the real one does not say excluded either
             rows = [r for r in rows if params.get("date_start", "") <= r["date"] <= params.get("date_end", "9")]
             needle = params.get("search_text", "").lower()
             rows = [r for r in rows if any(needle in str(r.get(k) or "").lower() for k in SEARCHED)]

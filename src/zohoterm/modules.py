@@ -372,7 +372,7 @@ MODULES: dict[str, Module] = {m.key: m for m in (
                  _c("description", "Beschreibung", 0), _c("reference_number", "Referenz", 0), _c("status", "Status", 0, "status"),
                  _c("debit_or_credit", "S/H", 0), _c("currency_code", "Währung", 0), _c("exchange_rate", "Kurs", 0, "rate"),
                  _c("amount", "Betrag", 0, "amount")),
-           filters=_status("All", "Uncategorized", "Categorized", "ManuallyAdded", "Matched", "Excluded"), dates="date",
+           filters=_status("All", "Categorized", "ManuallyAdded", "Matched"), dates="date",  # the others are in banklines
            sorts=(("date", "Datum"),), order=("date", "D"), form="transfer", deletable=True),
     # --- accounting ---
     Module("journals", "Journale", "Journal", "journals", "journals", "journal", "journal_id", "entry_number",

@@ -94,6 +94,23 @@ def test_what_zoho_sends_too_much_is_left_out(muster, monkeypatch):
     assert listing.rows == [] and listing.dropped > 0
 
 
+def test_an_excluded_line_is_told_by_the_list_of_the_open_ones(muster, monkeypatch):
+    pages = muster.client.pages
+
+    def careless(path, key, params=None, product="books"):
+        if path == "banktransactions" and params["filter_by"] == "Status.Excluded":  # sends open and booked ones too
+            for status in ("Status.Excluded", "Status.Uncategorized", "Status.All"):
+                yield from pages(path, key, {**params, "filter_by": status}, product)
+        else:
+            yield from pages(path, key, params, product)
+
+    assert [r["status"] for r in waiting(muster, status="Status.Excluded")] == ["excluded"]
+    monkeypatch.setattr(muster.client, "pages", careless)
+    listing = bank_lines(muster.client, "Status.Excluded")
+    assert [r["transaction_id"] for r in listing.rows] == ["9010"] and listing.dropped > 0
+    assert {r["status"] for r in listing.rows} == {"excluded"}
+
+
 def test_a_line_in_words(muster):
     assert describe(waiting(muster, "9001")) == (
         "02.06.2026, 1001_Hausbank, Ausgang 52.000,00 TZS, Savanne Bürobedarf Ltd, Kartenzahlung Toner, POS 5501"
