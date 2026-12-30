@@ -21,6 +21,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 ### Changed
 
 - Forms with line items now say at the bottom that Tab goes to the lines and Enter opens one for editing.
+- After the first of two steps, such as a credit that is then set off against its invoice, the result says that the second step is still open, and the key line shows "F12 Continue" in place of "F12 Back".
 - The README installs the program from [PyPI](https://pypi.org/project/zoho-terminal/).
 
 ### Removed

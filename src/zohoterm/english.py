@@ -1020,7 +1020,8 @@ ENGLISH: dict[str, str] = {
     "Die Buchung ließ sich nicht zurücklesen": "The booking could not be read back",
     "Der zweite Schritt ist nicht möglich. {}. Bitte später am Datensatz nachholen.": "The second step is not "
     "possible. {}. Please do it later on the record.",
-    "F12 weiter zu: {}": "F12 continue with: {}",
+    "Zweiter Schritt offen. F12 weiter zu: {}": "Second step still open. F12 continue with: {}",
+    "Weiter": "Continue",
     "F12 zurück": "F12 back",
     ", F10 Beleg anhängen": ", F10 attach receipt",
     "Ein Beleg lässt sich erst nach der Buchung anhängen": "A receipt can only be attached after the booking",

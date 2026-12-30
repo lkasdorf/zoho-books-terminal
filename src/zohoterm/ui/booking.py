@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
 
@@ -732,6 +733,14 @@ class PreviewScreen(BaseScreen):
     def headline(self) -> str:
         return f"{t('Ergebnis') if self.outcome else t('Vorschau')}: {self.plan.action}"
 
+    @property
+    def active_bindings(self) -> dict:
+        """With a second step to come, F12 leads on to it and not back."""
+        keys = super().active_bindings
+        if self.outcome and self.outcome.next_plan and "f12" in keys:
+            keys["f12"] = keys["f12"]._replace(binding=replace(keys["f12"].binding, description=t("Weiter")))
+        return keys
+
     def body(self) -> list:
         return [
             VerticalScroll(
@@ -848,7 +857,11 @@ class PreviewScreen(BaseScreen):
         lines.append(f"[dim]{t('Protokoll {}', escape(outcome.number))}[/]")
         self.query_one("#warnings", Static).update("\n".join(lines))
         self.query_one("#warnings").display = True
-        leave = t("F12 weiter zu: {}", outcome.next_plan.action) if outcome.next_plan else t("F12 zurück")
+        leave = (
+            t("Zweiter Schritt offen. F12 weiter zu: {}", outcome.next_plan.action)
+            if outcome.next_plan
+            else t("F12 zurück")
+        )
         self.query_one("#ask", Label).update(escape(leave) + (t(", F10 Beleg anhängen") if self.can_attach() else ""))
         self.refresh_top()
         self.refresh_bindings()

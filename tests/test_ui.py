@@ -2058,11 +2058,14 @@ async def test_a_credit_for_an_invoice_in_two_steps(writing, zoho):
     await ui.keys("ctrl+home", "f8", "f2")  # only the fee is given back
     assert isinstance(ui.screen, PreviewScreen) and "zweiter Schritt" in ui.shown("#warnings"), ui.message()
     await ui.type("muster", "enter")
-    assert "Gutschrift verrechnen" in ui.shown("#ask")
+    assert "Zweiter Schritt offen" in ui.shown("#ask") and "Gutschrift verrechnen" in ui.shown("#ask")
+    assert ui.screen.active_bindings["f12"].binding.description == "Weiter"
     await ui.keys("f12")
     assert isinstance(ui.screen, PreviewScreen) and ui.rows("#plan-lines")[0][0] == invoice["invoice_number"]
+    assert ui.screen.active_bindings["f12"].binding.description == "Zurück"
     await ui.type("muster", "enter")
     assert "stimmt überein" in ui.shown("#warnings"), ui.shown("#warnings")
+    assert ui.screen.active_bindings["f12"].binding.description == "Zurück"
     await ui.keys("f12")
     assert isinstance(ui.screen, ListScreen)
     now = next(r for r in ui.screen.rows if r["invoice_id"] == invoice["invoice_id"])
