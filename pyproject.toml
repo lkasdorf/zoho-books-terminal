@@ -5,22 +5,27 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "zoho-terminal"
 version = "0.5.0"
-description = "Keyboard-driven terminal interface for Zoho Books and Zoho Expense. Not affiliated with Zoho."
+description = "Terminal UI (TUI) for Zoho Books and Zoho Expense: invoices, bills, expenses, payments, bank matching and accounting reports by keyboard. Not affiliated with Zoho."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Leon Kasdorf" }]
 requires-python = ">=3.11"
-keywords = ["zoho", "zoho-books", "zoho-expense", "accounting", "terminal", "tui", "textual"]
+keywords = [
+    "zoho", "zoho-books", "zoho-expense", "zoho-api", "accounting", "bookkeeping", "invoicing", "invoices", "bills",
+    "expenses", "finance", "terminal", "tui", "cli", "textual",
+]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Environment :: Console",
     "Intended Audience :: End Users/Desktop",
+    "Intended Audience :: Financial and Insurance Industry",
     "Natural Language :: English",
     "Natural Language :: German",
     "Operating System :: Microsoft :: Windows",
     "Operating System :: POSIX :: Linux",
     "Programming Language :: Python :: 3",
+    "Topic :: Office/Business :: Financial",
     "Topic :: Office/Business :: Financial :: Accounting",
 ]
 dependencies = ["textual>=8.2,<9", "requests>=2.32", "openpyxl>=3.1", "keyring>=25"]
