@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+### Added
+
+- Employee expenses (7.1) have the field “Reimbursable”, which starts with “yes”. With “no”, the field “Paid through” appears and asks for the account of the company that paid. Both can be changed until the report is submitted.
+- F6 in an open report of Zoho Expense enters a new expense that goes straight into it. F9 offers the same.
+- The view of an employee expense names the account it was paid through, and a report shows which of its expenses are reimbursable.
+
+### Changed
+
+- Whether prices include tax no longer has to be entered if all lines have a tax of 0 %, such as "Zero Rate". Both answers come to the same amounts there.
+
 ## [0.8.0] - 2026-12-31
 
 ### Added

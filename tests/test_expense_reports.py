@@ -12,7 +12,14 @@ from zohoterm.demo.server import Fault
 from zohoterm.forms import FORMS, build, delete_plan, form_for, load, read_field, status_plan
 from zohoterm.modules import MODULES
 from zohoterm.session import Query, load_page, load_record
-from zohoterm.ui.booking import AddExpensesScreen, ExpenseReportScreen, LineDialog, PreviewScreen, SubmitScreen
+from zohoterm.ui.booking import (
+    AddExpensesScreen,
+    ExpenseReportScreen,
+    FormScreen,
+    LineDialog,
+    PreviewScreen,
+    SubmitScreen,
+)
 from zohoterm.ui.dialogs import MenuDialog
 from zohoterm.ui.lists import ListScreen, RecordScreen
 from zohoterm.values import InputError
@@ -432,6 +439,77 @@ async def test_a_report_is_filled_submitted_and_taken_back(writing, june):  # no
     await confirm(ui)
     assert "zurückgeholt" in ui.shown("#head")
     assert [s.path.rpartition("/")[2] for s in june.writes()] == ["addexpenses", "removeexpenses", "submit", "takeback"]
+
+
+async def test_f6_in_a_report_enters_an_expense_for_it(writing, june):  # noqa: F811
+    ui = writing  # noqa: F811
+    await ui.go("7.2")
+    at(ui, "ER-00002")
+    await ui.keys("enter", "f6")
+    assert isinstance(ui.screen, FormScreen) and ui.screen.form.key == "ze_expense", ui.message()
+    fields = {
+        key: ui.screen.query_one(f"#f-{key}", Input) for key in ("date", "report", "reimbursable", "paid_through")
+    }
+    assert fields["date"].value == "15.06.2026" and fields["report"].value.startswith("ER-00002")
+    assert fields["reimbursable"].value == "ja" and not fields["paid_through"].parent.display
+    await ui.keys("tab", "tab")
+    await ui.type("Taxi", "tab")
+    await ui.type("M-Pesa", "tab")
+    assert ui.app.focused is fields["reimbursable"]
+    await ui.type("nein", "tab")
+    assert ui.app.focused is fields["paid_through"]  # it is there as soon as it is needed
+    await ui.type("1003", "enter")
+    assert fields["paid_through"].value.startswith("1003") and ui.app.focused.id == "f-tax_mode"
+    await ui.keys("f6")
+    assert isinstance(ui.screen, LineDialog)
+    await ui.type("2020", "tab")
+    await ui.type("3000", "f2")
+    await ui.keys("f2")
+    await confirm(ui)
+    (sent,) = june.writes()
+    assert sent.body["report_id"] == "R2" and sent.body["paid_through_account_id"] == "A1003"
+    assert isinstance(ui.screen, RecordScreen) and [r[-2:] for r in ui.rows("#section-0")][-1] == ["nein", "3.000,00"]
+    assert "46.500,00" in ui.shown("#head") and "43.500,00" in ui.shown("#head")  # the whole and what is paid back
+
+
+async def test_the_account_goes_away_again_with_reimbursable(writing, june):  # noqa: F811
+    ui = writing  # noqa: F811
+    await ui.go("7.1+")
+    who, account = (ui.screen.query_one(f"#f-{key}", Input) for key in ("reimbursable", "paid_through"))
+    who.focus()
+    await ui.type("nein", "enter")
+    assert ui.app.focused is account
+    await ui.type("gibt es nicht", "shift+tab")
+    assert account.has_class("wrong") and ui.app.focused is who
+    await ui.type("ja", "enter")
+    assert not account.parent.display and ui.app.focused.id == "f-tax_mode"
+    ui.screen.query_one("#f-date", Input).focus()
+    await ui.keys("f2")
+    assert "Bericht (Entwurf) fehlt" in ui.message()  # and not a word about the hidden account
+
+
+async def test_f6_leaves_the_day_open_if_today_is_not_in_the_report(writing, june):  # noqa: F811
+    ui = writing  # noqa: F811
+    june.of("muster").table("expense", "expensereports")["R2"]["end_date"] = "2026-06-10"
+    await ui.go("7.2")
+    at(ui, "ER-00002")
+    await ui.keys("f9")
+    await choose(ui, "Neue Auslage")
+    assert isinstance(ui.screen, FormScreen) and ui.screen.query_one("#f-date", Input).value == ""
+
+
+async def test_f6_belongs_to_reports_that_still_take_expenses(writing, june):  # noqa: F811
+    ui = writing  # noqa: F811
+    await ui.go("7.2")
+    at(ui, "ER-00001")
+    await ui.keys("enter", "f6")
+    assert isinstance(ui.screen, RecordScreen) and "nimmt keine Auslagen mehr auf" in ui.message()
+    await ui.keys("f9")
+    assert "new" not in {key for key, _ in ui.screen.actions}
+    await ui.keys("f12", "f12", "f3")
+    await ui.go("7.1")
+    await ui.keys("enter", "f6")
+    assert isinstance(ui.screen, RecordScreen) and "Neue Auslage" not in str(ui.screen.active_bindings)
 
 
 async def test_an_expense_leaves_its_report_from_its_own_list(writing, june):  # noqa: F811

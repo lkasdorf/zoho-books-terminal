@@ -22,6 +22,7 @@ from ..forms import (
     TEXTS,
     FormField,
     FormSpec,
+    asked,
     attachment_plan,
     build,
     follow_up,
@@ -155,19 +156,25 @@ class FieldsMixin:
     set_: FieldSet
 
     def rows(self) -> list[Horizontal]:
-        return [
-            Horizontal(
-                Label(escape(f"{s.label}{' *' if s.required else ''}"), classes="label"),
-                FieldInput(s, self.set_.text(s)),
-                classes="row",
-            )
-            for s in self.set_.fields
-        ]
+        out = []
+        for s in self.set_.fields:
+            label = Label(escape(f"{s.label}{' *' if s.required else ''}"), classes="label")
+            row = Horizontal(label, FieldInput(s, self.set_.text(s)), classes="row")
+            row.display = asked(s, self.set_.values)
+            out.append(row)
+        return out
 
     def inputs(self) -> list[FieldInput]:
-        return list(self.query(FieldInput))
+        """The fields on the screen, without those that the others leave no question for."""
+        return [field for field in self.query(FieldInput) if field.parent.display]
+
+    def show_asked(self, values: dict) -> None:
+        for field in self.query(FieldInput):
+            if field.spec.only:
+                field.parent.display = asked(field.spec, values)
 
     def refresh_inputs(self) -> None:
+        self.show_asked(self.set_.values)
         for field in self.inputs():
             text = self.set_.text(field.spec)
             if field.value != text and not (field.has_focus and field.spec.key not in self.set_.values):
@@ -666,8 +673,15 @@ class FormScreen(FieldsMixin, BaseScreen):
         """Everything typed so far, to notice unsaved input."""
         return [f.value for f in self.inputs()], [dict(line) for line in self.lines]
 
-    def on_input_changed(self) -> None:
+    def on_input_changed(self, event: Input.Changed) -> None:
         self.leave = False
+        spec = getattr(event.input, "spec", None)
+        if self.set_ is None or not any(f.only and spec and f.only[0] == spec.key for f in self.set_.fields):
+            return
+        try:  # at once, so that Tab and Enter already go to the new field
+            self.show_asked({**self.set_.values, spec.key: read_field(spec, event.value, self.session.masters)})
+        except InputError:
+            pass  # not finished yet
 
     def action_back(self) -> None:
         if self.set_ is not None and self.at_start and self.state() != self.at_start and not self.leave:

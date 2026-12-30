@@ -56,11 +56,17 @@ class FormField:
     choices: tuple[tuple[str, str], ...] = Text((), seconds)  # value and label
     default: str = ""  # as typed: "h" for today
     hint: str = Text("")
+    only: tuple[str, str] = ()  # another field and its value: this one is asked for only then
 
     @property
     def long(self) -> bool:
         """A text that may have several lines."""
         return self.kind == "text" and self.key in ("description", "notes", "terms")
+
+
+def asked(spec: FormField, values: dict) -> bool:
+    """Whether the other values leave a question for this field."""
+    return not spec.only or values.get(spec.only[0]) == spec.only[1]
 
 
 @dataclass(frozen=True)
@@ -79,7 +85,7 @@ TAX_MODE = FormField(
     "Preise sind",
     "choice",
     choices=(("gross", "brutto"), ("net", "netto")),
-    hint="Pflicht, sobald eine Zeile Steuer hat",
+    hint="Pflicht, sobald eine Zeile Steuer über 0 % hat",
 )
 CURRENCY = FormField("currency", "Währung", "lookup", True, "currencies")
 RATE = FormField("exchange_rate", "Kurs", "rate", hint="Basiswährung je Einheit, bei Basiswährung leer")
@@ -464,6 +470,24 @@ FORMS: dict[str, FormSpec] = {
                 FormField("report", "Bericht (Entwurf)", "lookup", True, "draft_reports"),
                 FormField("merchant", "Händler", "lookup", True, "merchants"),
                 FormField("payment_mode", "Zahlart", "choice", True, choices=PAYMENT_MODES),
+                FormField(
+                    "reimbursable",
+                    "Erstattungsfähig",
+                    "choice",
+                    True,
+                    choices=(("yes", "ja"), ("no", "nein")),
+                    default="yes",
+                    hint="ja: privat bezahlt, nein: von der Firma bezahlt",
+                ),
+                FormField(
+                    "paid_through",
+                    "Bezahlt über",
+                    "lookup",
+                    True,
+                    "money",
+                    hint="Konto der Firma, das bezahlt hat, F4 Auswahl",
+                    only=("reimbursable", "no"),
+                ),
                 TAX_MODE,
                 FormField("reference_number", "Referenz"),
                 FormField("control_number", "Kontrollnummer", hint="Feld Control Number, von der EFD-Quittung"),
@@ -845,6 +869,10 @@ def load(form: FormSpec, record: dict, masters: Masters, copy: bool = False) -> 
     elif form.key == "ze_expense":
         values["merchant"] = look("merchants", record.get("merchant_id"), record.get("merchant_name") or "")
         values["payment_mode"] = record.get("payment_mode") or None
+        values["reimbursable"] = "no" if record.get("is_reimbursable") is False else "yes"
+        if values["reimbursable"] == "no":  # behind the others stands the account for what employees get back
+            account = record.get("paid_through_account_id")
+            values["paid_through"] = look("money", account, record.get("paid_through_account_name") or "")
         if not copy:
             values["report"] = look("draft_reports", record.get("report_id"), record.get("report_name") or "")
             values["control_number"] = str((_control(record) or {}).get("value") or "")
@@ -1179,7 +1207,7 @@ def _from_last(form: FormSpec, values: dict, lines: list[dict]) -> tuple[dict, d
 
 def _need(form: FormSpec, values: dict, lines: list[dict], free: tuple[str, ...] = ()) -> None:
     for spec in form.fields:
-        if spec.required and spec.key not in free and values.get(spec.key) in (None, "", ()):
+        if spec.required and asked(spec, values) and spec.key not in free and values.get(spec.key) in (None, "", ()):
             raise InputError(t("{} fehlt", spec.label))
     for number, line in enumerate(lines, 1):
         for spec in form.lines:
@@ -1211,7 +1239,9 @@ def _money(values: dict, masters: Masters) -> tuple[Choice, Decimal]:
 
 def _taxes(values: dict, lines: list[dict], amounts: list[Decimal]) -> tuple[bool, Decimal, Decimal, Decimal]:
     """Gross or net, then net, tax and gross of the document."""
-    if any(line.get("tax") for line in lines) and not values.get("tax_mode"):
+    rates = [to_decimal(line["tax"].data.get("tax_percentage")) for line in lines if line.get("tax")]
+    # with 0 % both answers come to the same amounts, only a rate that Zoho does not name has to be asked for
+    if any(rate != 0 for rate in rates) and not values.get("tax_mode"):
         raise InputError(t("Preise sind brutto oder netto? Bei Zeilen mit Steuer ist die Angabe Pflicht"))
     gross = values.get("tax_mode") == "gross"
     tax = ZERO
@@ -1344,7 +1374,7 @@ def _before(form: FormSpec, was: dict, values: dict, but: tuple[str, ...] = ()) 
     return [
         (t("{} bisher", f.label), write_field(f, was.get(f.key)) or t("leer"))
         for f in form.fields
-        if f.key not in but and write_field(f, was.get(f.key)) != write_field(f, values.get(f.key))
+        if f.key not in but and asked(f, was) and write_field(f, was.get(f.key)) != write_field(f, values.get(f.key))
     ]
 
 
@@ -2417,11 +2447,12 @@ def _ze_expense(form: FormSpec, values: dict, lines: list[dict], masters: Master
         currency = masters.base_currency()
     rate = to_decimal((old or {}).get("exchange_rate")) or Decimal(1)
     reference = values.get("reference_number") or ""
+    refunded, through = values["reimbursable"] == "yes", values.get("paid_through")
     body = {
         **_keep(old, "paid_through_account_id", "customer_id", "project_id"),
         "currency_id": currency.id,
         "date": day.isoformat(),
-        "is_reimbursable": bool((old or {}).get("is_reimbursable", True)),
+        "is_reimbursable": refunded,
         "merchant_id": merchant.id,
         "report_id": report.id if report else None,
         "payment_mode": values["payment_mode"],
@@ -2439,6 +2470,12 @@ def _ze_expense(form: FormSpec, values: dict, lines: list[dict], masters: Master
             for line in lines
         ],
     }
+    account = []  # for the preview, where the form does not say it
+    if through:
+        body["paid_through_account_id"] = through.id
+    elif old and old.get("is_reimbursable") is False:
+        body["paid_through_account_id"], name = _refund_account(masters)
+        account = [(t("Bezahlt über"), name)]
     number, have = values.get("control_number") or "", _control(old or {})
     if number or have:
         field_id = str(have["customfield_id"]) if have else _control_field(masters, report)
@@ -2453,6 +2490,10 @@ def _ze_expense(form: FormSpec, values: dict, lines: list[dict], masters: Master
         "reference_number": reference,
         **_expected_sum(gross, tax, net, total),
     }
+    if through:
+        expect["paid_through_account_id"] = through.id
+    elif "paid_through_account_id" in body:
+        expect["paid_through_account_id"] = _told(body["paid_through_account_id"])
     if old:
         if reference == str(old.get("reference_number") or ""):
             del body["reference_number"]  # not documented for a change, so it goes along only if it has to
@@ -2465,7 +2506,7 @@ def _ze_expense(form: FormSpec, values: dict, lines: list[dict], masters: Master
     return _Draft(
         _clean(body),
         _clean(expect),
-        _sums(net, tax, total, currency, rate, masters),
+        account + _sums(net, tax, total, currency, rate, masters),
         Search(
             "expenses",
             "expenses",
@@ -2481,8 +2522,36 @@ def _ze_expense(form: FormSpec, values: dict, lines: list[dict], masters: Master
             ),
             "expense",
         ),
-        () if old else (t("Erstattungsfähig, landet im Entwurf. Der Bericht wird nicht eingereicht."),),
+        _what_it_means(refunded, old),
     )
+
+
+def _what_it_means(refunded: bool, old: dict | None) -> tuple[str, ...]:
+    if old and refunded == (old.get("is_reimbursable") is not False):
+        return ()
+    if not refunded:
+        text = t(
+            "Nicht erstattungsfähig, von der Firma bezahlt. Der Betrag zählt im Bericht nicht unter „Zu erstatten“."
+        )
+    elif old:
+        text = t("Jetzt erstattungsfähig, der Betrag zählt im Bericht unter „Zu erstatten“.")
+    else:
+        return (t("Erstattungsfähig, landet im Entwurf. Der Bericht wird nicht eingereicht."),)
+    return (text,) if old else (text, t("Landet im Entwurf. Der Bericht wird nicht eingereicht."))
+
+
+def _refund_account(masters: Masters) -> tuple[str, str]:
+    """The account behind expenses that employees get back.
+
+    Zoho picks it by itself for a new expense. For a change it is only documented that a field left out stays, and
+    that would be the account of the company that did not pay after all.
+    """
+    rows, _ = masters.client.page("expenses", "expenses", product="expense")
+    for row in sorted(rows, key=lambda r: str(r.get("date") or ""), reverse=True):
+        if row.get("is_reimbursable") is True and row.get("paid_through_account_id"):
+            number = str(row["paid_through_account_id"])
+            return number, str(row.get("paid_through_account_name") or number)
+    raise InputError(t("Das Konto für Erstattungen ist nicht bekannt. Bitte in Zoho auf erstattungsfähig umstellen"))
 
 
 # --- a report of Zoho Expense ---
@@ -2882,6 +2951,9 @@ def build(
     if old:
         form_for(module, old)  # the record may have moved on since the list was loaded
     values, lines = dict(values), [dict(line) for line in lines]
+    for spec in form.fields:
+        if not asked(spec, values):
+            values.pop(spec.key, None)  # typed before the other field made it pointless
     # an expense that is in no report yet may stay there
     _need(form, values, lines, ("report",) if old and not old.get("report_id") else ())
     step, after = None, ()
