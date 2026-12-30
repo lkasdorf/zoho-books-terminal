@@ -14,7 +14,7 @@ HELP = {
   F3  Menü              F4  Auswahl zum Feld, im Menü die andere Ansicht
   F5  Neu laden (R)     F6  Neu, neue Zeile, Beleg anhängen
   F7  Suchen (F)        F8  Mehr Zeilen, Zeile weg (B)
-  F9  Aktionen (A)      F10 Belege (T)
+  F9  Aktionen (A)      F10 Belege (T), in Masken die Zwischenablage
   F11 Alle Felder (W)   F12 Zurück, auch Esc
   S   Sortieren in allen Listen und Berichten, noch einmal dieselbe Spalte dreht um
   Strg+G Suche überall  Strg+E Export  Strg+Q Ende
@@ -42,6 +42,8 @@ HELP = {
            1.234 wird abgelehnt, weil es zwei Bedeutungen hat
   Auswahl  Kontonummer, Anfang oder Teil des Namens, oder F4
   Texte    ↵ steht für eine neue Zeile, F4 öffnet ein Feld mit mehreren Zeilen
+  Beleg    F4 zeigt die Dateien, die neueste zuerst. F10 nimmt ein Bildschirmfoto oder eine
+           kopierte Datei aus der Zwischenablage, in der Maske und bei der Frage nach der Datei
 
 [b]Zeiterfassung (5.4)[/b]
   8  8:30  8,5   Stunden des Tages, Enter übernimmt und geht zum nächsten Tag, Entf leert ihn
@@ -69,7 +71,7 @@ HELP = {
   F3  Menu              F4  Choices for the field, in the menu the other view
   F5  Reload (R)        F6  New, new line, attach a receipt
   F7  Search (F)        F8  More rows, remove line (B)
-  F9  Actions (A)       F10 Receipts (T)
+  F9  Actions (A)       F10 Receipts (T), in forms the clipboard
   F11 All fields (W)    F12 Back, also Esc
   S   Sort any list or report, the same column once more turns it around
   Ctrl+G Search all     Ctrl+E Export  Ctrl+Q Quit
@@ -97,6 +99,8 @@ HELP = {
            1,234 is refused because it can mean two things
   Choice   account code, beginning or part of the name, or F4
   Texts    ↵ stands for a new line, F4 opens a field with several lines
+  Receipt  F4 lists the files, the newest first. F10 takes a screenshot or a copied file
+           from the clipboard, in the form and where the program asks for the file
 
 [b]Timesheet (5.4)[/b]
   8  8:30  8.5   hours of the day, Enter takes them and goes to the next day, Del empties it

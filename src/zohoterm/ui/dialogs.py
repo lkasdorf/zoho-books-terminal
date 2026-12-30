@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
+from pathlib import Path
 
 from rich.markup import escape
 from textual.app import ComposeResult
@@ -10,17 +12,21 @@ from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.widgets import Checkbox, Input, Label, OptionList, Select, Static, TextArea
 from textual.widgets.option_list import Option
 
+from .. import clipboard
+from ..files import Found, above, listing, remember, start_folder
 from ..i18n import t
 from ..masters import Choice
 from ..modules import Module
 from ..reports import periods
 from ..session import Query
-from ..values import InputError, parse_date, show_date
-from .base import Dialog, key, matching
+from ..values import InputError, clean_path, file_problem, parse_date, show_amount, show_date
+from .base import Dialog, Jobs, key, matching
 
 
 class ChoiceDialog(Dialog):
     """A list to choose from; typing narrows it."""
+
+    LIMIT = 500  # rows shown at once
 
     def __init__(self, title: str, choices: list[Choice], text: str = ""):
         super().__init__()
@@ -39,7 +45,7 @@ class ChoiceDialog(Dialog):
         self.query_one("#needle", Input).focus()
 
     def show(self, text: str) -> None:
-        self.shown = matching(self.choices, text)
+        self.shown = matching(self.choices, text, self.LIMIT)
         options = self.query_one("#choices", OptionList)
         options.clear_options()
         options.add_options([Option(escape(c.label)) for c in self.shown])
@@ -50,12 +56,18 @@ class ChoiceDialog(Dialog):
         self.show(event.value)
 
     def on_input_submitted(self) -> None:
+        self.enter()
+
+    def enter(self) -> None:
         index = self.query_one("#choices", OptionList).highlighted
         if self.shown and index is not None:
-            self.dismiss(self.shown[index])
+            self.take(self.shown[index])
 
     def on_option_list_option_selected(self, event: OptionList.OptionSelected) -> None:
-        self.dismiss(self.shown[event.option_index])
+        self.take(self.shown[event.option_index])
+
+    def take(self, choice: Choice) -> None:
+        self.dismiss(choice)
 
     def on_key(self, event) -> None:
         # the arrows move the list while the cursor stays in the search word
@@ -67,6 +79,101 @@ class ChoiceDialog(Dialog):
                 "pageup": options.action_page_up,
                 "pagedown": options.action_page_down,
             }[event.key]()
+            event.stop()
+
+
+class FileDialog(Jobs, ChoiceDialog):
+    """A file of this computer. Enter opens a folder or takes a file, typing narrows the list or names a path."""
+
+    LIMIT = 5000
+
+    def __init__(self) -> None:
+        super().__init__(t("Datei wählen"), [])
+        self.folder: Path | None = None  # None are the drives of Windows
+
+    def compose(self) -> ComposeResult:
+        with Vertical(classes="box tall"):
+            yield Label(escape(self.title_text), classes="box-title")
+            yield Input(placeholder=t("Suchwort oder Pfad"), id="needle", compact=True)
+            yield OptionList(id="choices", compact=True)
+            yield Static(classes="hint")
+
+    def on_mount(self) -> None:
+        self.open(start_folder)
+
+    def say(self, text: str, _kind: str = "") -> None:
+        usual = t("Enter öffnet oder wählt, Rücktaste geht einen Ordner höher, F12 bricht ab")
+        self.query_one(".hint", Static).update(escape(text or usual))
+
+    def open(self, place: Callable[[], Path | None]) -> None:
+        def work() -> tuple:
+            folder = place()
+            return folder, listing(folder)
+
+        self.job(work, lambda found: self.opened(*found), t("Ordner wird gelesen ..."))
+
+    def opened(self, folder: Path | None, found: list[Found]) -> None:
+        self.folder = folder
+        self.query_one(".box-title", Label).update(escape(str(folder) if folder else t("Laufwerke")))
+        up = [Choice("..", self.line("..", "", ""))] if folder is not None and above(folder) != folder else []
+        self.choices = up + [
+            Choice(
+                str(item.path),
+                self.line(
+                    item.path.name or str(item.path),
+                    f"{show_date(item.changed)} {item.changed:%H:%M}" if item.changed else "",
+                    t("Ordner") if item.is_folder else f"{show_amount(max(item.size / 1024, 1), 0)} KB",
+                ),
+                {"file": not item.is_folder},
+            )
+            for item in found
+        ]
+        needle = self.query_one("#needle", Input)
+        with self.prevent(Input.Changed):
+            needle.value = ""
+        self.show("")
+
+    @staticmethod
+    def line(name: str, changed: str, size: str) -> str:
+        name = "".join(ch if ch.isprintable() else "?" for ch in name)
+        return f"{changed:<16}  {size:>10}  {name}"
+
+    def show(self, text: str) -> None:
+        super().show(text)
+        # the newest file, for that is most likely the one
+        first = next((i for i, choice in enumerate(self.shown) if choice.data.get("file")), None)
+        if first is None and len(self.shown) > 1 and self.shown[0].id == "..":
+            first = 1
+        if first is not None:
+            self.query_one("#choices", OptionList).highlighted = first
+
+    def enter(self) -> None:
+        text = self.query_one("#needle", Input).value.strip()
+        path = Path(clean_path(text + "\\" if re.fullmatch(r"[A-Za-z]:", text) else text))
+        if text and (path.is_absolute() or not self.shown):
+            self.go((self.folder or Path()) / path)
+        else:
+            super().enter()
+
+    def take(self, choice: Choice) -> None:
+        if choice.data.get("file"):
+            self.go(Path(choice.id))
+        else:
+            self.open(lambda: above(self.folder) if choice.id == ".." else Path(choice.id))
+
+    def go(self, path: Path) -> None:
+        if path.is_file():
+            remember(path.parent)
+            self.dismiss(str(path))
+        elif path.is_dir():
+            self.open(lambda: path)
+        else:
+            self.say(t("Datei nicht gefunden"))
+
+    def on_key(self, event) -> None:
+        # Textual calls the on_key of ChoiceDialog as well
+        if event.key == "backspace" and not self.query_one("#needle", Input).value:
+            self.open(lambda: above(self.folder))
             event.stop()
 
 
@@ -118,6 +225,30 @@ class TextDialog(Dialog):
             self.query_one(".hint", Static).update(escape(problem))
         else:
             self.dismiss(event.value.strip())
+
+
+class ReceiptDialog(Jobs, TextDialog):
+    """Which file: its path, one from the list, or what is in the clipboard."""
+
+    BINDINGS = [
+        *key("f4", "lookup", "Auswahl"),
+        *key("f10", "clipboard", "Zwischenablage", "ctrl+t"),
+    ]
+
+    def __init__(self, folder: Path):
+        hint = t("F4 Dateiauswahl, F10 Bild oder Datei aus der Zwischenablage, F12 bricht ab")
+        super().__init__(t("Beleg anhängen: Pfad der Datei"), hint=hint, check=file_problem)
+        self.folder = folder  # where a picture is saved
+
+    def say(self, text: str, _kind: str = "") -> None:
+        self.query_one(".hint", Static).update(escape(text or self.hint))
+
+    def action_lookup(self) -> None:
+        if not self.working:  # the clipboard closes this box, which must be the top one then
+            self.app.push_screen(FileDialog(), lambda path: path and self.dismiss(path))
+
+    def action_clipboard(self) -> None:
+        self.job(lambda: str(clipboard.take(self.folder)), self.dismiss, t("Die Zwischenablage wird gelesen ..."))
 
 
 class LongTextDialog(Dialog):

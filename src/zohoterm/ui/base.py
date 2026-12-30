@@ -71,15 +71,59 @@ class TAccounts(Static):
         self.update(draw(self.entries, width))
 
 
-class BaseScreen(Screen):
+class Jobs:
+    """Work in the background, for screens and boxes. What goes on is told with say()."""
+
+    working = False
+
+    def job(
+        self,
+        work: Callable,
+        done: Callable | None = None,
+        busy: str = "",
+        failed: Callable | None = None,
+    ) -> bool:
+        """Run work() in a thread, then done(result) here. One at a time per screen."""
+        if self.working:
+            self.say(t("Bitte warten, es läuft noch eine Abfrage"), "warn")
+            return False
+        self.working = True
+        self.say(busy or t("Zoho wird gefragt ..."), "busy")
+
+        def finish(result=None, error: BaseException | None = None) -> None:
+            self.working = False
+            if not self.is_attached:
+                return
+            if error is not None:
+                self.say(str(error), "error")
+                if failed:
+                    failed(error)
+                return
+            self.say("")
+            if done:
+                done(result)
+
+        def run() -> None:
+            try:
+                result = work()
+            except EXPECTED as exc:
+                back(None, exc)
+                return
+            back(result)
+
+        def back(*args) -> None:
+            if self.app.is_running:  # the person may have quit meanwhile
+                self.app.call_from_thread(finish, *args)
+
+        self.run_worker(run, thread=True)
+        return True
+
+
+class BaseScreen(Jobs, Screen):
     """Head, body, message line and keys. Subclasses fill body()."""
 
     TITLE = ""
     BINDINGS = [*key("f12", "back", "Zurück", "escape")]
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.working = False
 
     def compose(self) -> ComposeResult:
         yield Static(id="top")
@@ -137,50 +181,6 @@ class BaseScreen(Screen):
         message = self.query_one("#message", Static)
         message.set_classes(kind)
         message.update(escape(text))
-
-    # --- background work ---
-
-    def job(
-        self,
-        work: Callable,
-        done: Callable | None = None,
-        busy: str = "",
-        failed: Callable | None = None,
-    ) -> bool:
-        """Run work() in a thread, then done(result) here. One at a time per screen."""
-        if self.working:
-            self.say(t("Bitte warten, es läuft noch eine Abfrage"), "warn")
-            return False
-        self.working = True
-        self.say(busy or t("Zoho wird gefragt ..."), "busy")
-
-        def finish(result=None, error: BaseException | None = None) -> None:
-            self.working = False
-            if not self.is_attached:
-                return
-            if error is not None:
-                self.say(str(error), "error")
-                if failed:
-                    failed(error)
-                return
-            self.say("")
-            if done:
-                done(result)
-
-        def run() -> None:
-            try:
-                result = work()
-            except EXPECTED as exc:
-                back(None, exc)
-                return
-            back(result)
-
-        def back(*args) -> None:
-            if self.app.is_running:  # the person may have quit meanwhile
-                self.app.call_from_thread(finish, *args)
-
-        self.run_worker(run, thread=True)
-        return True
 
     def action_back(self) -> None:
         self.app.pop_screen()

@@ -103,14 +103,14 @@ chafa -f symbols --symbols half -s 48x24 logo.png > muster.ans
 | F1 | | help |
 | F2 | Ctrl+S | preview, apply, edit |
 | F3 | | menu |
-| F4 | | choices for the field, note in the timesheet, view of the main menu |
+| F4 | | choices for the field, files for a receipt, note in the timesheet, view of the main menu |
 | F5 | Ctrl+R | reload |
 | F6 | | new record, new line, attach a receipt |
 | F7 | Ctrl+F | search, filter, sort, period, week before in the timesheet |
 | S | | sort by a column, in lists and reports |
 | F8 | Ctrl+B | load more rows, remove a line, next week in the timesheet |
 | F9 | Ctrl+A | actions for the record |
-| F10 | Ctrl+T | receipts |
+| F10 | Ctrl+T | receipts, in forms the clipboard |
 | F11 | Ctrl+W | all fields, technical view |
 | F12 | Esc | back |
 | Ctrl+G | | search everywhere |
@@ -216,9 +216,15 @@ F9 shows what is possible with each record. This includes status changes (for ex
 
 Expenses from other days than those of the report are pointed out but not refused. Zoho documents some of these steps only for drafts, so for a report that was recalled or rejected the preview says when Zoho may refuse. Approving, rejecting and reimbursing reports is done in Zoho itself.
 
-A new bill starts with the lines of the vendor's last bill. You only enter the prices, and the line above the items names the source. The due date comes from the payment terms. The field “Receipt” takes the path of the file, which is attached after the booking in a second step.
+A new bill starts with the lines of the vendor's last bill. You only enter the prices, and the line above the items names the source. The due date comes from the payment terms.
 
 A new invoice starts the same way with the customer's last one: items with project and tags, currency, subject, note, terms and PDF template. Prices and exchange rate of the old invoice are left out. Custom fields are only taken over if they were the same on the last two invoices, so a verification number is not. The preview names what was not taken over, and also what still reads as in the last invoice although it was new there, such as the month in the subject. Logged time can only be billed in Zoho itself.
+
+**Receipts:** bills, invoices, expenses and employee expenses have the field “Receipt”. The file is attached after the booking in a second step with its own preview. For all other records, and later on, F10 or code `8` attaches a file. There are three ways to name it, in the field as well as in that question:
+
+- **F4** lists folders and files, with the cursor on the newest file. Enter opens a folder or takes a file, Backspace goes up one folder. Typing narrows the list by name or date, and a path can be typed too. The list starts in the folder the last receipt came from, at first in the downloads. In WSL these are the downloads of Windows.
+- **F10** takes a screenshot or another picture from the clipboard, or a single file that was copied in the Explorer. A picture is saved as a PNG file in the export folder and stays there. On Windows and in WSL this works without anything else, on Linux it needs `wl-clipboard` (Wayland) or `xclip` (X11).
+- **The path**, typed or pasted. In WSL a Windows path works as well.
 
 **Quotes (list 1.2):** a new quote is created as a draft. If the number is empty, Zoho assigns it, and if “Valid until” is empty, the quote has no time limit. When you edit a quote that is no longer a draft, the preview reminds you that the customer may know it as it was. With a discount, shipping charge or adjustment entered in Zoho, the preview shows the sum of the lines and leaves the total to Zoho. These values stay when you edit, but can only be changed in Zoho itself. This also applies to invoices.
 
@@ -305,7 +311,7 @@ In Zoho, every booking appears under the user who owns the API login. Who sat at
 | Companies, releases, language, view and folders | `%APPDATA%\zoho-terminal\config.toml` | `~/.config/zoho-terminal/config.toml` |
 | Login, only without a password store | `%APPDATA%\zoho-terminal\zugang.json` | `~/.config/zoho-terminal/zugang.json` |
 | Booking log | `%LOCALAPPDATA%\zoho-terminal\protokoll` | `~/.local/state/zoho-terminal/protokoll` |
-| Export and receipts | `Downloads` | `~/Downloads` |
+| Export, saved receipts, pictures from the clipboard | `Downloads` | `~/Downloads` |
 
 You can change the folders for export and log in `config.toml` under `[ordner]` with `export` and `protokoll`. The log contains booking data, but never tokens or logins.
 

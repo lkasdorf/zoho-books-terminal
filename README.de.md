@@ -103,14 +103,14 @@ chafa -f symbols --symbols half -s 48x24 logo.png > muster.ans
 | F1 | | Hilfe |
 | F2 | Strg+S | Vorschau, Übernehmen, Ändern |
 | F3 | | Menü |
-| F4 | | Auswahl zum Feld, Notiz in der Zeiterfassung, Ansicht des Hauptmenüs |
+| F4 | | Auswahl zum Feld, Dateien für einen Beleg, Notiz in der Zeiterfassung, Ansicht des Hauptmenüs |
 | F5 | Strg+R | neu laden |
 | F6 | | neuer Datensatz, neue Zeile, Beleg anhängen |
 | F7 | Strg+F | suchen, filtern, sortieren, Zeitraum, Vorwoche in der Zeiterfassung |
 | S | | nach einer Spalte sortieren, in Listen und Berichten |
 | F8 | Strg+B | weitere Zeilen laden, Zeile entfernen, Folgewoche in der Zeiterfassung |
 | F9 | Strg+A | Aktionen zum Datensatz |
-| F10 | Strg+T | Belege |
+| F10 | Strg+T | Belege, in Masken die Zwischenablage |
 | F11 | Strg+W | alle Felder, technische Ansicht |
 | F12 | Esc | zurück |
 | Strg+G | | Suche überall |
@@ -216,9 +216,15 @@ F9 zeigt zu jedem Datensatz, was mit ihm möglich ist. Dazu gehören Statuswechs
 
 Auf Auslagen aus anderen Tagen als denen des Berichts weist die Vorschau hin, abgelehnt werden sie nicht. Einige dieser Schritte dokumentiert Zoho nur für Entwürfe. Bei einem zurückgeholten oder zurückgewiesenen Bericht sagt die Vorschau deshalb, wo Zoho ablehnen kann. Genehmigen, Zurückweisen und Erstatten von Berichten bleiben in Zoho selbst.
 
-Eine neue Eingangsrechnung beginnt mit den Zeilen der letzten Rechnung des Lieferanten. Nur die Preise sind einzutragen, die Zeile über den Positionen nennt die Vorlage. Die Fälligkeit kommt aus dem Zahlungsziel. Im Feld „Beleg“ steht der Pfad der Datei, angehängt wird sie nach der Buchung in einem zweiten Schritt.
+Eine neue Eingangsrechnung beginnt mit den Zeilen der letzten Rechnung des Lieferanten. Nur die Preise sind einzutragen, die Zeile über den Positionen nennt die Vorlage. Die Fälligkeit kommt aus dem Zahlungsziel.
 
 Eine neue Rechnung beginnt genauso mit der letzten des Kunden: Positionen mit Projekt und Tags, Währung, Betreff, Notiz, Bedingungen und PDF-Vorlage. Preise und Kurs der alten Rechnung bleiben weg. Zusatzfelder kommen nur mit, wenn sie auf den letzten beiden Rechnungen gleich waren, eine Prüfnummer also nicht. Die Vorschau nennt, was nicht übernommen wurde, und auch, was noch wie in der letzten Rechnung dasteht, obwohl es dort neu war, etwa der Monat im Betreff. Erfasste Zeiten rechnet nur Zoho selbst ab.
+
+**Belege:** Eingangsrechnungen, Rechnungen, Ausgaben und Auslagen haben das Feld „Beleg“. Angehängt wird die Datei nach der Buchung in einem zweiten Schritt mit eigener Vorschau. Bei allen anderen Datensätzen und nachträglich hängen F10 oder der Code `8` eine Datei an. Im Feld und bei dieser Frage gibt es drei Wege zur Datei:
+
+- **F4** zeigt Ordner und Dateien, der Cursor steht auf der neuesten Datei. Enter öffnet einen Ordner oder nimmt eine Datei, die Rücktaste geht einen Ordner höher. Tippen grenzt die Liste nach Name oder Datum ein, auch ein Pfad lässt sich eintippen. Die Liste beginnt in dem Ordner, aus dem der letzte Beleg kam, beim ersten Mal in den Downloads. In WSL sind das die Downloads von Windows.
+- **F10** nimmt ein Bildschirmfoto oder ein anderes Bild aus der Zwischenablage, oder eine einzelne Datei, die im Explorer kopiert wurde. Ein Bild wird als PNG-Datei im Exportordner gespeichert und bleibt dort. Unter Windows und in WSL geht das ohne Weiteres, unter Linux braucht es `wl-clipboard` (Wayland) oder `xclip` (X11).
+- **Der Pfad**, getippt oder eingefügt. In WSL gilt auch ein Windows-Pfad.
 
 **Angebote (Liste 1.2):** Ein neues Angebot entsteht als Entwurf. Bleibt die Nummer leer, vergibt Zoho sie, ohne „Gültig bis“ hat das Angebot keine Frist. Wird ein Angebot geändert, das kein Entwurf mehr ist, erinnert die Vorschau daran, dass der Kunde den bisherigen Stand vielleicht kennt. Sind in Zoho Rabatt, Versandkosten oder eine Anpassung eingetragen, zeigt die Vorschau die Summe der Zeilen und überlässt die Endsumme Zoho. Diese Werte bleiben beim Ändern erhalten, ändern lassen sie sich nur in Zoho selbst. Das gilt auch für Rechnungen.
 
@@ -305,7 +311,7 @@ In Zoho erscheint jede Buchung unter dem Benutzer, dem der API-Zugang gehört. W
 | Firmen, Freigaben, Sprache, Ansicht und Ordner | `%APPDATA%\zoho-terminal\config.toml` | `~/.config/zoho-terminal/config.toml` |
 | Zugang, nur ohne Passwortspeicher | `%APPDATA%\zoho-terminal\zugang.json` | `~/.config/zoho-terminal/zugang.json` |
 | Buchungsprotokoll | `%LOCALAPPDATA%\zoho-terminal\protokoll` | `~/.local/state/zoho-terminal/protokoll` |
-| Export und Belege | `Downloads` | `~/Downloads` |
+| Export, gespeicherte Belege, Bilder aus der Zwischenablage | `Downloads` | `~/Downloads` |
 
 Export- und Protokollordner lassen sich in `config.toml` unter `[ordner]` mit `export` und `protokoll` ändern. Das Protokoll enthält Buchungsdaten, aber nie Token oder Zugangsdaten.
 

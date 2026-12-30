@@ -41,6 +41,8 @@ Aus dem Vorbild kommt nur die Bedienung, kein Code.
 | Zu erledigen | `work.py` | was überfällig, bald fällig, nicht verbucht oder ohne Beleg ist, aus den Listen 3.4, 3.6 und 2.10 |
 | Großes Hauptmenü | `ui/desk.py` | zwei Ansichten für große Fenster und die Rechnung, welcher Teil wo steht |
 | Export | `export.py` | Excel und CSV |
+| Dateiauswahl | `files.py`, `FileDialog` in `ui/dialogs.py` | Ordner lesen, Startordner, Dateien für Belege |
+| Zwischenablage | `clipboard.py` | Bild oder kopierte Datei holen |
 | Oberfläche | `ui/` | Textual-Bildschirme |
 | Sprache | `i18n.py`, `english.py` | deutscher Text im Code, englischer im Verzeichnis, Umschaltung im laufenden Programm |
 | Demo | `demo/` | nachgebauter Zoho-Server mit erfundenen Daten, für `--demo` und die Tests |
@@ -63,6 +65,8 @@ Der deutsche Text steht im Code und ist zugleich der Schlüssel für den englisc
 8. **Protokoll vor dem Senden.** Lässt sich die Zeile nicht schreiben, wird nicht gebucht. Token und Zugangsdaten stehen nie darin.
 
 Braucht ein Vorgang zwei Schreibaufrufe, etwa Rechnung und Beleg, bringt der erste Plan den zweiten mit (`Plan.then`). Er entsteht erst aus dem zurückgelesenen Datensatz und durchläuft alle Punkte noch einmal. Nach *abgelehnt* oder *unklar* gibt es keinen zweiten Schritt.
+
+Die Zwischenablage liest das Programm über die PowerShell, die jedes Windows mitbringt. Sie lässt sich auch aus WSL starten, so gibt es für beide nur einen Weg und keine weitere Abhängigkeit. Das Skript kommt ohne doppelte Anführungszeichen aus und antwortet in Base64, damit weder die Kommandozeile noch die Zeichentabelle der Konsole etwas verändert. `Strg+V` ist keine Möglichkeit, weil das Terminal die Taste selbst nimmt und nur Text weitergibt. Ein Bild aus der Zwischenablage liegt danach als Datei im Exportordner und nicht in einem versteckten Ordner: Bricht jemand vor dem zweiten Schritt ab, ist der Beleg noch da. Den zuletzt benutzten Ordner merkt sich eine eigene kleine Datei, denn die Einstellungsdatei enthält auch die Freigaben und wird nur geschrieben, wenn jemand etwas einstellt.
 
 Die Zeiten einer Woche sind für Zoho viele einzelne Einträge, für den Menschen ein Vorgang. Dreißig Vorschauen hintereinander würde niemand mehr lesen. Deshalb fasst `Batch` mehrere Pläne in einer Vorschau zusammen, die jeden Eintrag mit den Stunden vorher und nachher zeigt, und eine Bestätigung gilt für genau diese Einträge. Alles Weitere bleibt je Eintrag: eigene Erlaubnis, Protokoll vor dem Senden, ein Aufruf, Zurücklesen. Beim ersten Eintrag, der abgelehnt oder unklar ist oder abweicht, hält das Programm an. Den Rest sendet es nicht, er steht weiter in der Tabelle und braucht eine neue Vorschau. Gelöscht wird zuletzt, damit ein Abbruch keine Stunden kostet, die in eine andere Zeile wandern sollten. Das Token prüft nur der erste Eintrag mit einem eigenen Abruf, danach leistet das jedes Zurücklesen. Einen unklaren Eintrag sperrt die Tabelle, bis die Woche neu geladen ist, so geht er nicht aus Versehen zweimal hinaus. Für andere Buchungen ist `Batch` nicht gedacht.
 

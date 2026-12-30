@@ -81,6 +81,11 @@ def settings_file() -> Path:
     return _home("config") / "config.toml"
 
 
+def folder_file() -> Path:
+    """Names the folder the last receipt was taken from. Apart from the settings, which also hold the releases."""
+    return _home("state") / "belegordner.txt"
+
+
 @dataclass
 class Settings:
     access: dict[str, str] = field(default_factory=dict)

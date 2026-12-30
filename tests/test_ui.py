@@ -1002,7 +1002,7 @@ async def test_an_invoice_starts_from_the_last_one_of_the_customer(writing, zoho
     subject = ui.screen.query_one("#f-subject_content", Input)
     assert subject.value == "Beratung Monat 13" and ui.screen.query_one("#f-currency", Input).value == "USD"
     ui.screen.query_one("#f-date", Input).value = "1.6.26"
-    ui.screen.query_one("#f-terms", Input).focus()
+    ui.screen.query_one("#f-receipt", Input).focus()
     assert ui.screen.query_one("#f-due_date", Input).value
     await ui.keys("enter")
     assert isinstance(ui.screen, LineDialog) and ui.app.focused.id == "f-description"
