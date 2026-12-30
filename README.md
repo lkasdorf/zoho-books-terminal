@@ -5,7 +5,7 @@
 [![PyPI](https://img.shields.io/pypi/v/zoho-terminal)](https://pypi.org/project/zoho-terminal/)
 [![Tests](https://github.com/lkasdorf/zoho-books-terminal/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/lkasdorf/zoho-books-terminal/actions/workflows/tests.yml)
 
-zoho-terminal is a keyboard-driven terminal user interface (TUI) for the accounting in Zoho Books and the employee expenses in Zoho Expense, for one or several companies. You enter and edit invoices, quotes, bills, expenses, payments and journals, log your hours week by week, match the statement lines of the bank, and read reports such as profit and loss, balance sheet and cash flow. Nothing is booked without a preview and a confirmation.
+zoho-terminal is a keyboard-driven terminal user interface (TUI) for the accounting in Zoho Books and the employee expenses in Zoho Expense, for one or several companies. You enter and edit invoices, quotes, bills, expenses, payments and journals, log your hours week by week and turn them into invoices, match the statement lines of the bank, and read reports such as profit and loss, balance sheet and cash flow. Nothing is booked without a preview and a confirmation.
 
 You drive it with menu numbers, function keys and option codes in front of the rows, modelled on [odoo-terminal](https://github.com/mgielissen/odoo-terminal). It is written in Python with [Textual](https://textual.textualize.io/), uses the official Zoho API, runs on Windows and Linux, and speaks English and German. It is a program for people at the keyboard, not a command line client (CLI) for scripts. A [demo with invented data](https://github.com/lkasdorf/zoho-books-terminal#try-the-demo-without-a-zoho-account) runs without a Zoho account.
 
@@ -150,7 +150,7 @@ Input works the same in both languages. In `05/06/26` the day always comes first
 | Statement lines of the bank | yes | match, book, exclude | undo the match | no, in Zoho itself |
 | Employee expenses in Zoho Expense | yes | yes, into a report that is not submitted | yes, until the report is submitted | no, in Zoho itself |
 | Expense reports in Zoho Expense | yes | yes, also submit and recall | yes, until the report is submitted | yes, until the report is submitted |
-| Hours in the timesheet | yes | yes | yes, until they are invoiced | yes, until they are invoiced |
+| Hours in the timesheet | yes | yes, also as an invoice | yes, until they are invoiced | yes, until they are invoiced |
 | Users | yes | no, in Zoho itself | activate and deactivate only | no, in Zoho itself |
 | Everything else in the menu | yes | no | no | no |
 
@@ -218,7 +218,7 @@ Expenses from other days than those of the report are pointed out but not refuse
 
 A new bill starts with the lines of the vendor's last bill. You only enter the prices, and the line above the items names the source. The due date comes from the payment terms.
 
-A new invoice starts the same way with the customer's last one: items with project and tags, currency, subject, note, terms and PDF template. Prices and exchange rate of the old invoice are left out. Custom fields are only taken over if they were the same on the last two invoices, so a verification number is not. The preview names what was not taken over, and also what still reads as in the last invoice although it was new there, such as the month in the subject. Logged time can only be billed in Zoho itself.
+A new invoice starts the same way with the customer's last one: items with project and tags, currency, subject, note, terms and PDF template. Prices and exchange rate of the old invoice are left out. Custom fields are only taken over if they were the same on the last two invoices, so a verification number is not. The preview names what was not taken over, and also what still reads as in the last invoice although it was new there, such as the month in the subject. For recorded hours there is menu entry 5.5.
 
 **Receipts:** bills, invoices, expenses and employee expenses have the field “Receipt”. The file is attached after the booking in a second step with its own preview. For all other records, and later on, F10 or code `8` attaches a file. There are three ways to name it, in the field as well as in that question:
 
@@ -257,6 +257,16 @@ Nothing is sent while you type, and what is not booked yet is yellow. F2 shows a
 
 Invoiced hours are grey and locked. If an entry has begin and end in Zoho, new hours take their place, and the preview says so. The timer and the approval of hours stay in Zoho itself.
 
+**Invoice hours (5.5):** turns the open hours of a customer into the lines of an invoice. The menu entry first shows the customers with open hours, F9 on a customer (1.6) or a project (5.1) goes straight to theirs. Then choose the days and how the hours are split: one line per task, person, project or entry. Below you see at once how many hours, entries and lines that makes, and the sum. The invoice form opens with these lines, and everything in it can be changed except the customer and the project of a line.
+
+- **Price:** the rate that the project has in Zoho, for its hours, the task or the person. Hours with different rates never share a line. If Zoho names no rate, the price stays empty and has to be entered. A project with a fixed price becomes one line without a price, because Zoho does not say how much of it has been invoiced already.
+- **Text:** the line has the name of project and task or person and the first and last day, in the language of the program. The notes of the entries are added only if you choose so, because they are often not meant for the customer.
+- **Everything else** comes from the customer's last invoice, as with any new invoice. Account, tax and tags are taken over if its lines agree on them.
+
+The hours of all users count, but not those that are marked as not billable or whose timer is still running. The preview names the hours of each line and warns if you have changed the quantity, left hours out or if a tax is missing. Right before sending, the program checks that no entry has been changed or invoiced in the meantime. Afterwards it checks that Zoho lists each one as invoiced. Zoho does not document what becomes of the hours when their invoice is voided or deleted, so look into 5.5 before you invoice them again.
+
+Up to the form this costs one Zoho request per 200 open entries, one per project and up to three for the last invoices. The two checks take one each.
+
 **T accounts:** below its lines a journal shows one T for each account, debit on the left and credit on the right, while you enter it, in the preview and in the view of a booked journal. The T's hold only the amounts of this journal, not the balances of the accounts.
 
 **Journals for the next month (code `N` in list 4.1, or F9):** put `N` in front of all journals that are booked again in the new month, then press Enter. The program asks for the month once and then opens each journal filled in, with its own preview and confirmation. F12 skips one and goes on to the next. The end of a month stays the end of a month, otherwise the day stays. In reference, note and line texts the month moves along, for example `November 26`, `11/2026` or `2026-11`. Full dates and other months stay as they are, and the preview names the fields that still contain one.
@@ -276,7 +286,7 @@ The main menu shows the balance of bank and cash at the end of each of the last 
 **Large window:** from about 180 by 44 characters the main menu also shows what is waiting: overdue invoices and bills, bills due within 14 days, open statement lines and missing receipts, each with number, sum per currency and oldest date. A click opens the list with these rows. There are two views, and F4 or menu entry 8.7 switches between them:
 
 - The first one has the menu in two columns, one table with all figures, the due dates and the chart, in a wide window also the open statement lines. In a very high window a free line separates the entries.
-- The second one has the menu in one narrow column, the figures in large digits, two or three lists and the chart. It needs about 200 by 75 characters. If the window is too small for it, the first one appears.
+- The second one has the menu in one narrow column, the figures in large digits, two or three lists and the chart. It needs about 200 by 76 characters. If the window is too small for it, the first one appears.
 
 The choice is saved (`ansicht = "menue"` or `"uebersicht"` in `config.toml`). A smaller font in the terminal, usually Ctrl and minus, makes room for more, a larger one makes the menu easier to read. The figures cost additional Zoho requests for each opening, 8 with the books of the demo and more with many bank accounts or receipts. After a booking they are loaded again.
 
@@ -319,7 +329,7 @@ The access token is in `%LOCALAPPDATA%\zoho-terminal\zoho_token.json` or `~/.loc
 
 ## Limits of this version
 
-Everything is tested against the simulated server. With the real Zoho, sign-in and reading are in daily use, and the guided setup has been run successfully for Zoho Books, so far only in the region `zoho.com`. Writing was tried there once in Zoho Books, on 2026-12-30 with one small booking of each kind: contacts, bills, expenses, receipts, quotes, invoices, credits, payments, a journal and a transfer, including sending quotes and invoices by email, applying and refunding credits, changing payments and a transfer, and deleting. Recurring invoices, bills and expenses were entered and deleted, a recurring bill also changed, stopped and resumed. Bank matching (3.6) was tried with a separate account and an imported statement: matching, booking from a line, excluding, opening again and undoing. On 2026-12-31 an entry in the timesheet and an expense in a draft report of Zoho Expense were booked. Not tried there yet are changing and deleting hours, changing and stopping recurring invoices and expenses, owner drawings and payments made that are booked straight from a statement line, changing employee expenses, employee expenses that the company paid, voiding, reminders, emailing credit notes, managing users, entering, filling and submitting reports in Zoho Expense, the guided setup with Zoho Expense and the other regions. The least certain part is uploading receipts to Zoho Expense.
+Everything is tested against the simulated server. With the real Zoho, sign-in and reading are in daily use, and the guided setup has been run successfully for Zoho Books, so far only in the region `zoho.com`. Writing was tried there once in Zoho Books, on 2026-12-30 with one small booking of each kind: contacts, bills, expenses, receipts, quotes, invoices, credits, payments, a journal and a transfer, including sending quotes and invoices by email, applying and refunding credits, changing payments and a transfer, and deleting. Recurring invoices, bills and expenses were entered and deleted, a recurring bill also changed, stopped and resumed. Bank matching (3.6) was tried with a separate account and an imported statement: matching, booking from a line, excluding, opening again and undoing. On 2026-12-31 an entry in the timesheet and an expense in a draft report of Zoho Expense were booked. Not tried there yet are changing and deleting hours, invoicing hours, changing and stopping recurring invoices and expenses, owner drawings and payments made that are booked straight from a statement line, changing employee expenses, employee expenses that the company paid, voiding, reminders, emailing credit notes, managing users, entering, filling and submitting reports in Zoho Expense, the guided setup with Zoho Expense and the other regions. The least certain part is uploading receipts to Zoho Expense.
 
 If you book with it, check the result in Zoho itself. The program comes without any warranty, see the [license](https://github.com/lkasdorf/zoho-books-terminal/blob/main/LICENSE).
 

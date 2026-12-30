@@ -51,6 +51,7 @@ HELP = {
   F9  Andere Woche, abrechenbar, eine Notiz für alle Tage, anderer Benutzer
   F2 bucht alles, was gelb ist, mit einer Vorschau und einer Bestätigung. Grau ist abgerechnet.
   5.4 25.12. im Menü öffnet die Woche mit diesem Tag.
+  5.5 macht aus offenen Stunden eine Rechnung, ebenso F9 an einem Kunden oder Projekt.
 
 [b]Buchen[/b]
   Das Programm startet im Lesemodus. 8.2 schaltet den Schreibmodus ein, wenn die Firma auf diesem
@@ -108,6 +109,7 @@ HELP = {
   F9  Another week, billable, one note for all days, another user
   F2 books everything that is yellow, with one preview and one confirmation. Grey is invoiced.
   5.4 25.12. in the menu opens the week with that day.
+  5.5 turns open hours into an invoice, and so does F9 on a customer or a project.
 
 [b]Booking[/b]
   The program starts in read mode. 8.2 turns on write mode if the company is released for writing

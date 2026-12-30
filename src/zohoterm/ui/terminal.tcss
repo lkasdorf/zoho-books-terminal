@@ -88,6 +88,8 @@ ModalScreen { align: center middle; background: $background 60%; }
 .box.tall OptionList { height: 1fr; max-height: 100%; }
 FileDialog OptionList { text-wrap: nowrap; text-overflow: ellipsis; }
 
+#worth { height: auto; margin-top: 1; color: $accent; }
+
 #week-head { height: 1; color: $accent; text-style: bold; }
 #week { height: auto; max-height: 70%; }
 #week-sums { height: auto; background: $panel; }

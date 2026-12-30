@@ -31,6 +31,7 @@ It copies what is known about the real one:
 - hours are worked on a task of the project, a change replaces the entry, and one with hours forgets begin and end
 - hours have no time of their last change, a blank stands where begin and end are not known, and the list of projects
   leaves out their tasks
+- an invoice names the hours it bills in time_entry_ids of its lines, and those then say "invoiced" and name it
 - a recurring expense has its one line as "line_item", a time behind its days, and a blank for a day it does not have
 What Zoho does with a credit that is already set off when it is deleted or voided is a guess, and so are
 the choice of bookings it suggests for a line and what it says when they do not add up. The same goes for a
@@ -40,7 +41,9 @@ For recurring ones it is a guess that their records name the status, how often t
 the account it is paid from, and what Zoho says to a second one of the same name. Nothing is ever created here.
 For reports it is a guess that a change without their expenses empties them, that Zoho picks the usual approver if none
 is named, that an expense cannot be moved straight from one report to another, and what counts as a violation.
-That invoiced hours can be neither changed nor deleted is a guess, and so is what Zoho says then.
+That invoiced hours can be neither changed nor deleted is a guess, and so is what Zoho says then. The same goes for
+a draft that already takes its hours, for what Zoho refuses among them, and for hours that are open again once their
+invoice drops them, is voided or is deleted.
 Faults can be switched on for the tests, see Fault.
 """
 
@@ -567,6 +570,8 @@ class Books:
         if path in OFFSETS:
             self._must_be_whole(path, record)
             self._release(path, record)
+        if path == "invoices":
+            self._bill_hours([], record_id)
         if path == "expensereports":
             if record["status"] not in ("draft", "rejected"):
                 raise Refusal(400, 3011, f"This report is {record['status']}. It cannot be deleted.")
@@ -615,6 +620,8 @@ class Books:
         }[action]
         if path in OFFSETS and action == "void":
             self._release(path, record)
+        if path == "invoices" and action == "void":
+            self._bill_hours([], record_id)
         if path in ("bills", "invoices", "estimates", *OFFSETS) and action != "void":
             self._settle(path, record)
         record["last_modified_time"] = self._stamp()
@@ -1027,6 +1034,8 @@ class Books:
             if row is not old and row[number] == body[number] and row[f"{party}_id"] == body[f"{party}_id"]:
                 raise Refusal(400, 13011, f"{body[number]} has already been used.")
         quote = self._quote_behind(body) if path == "invoices" and old is None else None
+        invoice_id = (old or {}).get("invoice_id", str(self.next_id))  # create() has counted already
+        hours = self._hours_behind(body, invoice_id) if path == "invoices" else []
         net, tax = self._lines(body, "rate", account=SALES if party == "customer" else "")
         paid = round(old["total"] - old["balance"], 2) if old else 0.0
         body.update(
@@ -1049,6 +1058,8 @@ class Books:
         self._settle(path, body)
         if quote:
             quote.update(status="invoiced", last_modified_time=self._stamp())
+        if path == "invoices":
+            self._bill_hours(hours, invoice_id)
         return body
 
     @staticmethod
@@ -1060,6 +1071,28 @@ class Books:
             tax = round(tax * (1 - off / net), 2)
         more = _num(body.get("shipping_charge")) + _num(body.get("adjustment"))
         return {"sub_total": net, "tax_total": tax, "total": round(net - off + tax + more, 2)}
+
+    def _hours_behind(self, body: dict, invoice_id: str) -> list[dict]:
+        """The entries of the timesheet an invoice bills: those of its customer, and none twice."""
+        out: list[dict] = []
+        for line in body.get("line_items") or []:
+            for number in line.get("time_entry_ids") or []:
+                self._known(HOURS, number, "Time entry")
+                entry = self.table("books", HOURS)[number]
+                fits = entry["customer_id"] == body["customer_id"] and entry["is_billable"] and entry not in out
+                fits = fits and line.get("project_id") in (None, "", entry["project_id"])
+                if not fits or (entry["billed_status"] == "invoiced" and entry["invoice_id"] != invoice_id):
+                    raise Refusal(400, 4, "Invalid value passed for time_entry_ids")
+                out.append(entry)
+        return out
+
+    def _bill_hours(self, hours: list[dict], invoice_id: str) -> None:
+        """These entries are on this invoice, and no others."""
+        for entry in self.table("books", HOURS).values():
+            if entry["invoice_id"] == invoice_id:
+                entry.update(billed_status="unbilled", invoice_id="")
+        for entry in hours:
+            entry.update(billed_status="invoiced", invoice_id=invoice_id)
 
     def _quote_behind(self, body: dict) -> dict | None:
         """The quote an invoice is made from. The invoice must be for the same customer and only once."""
@@ -2175,6 +2208,7 @@ class _Handler(BaseHTTPRequestHandler):
                 shown(entry)
                 for entry in books.table("books", HOURS).values()
                 if first <= entry["log_date"] <= last
+                and params.get("filter_by") in (None, "Date.All", f"Status.{entry['billed_status'].capitalize()}")
                 and all(params.get(key, "") in ("", entry[key]) for key in ("user_id", "project_id"))
             ]
             rows.sort(key=lambda entry: entry["log_date"], reverse=True)

@@ -94,6 +94,7 @@ LABELS = {
     "log_time": "Stunden",
     "is_billable": "Abrechenbar",
     "timesheet_custom_fields": "Zusatzfelder",
+    "time_entry_ids": "Erfasste Zeiten",
 }
 
 
@@ -141,6 +142,15 @@ class Source:
 
 
 @dataclass(frozen=True)
+class Taken:
+    """Many records that a new one uses up, such as the hours on an invoice. None of them may be used twice."""
+
+    name: str
+    ready: Callable[[ZohoClient], str]  # asked right before sending: what speaks against it, or ""
+    look: Callable[[ZohoClient, str], str]  # asked afterwards with the new id: which do not show it, or ""
+
+
+@dataclass(frozen=True)
 class Traced:
     """What Zoho shows of a request whose answer names no record."""
 
@@ -176,6 +186,7 @@ class Plan:
     # the next booking, made from the record this one left; it gets its own preview and confirmation
     then: Callable[[dict], Plan] | None = None
     source: Source | None = None  # what the new record is made from
+    taken: Taken | None = None  # what it uses up
     entries: tuple[Entry, ...] = ()  # of a journal, shown as T accounts
     trace: Trace | None = None
 
@@ -476,8 +487,9 @@ class Gate:
             known += [key for key in ("balance",) if key in before and key in now]
             if any(now.get(key) != before.get(key) for key in ("status", *known)):
                 raise GateError(t("{} wurde in Zoho inzwischen geändert. Bitte neu laden.", source.name))
-        if plan.trace and (problem := plan.trace.ready(self.client)):
-            raise GateError(problem)
+        for asked in (plan.taken, plan.trace):
+            if asked and (problem := asked.ready(self.client)):
+                raise GateError(problem)
 
     @staticmethod
     def _moved_on(plan: Plan, now: dict) -> bool:
@@ -516,6 +528,8 @@ class Gate:
                 outcome.check = t("nicht prüfbar, bitte in Zoho nachsehen")
             if plan.source:
                 self._read_source(plan.source, outcome)
+            if plan.taken:
+                self._read_taken(plan.taken, outcome)
         except Exception as exc:  # the request is out: whatever Zoho answers now must not hide its result
             outcome.check = t("Zurücklesen fehlgeschlagen: {}", exc or type(exc).__name__)
 
@@ -564,6 +578,21 @@ class Gate:
             outcome.check += "; " + (
                 t("{} zeigt keine Buchung", source.name) if found else t("{} zeigt die Buchung", source.name)
             )
+
+    def _read_taken(self, taken: Taken, outcome: Outcome) -> None:
+        """Whether everything the new record uses up says so. After a lost answer that is a hint too."""
+        problem = taken.look(self.client, outcome.record_id)
+        if outcome.status != BOOKED:
+            outcome.check += "; " + (problem or t("{} zeigen die Buchung", taken.name))
+            return
+        for seconds in LATE:  # Zoho has said yes, but its lists can be a moment behind
+            if not problem:
+                return
+            time.sleep(self.client.pause * seconds)
+            problem = taken.look(self.client, outcome.record_id)
+        if problem:
+            outcome.differences.append(problem)
+            outcome.check = t("weicht ab")
 
 
 _SPACES = re.compile(r"[\s\-_/.]+")

@@ -85,8 +85,18 @@ def _said(value) -> str:
     return " ".join(str(value or "").split())
 
 
-def _billable(entry: dict) -> bool:
+def is_billable(entry: dict) -> bool:
     return bool(entry.get("is_billable", True))
+
+
+def is_billed(entry: dict) -> bool:
+    """Whether an invoice has this time already."""
+    return bool(_text(entry.get("invoice_id"))) or entry.get("billed_status") in ("invoiced", "billed")
+
+
+def is_running(entry: dict) -> bool:
+    """Whether a timer in Zoho still counts it."""
+    return bool(_text(entry.get("timer_started_at")))
 
 
 @dataclass
@@ -108,9 +118,9 @@ class Cell:
         if self.lost:
             return t("Was Zoho hier gespeichert hat, ist nicht geklärt. F5 lädt die Woche neu")
         entry = self.entry or {}
-        if _text(entry.get("invoice_id")) or entry.get("billed_status") in ("invoiced", "billed"):
+        if is_billed(entry):
             return t("Diese Zeit ist schon abgerechnet und lässt sich nicht mehr ändern")
-        if _text(entry.get("timer_started_at")):
+        if is_running(entry):
             return t("Hier läuft in Zoho eine Stoppuhr. Bitte dort zuerst anhalten")
         return ""
 
@@ -133,7 +143,7 @@ class Row:
             _text(entry.get("customer_name")),
             str(entry.get("task_id") or ""),
             _text(entry.get("task_name")),
-            _billable(entry),
+            is_billable(entry),
         )
 
     @property
@@ -162,7 +172,7 @@ class Row:
         found = {
             "Stunden": cell.minutes != minutes_of(entry),
             "Notiz": _said(cell.notes) != _said(entry.get("notes")),
-            "Abrechenbar": self.billable != _billable(entry),
+            "Abrechenbar": self.billable != is_billable(entry),
         }
         return [t(name) for name, different in found.items() if different]
 
@@ -228,7 +238,7 @@ class Week:
                 _text(project.data.get("customer_name")),
                 task.id,
                 task.label,
-                _billable(task.data),
+                is_billable(task.data),
             )
         )
         return len(self.rows) - 1
@@ -310,12 +320,12 @@ def _body(week: Week, change: Change) -> dict:
     return body
 
 
-def _same(entry: dict, now: dict) -> bool:
-    """Whether the single record still says what the week was loaded with."""
+def same_entry(entry: dict, now: dict) -> bool:
+    """Whether an entry still says what it said when it was loaded."""
 
     def essence(row: dict) -> tuple:
         words = (_said(row.get(key)) for key in ("project_id", "task_id", "log_date", "notes", "billed_status"))
-        return *words, minutes_of(row), _billable(row)
+        return *words, minutes_of(row), is_billable(row)
 
     return essence(entry) == essence(now)
 
@@ -323,7 +333,7 @@ def _same(entry: dict, now: dict) -> bool:
 def _fetch(client: ZohoClient, entry: dict) -> dict:
     body = client.get(TARGET.path.format(id=entry[TARGET.id_field]), essential=True)
     now = booked_record(body, TARGET)
-    if not _same(entry, now):
+    if not same_entry(entry, now):
         day = show_date(entry.get("log_date"))
         raise InputError(t("Die Zeit vom {} wurde in Zoho inzwischen geändert. F5 lädt die Woche neu", day))
     return now

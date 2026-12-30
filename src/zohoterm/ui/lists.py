@@ -77,6 +77,7 @@ from .booking import (
     form_screen,
 )
 from .dialogs import MenuDialog, QueryDialog
+from .hours import bill_hours
 
 SOON = 7  # days
 SUMMED = ("total", "amount", "balance", "total|amount", "in", "out")
@@ -656,6 +657,8 @@ class RecordActions:
             out.append(("7", t(CODES["7"])))
         if module.key == "estimates" and row.get("status") != "invoiced":
             out.append(("R", t(CODES["R"])))
+        if module.key in ("customers", "projects"):
+            out.append(("hours", t("Stunden abrechnen")))
         if module.key == "invoices" and (unpaid(row) or not row):
             out.append(("9", t("Zahlungserinnerung senden")))
         # among the bookings of the bank only what has a form here belongs to this list
@@ -708,6 +711,8 @@ class RecordActions:
                 self.app.push_screen(ListScreen(LISTS["banklines"], Query(text=str(row["account_name"]))), after)
             elif code == "line":
                 self.app.open_line(row, after, new=True)
+            elif code == "hours":
+                bill_hours(self, after, **{module.id_field: str(row[module.id_field])})
             elif code in ("exclude", "restore", "release"):
                 self.change_line(code, module, row, after)
             elif code:
