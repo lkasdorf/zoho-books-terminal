@@ -13,6 +13,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - A quote can be converted to an invoice, with code R in list 1.2 or with F9. Lines, prices, currency and subject come from the quote, note, terms and template from the customer's last invoice. The preview warns if the quote is not accepted or if the lines differ from it. Afterwards the program checks that Zoho lists the quote as invoiced.
 - The view of a quote shows net, tax, exchange rate, subject, note and whether it was sent by email.
 
+### Changed
+
+- The README installs the program from [PyPI](https://pypi.org/project/zoho-terminal/).
+
 ### Fixed
 
 - Editing an invoice with a discount, shipping charge or adjustment showed a total without them in the preview. Now the preview names them, shows the sum of the lines and says that Zoho works out the total.
