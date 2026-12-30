@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-30
+
 ### Added
 
 - Recurring invoices, bills and expenses can be entered, edited, copied and deleted in lists 1.5, 2.7 and 2.8. The preview says in words how often they come back, and names what Zoho will do by itself from then on.
@@ -200,7 +202,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - Start in read mode. Every booking is preceded by a preview, a search for duplicates and a typed confirmation. It is sent exactly once, then read back, and everything is logged.
 - Logins come from Proton Pass only and are never stored.
 
-[Unreleased]: https://github.com/lkasdorf/zoho-books-terminal/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/lkasdorf/zoho-books-terminal/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/lkasdorf/zoho-books-terminal/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/lkasdorf/zoho-books-terminal/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/lkasdorf/zoho-books-terminal/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/lkasdorf/zoho-books-terminal/compare/v0.3.0...v0.4.0
