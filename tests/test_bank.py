@@ -1,5 +1,6 @@
 """The lines of the bank: matched, booked, excluded and taken back, against the rebuilt Zoho."""
 
+from dataclasses import replace
 from decimal import Decimal
 
 import pytest
@@ -33,7 +34,7 @@ from zohoterm.ui.booking import LineDialog, PreviewScreen
 from zohoterm.ui.dialogs import MenuDialog
 from zohoterm.ui.lists import ListScreen, RecordScreen
 from zohoterm.values import InputError
-from zohoterm.writes import BOOKED, REFUSED, UNCLEAR, GateError
+from zohoterm.writes import BOOKED, REFUSED, UNCLEAR, GateError, Traced
 
 OPEN = "Status.Uncategorized"
 WAYS = {way.form.key: way for way in OUT} | {f"{way.form.key}_in": way for way in IN}
@@ -119,6 +120,21 @@ def test_a_suggestion_is_matched_and_read_back(writer, zoho):
     with pytest.raises(GateError, match="nicht mehr offen"):  # somebody was faster
         book(writer, plan)
     assert len(zoho.writes()) == 1
+
+
+@pytest.mark.parametrize("late, found", [(1, True), (2, True), (3, False)])
+def test_the_lists_of_zoho_may_be_a_moment_behind(writer, zoho, late, found):
+    line = waiting(writer, "9001")
+    plan = match_plan(line, [r for r in suggestions(writer.client, line) if r["is_best_match"]], writer.company)
+    asked = []
+
+    def look(client):
+        asked.append(client)
+        return Traced(False, "fehlt noch") if len(asked) <= late else plan.trace.look(client)
+
+    outcome = book(writer, replace(plan, trace=replace(plan.trace, look=look)))
+    assert outcome.status == BOOKED and outcome.differences == ([] if found else ["fehlt noch"])
+    assert len(asked) == min(late + 1, 3) and len(zoho.writes()) == 1  # read again, never sent again
 
 
 def test_several_bookings_for_one_line(writer):

@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Fixed
 
+- After matching a statement line the program could report a difference although all was well, because the lists of Zoho were a moment behind. It now reads them again, up to twice within six seconds, before it says so.
 - Zoho refused to change the amount of a payment received ("The amount entered for individual invoice(s) exceeds the total payment the customer has made", code 24015). The program now names the entry behind each invoice, as it already did for the bills of a payment made.
 - A line of a vendor credit without a text is now pointed out before the preview. Zoho refuses such a line ("Item name or description is mandatory", code 12020).
 
