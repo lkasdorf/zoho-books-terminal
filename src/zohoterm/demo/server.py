@@ -11,6 +11,10 @@ It copies what is known about the real one:
 - the record of a credit note lacks the net sum, the kind of its prices, whether it was mailed and
   last_modified_time, its list has the last two; the mail of one comes as a list with one entry
 - a credit goes to invoices or bills by amount_applied only, and never more than is open on either side
+- what is left of a credit is refunded below it; for a credit note Zoho wants from_account_id and then names neither
+  the account nor the rate, for a vendor credit it wants account_id and names both
+- the list of refunds has amount_bcy and amount_fcy, that of credit notes no amount
+- only the record of a vendor credit names its refunds, and a credit with a refund cannot be deleted
 - the list of vendor credits takes no vendor_id, and they have neither mails nor files
 - the record of a movement on a bank account lacks last_modified_time
 - an expense in Zoho Expense changes only in the fields that are sent, and not at all once its report is submitted
@@ -19,7 +23,8 @@ It copies what is known about the real one:
 - uncategorize wants the number of the line, and it deletes the booking that was made from the line
 What Zoho does with a credit that is already set off when it is deleted or voided is a guess, and so are
 the choice of bookings it suggests for a line and what it says when they do not add up. The same goes for a
-booking that has a line behind it and is changed: here the line stays with it.
+booking that has a line behind it and is changed: here the line stays with it. That a credit with a refund
+cannot be voided either is a guess too, and so is how a refund is called among the movements of the bank.
 Faults can be switched on for the tests, see Fault.
 """
 
@@ -146,6 +151,20 @@ OFFSETS = {
     "creditnotes": Offset("invoice", "customer", "creditnote_number", "invoices", "creditnote_invoice_id"),
     "vendorcredits": Offset("bill", "vendor", "vendor_credit_number", "bills_credited", "vendor_credit_bill_id"),
 }
+
+
+@dataclass(frozen=True)
+class Refund:
+    """The names of a refund: around it and in front of its id, and for the account in a request."""
+
+    name: str
+    account: str
+
+
+REFUNDS = {
+    "creditnotes": Refund("creditnote_refund", "from_account_id"),
+    "vendorcredits": Refund("vendor_credit_refund", "account_id"),
+}
 SEARCHED = (
     "invoice_number",
     "bill_number",
@@ -218,6 +237,7 @@ class Books:
         self.store: dict[tuple[str, str], dict[str, dict]] = {}
         ids = {(m.product, m.path): m.id_field for m in MODULES.values()}
         ids[("books", "settings/fields")] = "field_id"
+        ids |= {("books", f"{path}/refunds"): f"{refund.name}_id" for path, refund in REFUNDS.items()}
         self.ids = ids
         sources = [("books", data.books(company, today))]
         if company == "muster":
@@ -502,8 +522,13 @@ class Books:
         if path in ("vendorpayments", "customerpayments"):
             self._give_back(path, record, record_id)
         if path in OFFSETS:
+            self._must_be_whole(path, record)
             self._release(path, record)
         del self.table(product, path)[record_id]
+        self._let_go(record_id)
+
+    def _let_go(self, record_id: str) -> None:
+        """The lines of the bank behind a booking that is gone wait again."""
         for link in [link for link in self.booked if link[1] == record_id]:
             number = self.booked.pop(link)
             if not self._links(number):
@@ -522,6 +547,8 @@ class Books:
 
     def set_status(self, path: str, record_id: str, action: str) -> None:
         record = self.record("books", path, record_id)
+        if path in OFFSETS and action == "void":
+            self._must_be_whole(path, record)
         record["status"] = {
             "open": "open",
             "void": "void",
@@ -572,10 +599,14 @@ class Books:
 
     def _move(self, path: str, credit: dict, paid: dict, amount: float) -> None:
         """This much from the credit to the invoice or bill, or back if it is negative."""
-        for kind, record in ((path, credit), (OFFSETS[path].doc + "s", paid)):
-            record["balance"] = round(record["balance"] - amount, 2)
-            self._settle(kind, record)
-            record["last_modified_time"] = self._stamp()
+        self._use(path, credit, amount)
+        self._use(OFFSETS[path].doc + "s", paid, amount)
+
+    def _use(self, path: str, record: dict, amount: float) -> None:
+        """This much less is open there."""
+        record["balance"] = round(record["balance"] - amount, 2)
+        self._settle(path, record)
+        record["last_modified_time"] = self._stamp()
 
     def undo(self, path: str, credit: dict, row_id: str) -> None:
         offset = OFFSETS[path]
@@ -589,6 +620,77 @@ class Books:
     def _release(self, path: str, credit: dict) -> None:
         for row in list(credit[OFFSETS[path].entries]):
             self.undo(path, credit, row[OFFSETS[path].row_id])
+
+    # --- refunds of credits ---
+
+    def refunds(self, path: str, credit: dict | None = None) -> list[dict]:
+        """The refunds of one credit, or of all of them."""
+        module = MODULES[path]
+        rows = self.table("books", f"{path}/refunds").values()
+        return [r for r in rows if credit is None or r[module.id_field] == credit[module.id_field]]
+
+    def _must_be_whole(self, path: str, credit: dict) -> None:
+        if self.refunds(path, credit):
+            raise Refusal(400, 12005, "Refunds are recorded for this credit. Delete them first.")
+
+    def refund(self, path: str, credit: dict, body: dict, old: dict | None = None) -> dict:
+        """Pay out what is left of a credit note, or take in what is left of a vendor credit."""
+        names, module, party = REFUNDS[path], MODULES[path], OFFSETS[path].party
+        if not old and credit["status"] != "open":
+            raise Refusal(400, 12001, f"Only an open {COUNTED[path].lower()} can be refunded.")
+        self._must(body, "date", "amount", names.account)
+        account, amount = str(body[names.account]), round(_num(body["amount"]), 2)
+        self._known("chartofaccounts", account, "Account")
+        had = old["amount"] if old else 0.0
+        if amount <= 0:
+            raise Refusal(400, 4, "Invalid value passed for amount")
+        if amount > credit["balance"] + had + 0.005:
+            raise Refusal(400, 12006, "The refund amount is more than the credits available.")
+        self.next_id += 0 if old else 1
+        id_field = f"{names.name}_id"
+        refund = {
+            id_field: old[id_field] if old else str(self.next_id),
+            module.id_field: credit[module.id_field],
+            module.name_field: credit[module.name_field],
+            "customer_name": credit[f"{party}_name"],
+            "contact_id": credit[f"{party}_id"],
+            "date": body["date"],
+            "refund_mode": body.get("refund_mode", ""),
+            "reference_number": body.get("reference_number", ""),
+            "description": body.get("description", ""),
+            "amount": amount,
+            "exchange_rate": _num(body.get("exchange_rate")) or credit["exchange_rate"],
+            "account_id": account,
+            "account_name": self._name("chartofaccounts", account, "account_name"),
+        }
+        self.table("books", f"{path}/refunds")[refund[id_field]] = refund
+        self._use(path, credit, round(amount - had, 2))
+        return refund
+
+    def undo_refund(self, path: str, credit: dict, refund: dict) -> None:
+        refund_id = refund[f"{REFUNDS[path].name}_id"]
+        del self.table("books", f"{path}/refunds")[refund_id]
+        self._let_go(refund_id)
+        self._use(path, credit, -refund["amount"])
+
+    @staticmethod
+    def refund_row(path: str, refund: dict) -> dict:
+        """A refund as the lists name it: what it comes to in both currencies, but not from which account."""
+        left_out = ("exchange_rate", "account_id", "account_name", "contact_id")
+        row = {k: v for k, v in refund.items() if k not in left_out}
+        if path == "creditnotes":
+            del row["amount"]
+        bcy = round(refund["amount"] * refund["exchange_rate"], 2)
+        return {**row, "amount_bcy": bcy, "amount_fcy": refund["amount"]}
+
+    def refund_record(self, path: str, refund: dict) -> dict:
+        """One refund. Of a credit note neither the account nor the rate is named."""
+        left_out = ("exchange_rate", "account_id", "account_name") if path == "creditnotes" else ("customer_name",)
+        named = {k: v for k, v in refund.items() if k not in (*left_out, "contact_id", MODULES[path].name_field)}
+        if path == "creditnotes":
+            return named
+        number = self.booked.get((refund["account_id"], refund["vendor_credit_refund_id"]), "")
+        return {**named, "imported_transactions": self.imported(number)}
 
     @staticmethod
     def entries(path: str, credit: dict) -> dict:
@@ -941,7 +1043,7 @@ class Books:
             raise Refusal(400, 13011, f"{number} has already been used.")
         net, tax = self._lines(body, "rate", account=SALES if party == "customer" else "")
         entries = (old or {}).get(offset.entries, [])
-        used = round(sum(r["amount"] for r in entries), 2)
+        used = round(sum(r["amount"] for r in (*entries, *(self.refunds(path, old) if old else ()))), 2)
         sums = self._total(body, net, tax)
         if sums["total"] < used - 0.005:
             raise Refusal(400, 12004, "The total is less than the credits already applied.")
@@ -1216,6 +1318,15 @@ class Books:
                     r[offset.number],
                     r[f"{offset.party}_name"],
                     [(due, sign * r["total"]), *parts, ("A3020", -sign * r["tax_total"])],
+                )
+            for r in self.refunds(path):
+                post(
+                    r,
+                    r["date"],
+                    REFUNDS[path].name,
+                    r[offset.number],
+                    r["customer_name"],
+                    [(due, -sign * r["amount"]), (r["account_id"], sign * r["amount"])],
                 )
         for r in self.table("books", "expenses").values():
             share = r["sub_total"] / (sum(_num(ln["amount"]) for ln in r["line_items"]) or 1)
@@ -1651,6 +1762,10 @@ class _Handler(BaseHTTPRequestHandler):
                 return 201, {**ok, **answer}, ""
             raise Refusal(405, 5, "Method not allowed")
         record_id, action = rest[0], "/".join(rest[1:])
+        if module.path in REFUNDS and record_id == "refunds" and self.command == "GET" and not action:
+            wanted = params.get("customer_id", "")
+            rows = [r for r in books.refunds(module.path) if wanted in ("", r["contact_id"])]
+            return 200, {**ok, **self._refund_list(books, module.path, rows, params)}, ""
         record = books.record(product, module.path, record_id)
         if self.command == "GET" and not action:
             if params.get("accept") == "pdf":
@@ -1681,6 +1796,8 @@ class _Handler(BaseHTTPRequestHandler):
             return 200, {**ok, "message": "Your credit note has been sent."}, ""
         if module.path in OFFSETS and action.split("/")[0] == OFFSETS[module.path].doc + "s":
             return self._offsets(books, module.path, record, action.partition("/")[2], body or {}, ok)
+        if module.path in REFUNDS and action.split("/")[0] == "refunds":
+            return self._refunds(books, module.path, record, action.partition("/")[2], params, body or {}, ok)
         if module.path == "invoices" and action == "paymentreminder":
             if self.command == "GET":
                 return 200, {**ok, "data": books.reminder_draft(record)}, ""
@@ -1758,6 +1875,31 @@ class _Handler(BaseHTTPRequestHandler):
             return 200, {**ok, "message": "Credits applied have been deleted."}, ""
         raise Refusal(405, 5, "Method not allowed")
 
+    def _refund_list(self, books: Books, path: str, rows: list[dict], params: dict) -> dict:
+        shown = [books.refund_row(path, r) for r in sorted(rows, key=lambda r: r["date"], reverse=True)]
+        return self._page(shown, f"{REFUNDS[path].name}s", params)
+
+    def _refunds(
+        self, books: Books, path: str, credit: dict, refund_id: str, params: dict, body: dict, ok: dict
+    ) -> tuple:
+        name, mine = REFUNDS[path].name, books.refunds(path, credit)
+        if not refund_id:
+            if self.command == "GET":
+                return 200, {**ok, **self._refund_list(books, path, mine, params)}, ""
+            if self.command == "POST":
+                made = books.refund(path, credit, body)
+                return 201, {**ok, "message": "The refund has been saved.", name: books.refund_record(path, made)}, ""
+            raise Refusal(405, 5, "Method not allowed")
+        refund = next((r for r in mine if r[f"{name}_id"] == refund_id), None)
+        if refund is None:
+            raise Refusal(404, 1002, "Resource does not exist.")
+        if self.command == "DELETE":
+            books.undo_refund(path, credit, refund)
+            return 200, {**ok, "message": "The refund has been deleted."}, ""
+        if self.command == "PUT":
+            refund = books.refund(path, credit, body, refund)
+        return 200, {**ok, name: books.refund_record(path, refund)}, ""
+
     @staticmethod
     def _module(product: str, path: str):
         for module in MODULES.values():
@@ -1780,6 +1922,11 @@ class _Handler(BaseHTTPRequestHandler):
         if module.path == "creditnotes":
             named = {k: v for k, v in record.items() if k not in UNNAMED}
             return {**named, "updated_time": record["last_modified_time"]}
+        if module.path == "vendorcredits":
+            refunds = books.refunds(module.path, record)
+            total = round(sum(r["amount"] for r in refunds), 2)
+            rows = [books.refund_row(module.path, r) for r in refunds]
+            return {**record, "vendor_credit_refunds": rows, "total_refunded_amount": total}
         return {**record, **books.owed(record)} if module.path == "contacts" else record
 
     def _attachment(

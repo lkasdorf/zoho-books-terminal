@@ -17,6 +17,7 @@ from textual.widgets import DataTable, Input, Label, Static
 from ..forms import (
     FORMS,
     OFFSETS,
+    REFUNDS,
     TEXTS,
     FormField,
     FormSpec,
@@ -24,8 +25,10 @@ from ..forms import (
     build,
     follow_up,
     read_field,
+    refund_plan,
     set_off_plan,
     spread,
+    target_of,
     template,
     write_field,
 )
@@ -695,6 +698,14 @@ class MailScreen(FormScreen):
         self.app.push_screen(ChoiceDialog(t("Mailadressen"), choices), chosen)
 
 
+def about_credit(module: Module, record: dict, party: str) -> Static:
+    """Whose credit it is and what is left of it, above the fields."""
+    code, name = record.get("currency_code") or "", record.get(f"{party}_name")
+    total, free = show_amount(record.get("total")), show_amount(record.get("balance"))
+    facts = t("{}, {} über {} {}, davon offen {}", name, module.single, total, code, free)
+    return Static(escape(facts), id="facts")
+
+
 class SetOffScreen(FormScreen):
     """Open invoices or bills that a credit is set off against."""
 
@@ -712,11 +723,7 @@ class SetOffScreen(FormScreen):
         return t("{} {} verrechnen", self.module.single, show(self.record.get(self.module.name_field)))
 
     def body(self) -> list:
-        code = self.record.get("currency_code") or ""
-        name = self.record.get(f"{self.against.party}_name")
-        total, free = show_amount(self.record.get("total")), show_amount(self.free)
-        facts = t("{}, {} über {} {}, davon offen {}", name, self.module.single, total, code, free)
-        return [Static(escape(facts), id="facts"), *super().body()]
+        return [about_credit(self.module, self.record, self.against.party), *super().body()]
 
     def show_lines(self) -> None:
         """An empty amount shows right away what it stands for."""
@@ -729,6 +736,27 @@ class SetOffScreen(FormScreen):
 
     def make_plan(self, values: dict, lines: list[dict]) -> Plan:
         return set_off_plan(self.module, self.record, lines, self.session.company)
+
+
+class RefundScreen(FormScreen):
+    """Money for what is left of a credit: it goes to the customer, or comes from the vendor."""
+
+    def __init__(self, module: Module, record: dict, values: dict, old: dict | None = None):
+        super().__init__(REFUNDS[module.key].form, values, old=old)
+        self.module, self.record = module, record
+
+    def headline(self) -> str:
+        number = show(self.record.get(self.module.name_field))
+        if self.old:
+            return t("{} {}: Erstattung ändern", self.module.single, number)
+        return t("{} {} erstatten", self.module.single, number)
+
+    def body(self) -> list:
+        return [about_credit(self.module, self.record, REFUNDS[self.module.key].party), *super().body()]
+
+    def make_plan(self, values: dict, lines: list[dict]) -> Plan:
+        session = self.session
+        return refund_plan(self.module, self.record, values, session.masters, session.company, self.old)
 
 
 class PreviewScreen(BaseScreen):
@@ -892,6 +920,7 @@ class PreviewScreen(BaseScreen):
             and self.outcome.record
             and self.outcome.next_plan is None  # that is the receipt already
             and self.module.attachment
+            and self.plan.target == target_of(self.module)  # and not something below it, such as a refund
             and not self.plan.deletes
             and not self.plan.sends
         )

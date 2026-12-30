@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+### Added
+
+- Credits can be refunded, with code E in lists 1.4 and 2.5 or with F9: what is left of a credit note is paid out to the customer, what is left of a vendor credit comes in from the vendor, in full or in part. The program compares afterwards the refund and what is left of the credit. F9 also edits and deletes a refund.
+- The view of a credit lists its refunds.
+- The account overview (1.7 and 2.11) shows each refund of a credit with its date and names their sum. So far they were part of the line without a date.
+
+### Changed
+
+- Deleting or voiding a credit warns if money of it is already refunded.
+- For an open credit among the suggestions for a statement line (3.6), the program names the list in which its refund is entered.
+- For the refund of a credit in the list of bank transactions (3.2), the program names the list in which it can be edited.
+- F9 on a credit offers to undo applied credit only if it is applied to something.
+
 ## [0.5.0] - 2026-12-30
 
 ### Added

@@ -12,6 +12,7 @@ from rich.text import Text
 from textual.containers import VerticalScroll
 from textual.widgets import DataTable, Static
 
+from ..api import ApiError
 from ..bank import exclude_plan, is_excluded, is_open, release_plan, restore_plan
 from ..cashflow import spans
 from ..export import free_path, save
@@ -19,6 +20,7 @@ from ..forms import (
     CREDIT_FORMS,
     FORMS,
     OFFSETS,
+    REFUNDS,
     FormSpec,
     credit_for,
     delete_plan,
@@ -27,6 +29,12 @@ from ..forms import (
     from_estimate,
     load,
     payment_for,
+    refund_record,
+    refund_text,
+    refund_undo_plan,
+    refund_values,
+    refunded,
+    refunds_of,
     set_off_rows,
     status_plan,
     undo_plan,
@@ -52,9 +60,9 @@ from ..values import (
     to_decimal,
     unpaid,
 )
-from ..writes import Plan
+from ..writes import Outcome, Plan
 from .base import BaseScreen, TAccounts, append_rows, count, fill_table, key
-from .booking import FormScreen, MailScreen, PreviewScreen, SetOffScreen, attach
+from .booking import FormScreen, MailScreen, PreviewScreen, RefundScreen, SetOffScreen, attach
 from .dialogs import MenuDialog, QueryDialog
 
 SOON = 7  # days
@@ -68,6 +76,7 @@ CODES = {
     "7": "Mail senden",
     "8": "Belege",
     "9": "Erinnern",
+    "E": "Erstatten",
     "N": "Nächster Monat",
     "R": "In Rechnung umwandeln",
     "V": "Verrechnen",
@@ -171,6 +180,11 @@ class RecordActions:
             self.set_off(module, row, after)
         elif code == "V":
             self.say(t("Verrechnen lassen sich nur offene Gutschriften"), "warn")
+            after(None)
+        elif code == "E" and module.key in REFUNDS and unpaid(row):
+            self.refund(module, row, after)
+        elif code == "E":
+            self.say(t("Erstatten lassen sich nur offene Gutschriften"), "warn")
             after(None)
         elif code == "Z" and is_open(row):
             self.app.open_line(row, after)
@@ -330,6 +344,73 @@ class RecordActions:
 
         self.job(prepare, ready)
 
+    def refund(self, module: Module, row: dict, after: Callable) -> None:
+        """Pay out what is left of a credit note, or enter what a vendor has paid back."""
+        session = self.session
+
+        def prepare() -> tuple[dict, dict]:
+            record = load_record(session, module, row)
+            return record, refund_values(module, record, session.masters)
+
+        self.job(
+            prepare,
+            lambda found: self.app.push_screen(RefundScreen(module, *found), after),
+            t("Auswahllisten werden geladen ..."),
+        )
+
+    def one_refund(self, module: Module, row: dict, after: Callable, title: str, then: Callable) -> None:
+        """Go on with the refund of this credit. If there are several, the person chooses."""
+        session = self.session
+
+        def prepare() -> tuple[dict, list[dict]]:
+            record = load_record(session, module, row)
+            return record, refunds_of(module, record, session.masters)
+
+        def ready(found: tuple[dict, list[dict]]) -> None:
+            record, rows = found
+
+            def chosen(number: str | None) -> None:
+                if number is None:
+                    after(None)
+                    return
+                self.job(
+                    lambda: refund_record(module, record, rows[int(number)], session.masters),
+                    lambda refund: then(record, refund),
+                )
+
+            if not rows:
+                self.say(t("Von dieser Gutschrift ist nichts erstattet"), "warn")
+                after(None)
+            elif len(rows) == 1:
+                chosen("0")
+            else:
+                self.app.push_screen(MenuDialog(title, [(str(i), refund_text(r)) for i, r in enumerate(rows)]), chosen)
+
+        self.job(prepare, ready)
+
+    def change_refund(self, module: Module, row: dict, after: Callable) -> None:
+        session = self.session
+
+        def then(record: dict, refund: dict) -> None:
+            self.job(
+                lambda: refund_values(module, record, session.masters, refund),
+                lambda values: self.app.push_screen(RefundScreen(module, record, values, refund), after),
+                t("Auswahllisten werden geladen ..."),
+            )
+
+        self.one_refund(module, row, after, t("Welche Erstattung ändern?"), then)
+
+    def delete_refund(self, module: Module, row: dict, after: Callable) -> None:
+        def done(outcome: Outcome | None) -> None:
+            # it is the refund that has gone, the credit is still there
+            after(outcome and replace(outcome, gone=False))
+
+        def then(record: dict, refund: dict) -> None:
+            plan = refund_undo_plan(module, record, refund, self.session.company)
+            self.app.push_screen(PreviewScreen(plan, module), done)
+
+        self.one_refund(module, row, after, t("Welche Erstattung löschen?"), then)
+
     def write_mail(self, module: Module, row: dict, after: Callable, form: FormSpec = MAIL) -> None:
         """The mail as Zoho has prepared it, to be checked and sent."""
 
@@ -418,10 +499,13 @@ class RecordActions:
         if module.key in CREDIT_FORMS and row and row.get("status") not in ("draft", "void"):
             out.append(("credit", t("Gutschrift dazu erfassen")))
         if module.key in OFFSETS and (unpaid(row) or not row):  # without a row: what the list can do at all
-            out.append(("V", t(CODES["V"])))
+            out += [("V", t(CODES["V"])), ("E", t("Erstattung erfassen"))]
         used = (to_decimal(row.get("total")) or 0) > (to_decimal(row.get("balance")) or 0)
         if module.key in OFFSETS and used and row.get("status") not in ("draft", "void"):
-            out.append(("undo", t("Verrechnung lösen")))
+            if row.get(OFFSETS[module.key].shown, True):  # the list does not say what has used it
+                out.append(("undo", t("Verrechnung lösen")))
+        if refunded(module, row):
+            out += [("refund2", t("Erstattung ändern")), ("refund4", t("Erstattung löschen"))]
         if module.attachment:
             out.append(("8", self.receipt_word()))
         if module.pdf:
@@ -464,6 +548,10 @@ class RecordActions:
                 self.take_back(module, row, after)
             elif code == "undo":
                 self.undo_set_off(module, row, after)
+            elif code == "refund2":
+                self.change_refund(module, row, after)
+            elif code == "refund4":
+                self.delete_refund(module, row, after)
             elif code == "lines":
                 self.app.push_screen(ListScreen(LISTS["banklines"], Query(text=str(row["account_name"]))), after)
             elif code == "line":
@@ -917,12 +1005,25 @@ class RecordScreen(RecordActions, BaseScreen):
         self.action_reload()
 
     def action_reload(self) -> None:
-        def loaded(record: dict) -> None:
-            self.record = record
+        session, module = self.session, self.module
+
+        def fetch() -> tuple[dict, str]:
+            record = load_record(session, module, self.row)
+            if not refunded(module, record) or (shown := REFUNDS[module.key].shown) in record:
+                return record, ""
+            try:  # a credit note does not name them
+                return {**record, shown: refunds_of(module, record, session.masters)}, ""
+            except ApiError as exc:
+                return record, t("Die Erstattungen ließen sich nicht laden: {}", exc)
+
+        def loaded(found: tuple[dict, str]) -> None:
+            self.record, problem = found
             self.show_record()
             self.refresh_top()
+            if problem:
+                self.say(problem, "warn")
 
-        self.job(lambda: load_record(self.session, self.module, self.row), loaded)
+        self.job(fetch, loaded)
 
     def show_record(self) -> None:
         module, record = self.module, self.record

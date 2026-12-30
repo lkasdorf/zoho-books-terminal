@@ -27,7 +27,7 @@ OPEN, EXCLUDED, BOOKED = "Status.Uncategorized", "Status.Excluded", "Status.All"
 SPAN = timedelta(days=100)  # how far the bookings behind one line may lie apart
 OFF = Decimal("0.1")  # a rate that differs more from the one in Zoho is worth a word
 DOCUMENTS = {"invoice": "invoices", "bill": "bills"}  # suggested by Zoho, but they need a payment first
-CREDITS = ("creditnote", "vendorcredit")
+CREDITS = {"creditnote": "creditnotes", "vendorcredit": "vendorcredits"}  # suggested too, but need a refund first
 
 
 # --- what a line says ------------------------------------------------------------
@@ -145,14 +145,19 @@ def is_document(row: dict) -> bool:
     return row.get("transaction_type") in DOCUMENTS
 
 
+def _plain(row: dict) -> str:
+    return str(row.get("transaction_type")).replace("_", "")
+
+
 def match_plan(line: dict, chosen: list[dict], company: Company) -> Plan:
     """The line belongs to these bookings. Zoho only takes what adds up."""
     if not chosen:
         raise InputError(t("Es ist keine Buchung markiert"))
     if any(is_document(row) for row in chosen):
         raise InputError(t("Eine offene Rechnung braucht erst ihre Zahlung. Enter auf der Rechnung erfasst sie"))
-    if any(str(row.get("transaction_type")).replace("_", "") in CREDITS for row in chosen):
-        raise InputError(t("Die Auszahlung einer Gutschrift bitte in Zoho selbst erfassen"))
+    if credits := [CREDITS[kind] for row in chosen if (kind := _plain(row)) in CREDITS]:
+        name = MODULES[credits[0]].title
+        raise InputError(t("Eine offene Gutschrift braucht erst ihre Erstattung, in der Liste {} mit Code E", name))
     if not fits(line, chosen):
         marked = show_amount(adding_up(line, chosen))
         raise InputError(t("Markiert sind {}, der Bankumsatz ist {}. Es muss aufgehen", marked, money(line)))
