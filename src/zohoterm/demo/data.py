@@ -218,6 +218,78 @@ def _credits(base: str, other: str, unit: float, rate: float, vat: str, today: d
     return customers, vendors
 
 
+def _recurring(base: str, other: str, unit: float, vat: str, today: date) -> dict[str, list[dict]]:
+    """What comes back by itself: running, stopped and over."""
+
+    def day(back: int) -> str:
+        return (today - timedelta(days=back)).isoformat()
+
+    def turn(name: str, every: int, often: str, start: int, end: int | None = None, status: str = "", **more) -> dict:
+        about = {"recurrence_name": name, "repeat_every": every, "recurrence_frequency": often, "status": status}
+        return {**about, "start_date": day(start), "end_date": "" if end is None else day(end), **more}
+
+    def hours(quantity: float, price: float, text: str, **more) -> dict:
+        line = {"item_id": "I1", "name": "Beratung", "description": text, "rate": price, "quantity": quantity}
+        return line | {"account_id": "A4000"} | more
+
+    def sale(customer: str, currency: str, days: int, *lines: dict) -> dict:
+        about = {"customer_id": customer, "currency_id": f"C-{currency}", "is_inclusive_tax": False}
+        terms = {"payment_terms": days, "payment_terms_label": f"Net {days}"}
+        return {**about, **terms, "notes": "Vielen Dank für den Auftrag.", "line_items": list(lines)}
+
+    def purchase(vendor: str, account: str, share: float, text: str) -> dict:
+        line = {"account_id": account, "description": text, "rate": unit * share, "quantity": 1, "tax_id": vat}
+        about = {"vendor_id": vendor, "currency_id": f"C-{base}", "is_inclusive_tax": bool(vat)}
+        return {**about, "payment_terms": 14, "payment_terms_label": "Net 14", "notes": "", "line_items": [line]}
+
+    def outgo(account: str, through: str, share: float, text: str, **more) -> dict:
+        about = {"account_id": account, "paid_through_account_id": through, "currency_id": f"C-{base}"}
+        return {**about, "amount": unit * share, "is_inclusive_tax": True, "tax_id": "", "description": text, **more}
+
+    tagged = {"tags": [dict(TAG)], "unit": "h", "project_id": "PR1"}
+    care = hours(6, unit * 1.5, "Wartung der Kasse", tax_id=vat)
+    return {
+        "recurringinvoices": [
+            turn("Wartung Kilima", 1, "months", 140, **sale("K002", base, 14, care)),
+            turn(
+                "Betreuung Nordlicht",
+                2,
+                "weeks",
+                100,
+                **sale("K001", other, 30, hours(8, 120.0, "Betreuung", **tagged)),
+            )
+            | {"reference_number": "BE-4711"},
+            turn(
+                "Schulung Uferwind",
+                3,
+                "months",
+                200,
+                None,
+                "stop",
+                **sale("K003", other, 14, hours(7, 120.0, "Auffrischung")),
+            ),
+            turn("Hotline Uferwind", 1, "months", 400, 35, **sale("K003", other, 14, hours(2, 120.0, "Hotline"))),
+        ],
+        "recurringbills": [
+            turn("Miete Büro", 1, "months", 310, **purchase("K013", "A2050", 6.0, "Miete")),
+            turn("Internet Büro", 1, "months", 95, **purchase("K012", "A2030", 0.9, "Anschluss und Leitung")),
+            turn("Kopierer", 3, "months", 260, None, "stop", **purchase("K011", "A2010", 1.2, "Wartung Kopierer")),
+        ],
+        "recurringexpenses": [
+            turn("Kontoführung", 1, "months", 170, **outgo("A2090", "A1001", 0.125, "Hausbank")),
+            turn(
+                "Mobilfunk",
+                1,
+                "months",
+                64,
+                **outgo("A2030", "A1004", 0.3, "Tarif im Büro", vendor_id="K012", tax_id=vat),
+            ),
+            turn("Domain und Postfächer", 1, "years", 500, **outgo("A2030", "A1004", 0.8, "Jahresgebühr")),
+            turn("Fachzeitschrift", 2, "weeks", 90, None, "stop", **outgo("A2010", "A1003", 0.05, "Abonnement")),
+        ],
+    }
+
+
 def bank_lines(company: str, today: date) -> list[dict]:
     """What the banks report and nobody has booked yet.
 
@@ -623,6 +695,7 @@ def books(company: str, today: date) -> dict[str, list[dict]]:
         "estimates": _estimates(base, other, unit, rate, vat, today),
         "creditnotes": customers,
         "vendorcredits": vendors,
+        **_recurring(base, other, unit, vat, today),
     }
 
 

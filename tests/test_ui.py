@@ -1411,14 +1411,96 @@ async def test_no_way_out_while_booking(writing, zoho, monkeypatch):
 
 
 async def test_every_form_opens_and_closes(ui):
-    for number in ("1.1+", "1.2+", "1.3+", "1.4+", "1.6+", "2.2+", "2.3+", "2.4+", "2.5+", "3.3", "4.1+", "7.1+"):
+    sales, purchases = (
+        ("1.1+", "1.2+", "1.3+", "1.4+", "1.5+", "1.6+"),
+        ("2.2+", "2.3+", "2.4+", "2.5+", "2.7+", "2.8+"),
+    )
+    for number in (*sales, *purchases, "3.3", "4.1+", "7.1+"):
         await ui.go(number)
         assert isinstance(ui.screen, FormScreen) and ui.screen.inputs(), number
         assert not ui.screen.query_one("#message").has_class("error"), ui.message()
         await ui.keys("f12")
         assert isinstance(ui.screen, MenuScreen), number
-    await ui.go("1.5+")
+    await ui.go("2.6+")
     assert "nicht erfassen" in ui.message()
+
+
+@pytest.mark.parametrize(
+    "number, name, other",
+    [
+        ("1.5", "Wartung Kilima", "Betreuung Nordlicht"),
+        ("2.7", "Internet Büro", "Miete Büro"),
+        ("2.8", "Mobilfunk", "Kontoführung"),
+    ],
+)
+async def test_recurring_ones_from_the_list(writing, zoho, number, name, other):
+    """Stopped, resumed, changed and deleted, each from its row."""
+    ui = writing
+
+    def row(name=name):
+        return next(r for r in ui.rows() if r[1] == name)
+
+    async def act(name, *keys, word="MUSTER"):
+        ui.screen.query_one("#table", DataTable).move_cursor(row=ui.rows().index(row(name)))
+        await ui.keys(*keys)
+        assert isinstance(ui.screen, PreviewScreen), ui.message()
+        ui.screen.query_one("#word", Input).value = word
+        await ui.keys("enter")
+        assert "stimmt überein" in ui.shown("#warnings") or "gelöscht" in ui.shown("#warnings")
+        await ui.keys("f12")
+        assert isinstance(ui.screen, ListScreen)
+
+    await ui.go(number)
+    many = len(ui.rows())
+    assert "aktiv" in row() and "Monate" in row()
+    for title, after in (("Anhalten", "angehalten"), ("Fortsetzen", "aktiv")):
+        ui.screen.query_one("#table", DataTable).move_cursor(row=ui.rows().index(row()))
+        await ui.keys("f9")
+        offered = [text for _, text in ui.screen.actions]
+        assert title in offered and not {"Anhalten", "Fortsetzen"} - {title} & set(offered)
+        await ui.keys("f12")
+        await act(name, "f9", str(offered.index(title) + 1))
+        assert after in row()
+    ui.screen.query_one("#table", DataTable).move_cursor(row=ui.rows().index(row()))
+    await ui.keys("2", "enter")
+    assert isinstance(ui.screen, FormScreen)
+    ui.screen.query_one("#f-repeat_every", Input).value = "6"
+    ui.screen.query_one("#f-tax_mode", Input).value = "netto"
+    await ui.keys("f2")
+    assert isinstance(ui.screen, PreviewScreen) and "alle 6 Monate ab" in ui.shown("#fields-view")
+    await ui.type("muster", "enter")
+    assert "stimmt überein" in ui.shown("#warnings")
+    await ui.keys("f12")
+    if isinstance(ui.screen, FormScreen):
+        await ui.keys("f12")
+    assert "6" in row()
+    await act(other, "4", "enter", word="MUSTER LÖSCHEN")
+    assert len(ui.rows()) == many - 1
+    assert [w.method for w in zoho.writes()] == ["POST", "POST", "PUT", "DELETE"]
+
+
+@pytest.mark.parametrize(
+    "number, first, second", [("1.5+", "Nordlicht", "Uferwind"), ("2.7+", "Savanne", "Hafenblick")]
+)
+async def test_the_payment_terms_follow_the_contact(ui, zoho, number, first, second):
+    for contact in zoho.of("muster").table("books", "contacts").values():
+        for name, days in ((first, 21), (second, 45)):
+            if name in contact["contact_name"]:
+                contact["payment_terms"] = days
+    await ui.go(number)
+    name, party, terms = ui.screen.inputs()[0], ui.screen.inputs()[1], ui.screen.query_one("#f-payment_terms", Input)
+    name.value = "Neu"
+    for who, days in ((first, "21"), (second, "45")):
+        party.focus()
+        party.value = ""
+        await ui.type(who, "enter")
+        assert terms.value == days
+    terms.focus()
+    terms.value = "7"
+    party.focus()
+    party.value = ""
+    await ui.type(first, "enter")
+    assert terms.value == "7"  # typed by hand it stays
 
 
 async def test_receipts_are_saved(writing, tmp_path):

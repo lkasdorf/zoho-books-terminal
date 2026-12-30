@@ -862,6 +862,58 @@ ENGLISH: dict[str, str] = {
     "Mail vom {} an {}: {}": "Email of {} to {}: {}",
     "in Zoho noch nicht verzeichnet, bitte dort nachsehen, bevor noch einmal gesendet wird": "not listed in Zoho yet, "
     "please look there before sending again",
+    # what comes back by itself
+    "Abstand": "Every",
+    "Endet am": "Ends on",
+    "Zuletzt": "Last",
+    "Wochen": "Weeks",
+    "Monate": "Months",
+    "Jahre": "Years",
+    "Wiederholung": "Repeats",
+    "Angehalten": "Stopped",
+    "Anhalten": "Stop",
+    "Fortsetzen": "Resume",
+    "Zoho legt danach nichts mehr an, bis es hier oder dort fortgesetzt wird. Schon angelegte Belege bleiben.": "Zoho "
+    "then creates nothing more until it is resumed here or there. Documents already created stay.",
+    "Ob Zoho verstrichene Termine nachholt, ist nicht dokumentiert. Bitte danach in der Liste nachsehen, was als "
+    "Nächstes kommt.": "Whether Zoho makes up for missed dates is not documented. Please check in the list "
+    "afterwards what comes next.",
+    "gibt es in Zoho nur einmal": "can exist only once in Zoho",
+    "3 bei Monaten heißt alle 3 Monate": "3 with months means every 3 months",
+    "leer: ohne Ende": "empty: no end",
+    "{}: bitte eine ganze Zahl ab 1 eingeben": "{}: please enter a whole number from 1",
+    "Diese Ausgabe hat mehrere Zeilen, bitte in Zoho selbst bearbeiten": "This expense has several lines, please "
+    "edit it in Zoho itself",
+    "Der Name darf höchstens 100 Zeichen haben": "The name can have 100 characters at most",
+    "Den Kurs für {} setzt Zoho selbst.": "Zoho sets the exchange rate for {} itself.",
+    "Das Ende ist schon vorbei, Zoho legt nichts mehr an.": "The end has passed, Zoho creates nothing more.",
+    "Angehalten bleibt angehalten. Weiter geht es erst mit F9 und Fortsetzen.": "It is stopped and stays so. It goes "
+    "on only after F9 and Resume.",
+    "Der Beginn liegt nicht in der Zukunft: Den ersten Beleg kann Zoho gleich anlegen. Für Tage vor heute legt es "
+    "laut Dokumentation nichts an.": "The start is not in the future: Zoho may create the first document right away. "
+    "For days before today it creates nothing, according to its documentation.",
+    "Die Änderung gilt für künftige Belege. Schon angelegte bleiben, wie sie sind.": "The change counts for "
+    "documents to come. Those already created stay as they are.",
+    "Zoho legt die Rechnungen an jedem Termin selbst an. Ob sie Entwürfe bleiben oder gleich an den Kunden gehen, "
+    "bestimmen die Einstellungen in Zoho. Die Schnittstelle nennt sie nicht.": "Zoho creates the invoices by itself "
+    "on every date. Whether they stay drafts or go to the customer right away is decided by the settings in Zoho. "
+    "The API does not name them.",
+    "Zoho nennt das Zahlungsziel dieser Vorlage nicht. Ob es ohne Angabe bleibt, ist nicht dokumentiert.": "Zoho does "
+    "not name the payment terms of this template. Whether they stay when left empty is not documented.",
+    "Zoho legt die Belege an jedem Termin selbst an, ohne noch einmal zu fragen.": "Zoho creates the documents by "
+    "itself on every date, without asking again.",
+    "jeden Tag": "every day",
+    "jede Woche": "every week",
+    "jeden Monat": "every month",
+    "jedes Jahr": "every year",
+    "alle {} Tage": "every {} days",
+    "alle {} Wochen": "every {} weeks",
+    "alle {} Monate": "every {} months",
+    "alle {} Jahre": "every {} years",
+    "{} ab {} bis {}": "{} from {} to {}",
+    "{} ab {}, ohne Ende": "{} from {}, no end",
+    "Gelöscht wird nur die Vorlage. Belege, die Zoho daraus schon angelegt hat, bleiben.": "Only the template is "
+    "deleted. Documents that Zoho has already created from it stay.",
     # lines of the bank
     "Bankabgleich": "Bank matching",
     "Bankumsatz": "Statement line",

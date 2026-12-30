@@ -68,7 +68,7 @@ def declared() -> set[str]:
     for thing in (*described, screens.LogScreen, lists.SearchScreen, bank_screens.MatchScreen):
         walk(getattr(thing, "COLUMNS", thing))
     found.update(title for title, _ in MENU)
-    for texts in (writes.LABELS, values.BOOKING, booking.LOOKUPS, lists.CODES, CHARGES):
+    for texts in (writes.LABELS, values.BOOKING, values.CYCLE, booking.LOOKUPS, lists.CODES, CHARGES):
         found.update(texts.values())
     found.update(cashflow.MONTHS)
     found.update(bank.COLUMNS)

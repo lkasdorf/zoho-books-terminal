@@ -1028,9 +1028,7 @@ class RecordScreen(RecordActions, BaseScreen):
     def show_record(self) -> None:
         module, record = self.module, self.record
         columns, main = module.head or module.columns, owed(record)
-        fields = [
-            (c.title, show(main.get(c.key), c.kind)) for c in columns if main.get(c.key) not in (None, "", [], {})
-        ]
+        fields = [(c.title, text) for c in columns if (text := show(main.get(c.key), c.kind))]
         self.query_one("#head", Static).update(two_columns(fields, self.app.size.width))
         for i, section in enumerate(module.sections):
             rows = record.get(section.key)

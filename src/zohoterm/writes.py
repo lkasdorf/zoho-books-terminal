@@ -75,6 +75,11 @@ LABELS = {
     "terms": "Bedingungen",
     "is_emailed": "Per Mail versendet",
     "reminders_sent": "Erinnerungen",
+    "recurrence_name": "Name",
+    "recurrence_frequency": "Turnus",
+    "repeat_every": "Abstand",
+    "start_date": "Beginn",
+    "end_date": "Endet am",
 }
 
 
@@ -393,7 +398,8 @@ class Gate:
 
     @staticmethod
     def _moved_on(plan: Plan, now: dict) -> bool:
-        known = [key for key in STAMPS if plan.before.get(key) and now.get(key)]
+        # that of a recurring expense is documented as a blank, which says nothing
+        known = [key for key in STAMPS if all(str(row.get(key) or "").strip() for row in (plan.before, now))]
         if not known and plan.request.method in ("PUT", "DELETE"):
             # bookings of the bank are documented with neither, then all that is about to be replaced counts
             wanted = plan.request.body or now

@@ -10,19 +10,7 @@ from zohoterm.session import Query, load_next, load_page, load_record
 from zohoterm.values import InputError, without_receipt
 
 # lists the rebuilt Zoho fills
-FILLED = [
-    m
-    for m in MODULES.values()
-    if m.key
-    not in (
-        "creditnotes",
-        "recurringinvoices",
-        "vendorcredits",
-        "purchaseorders",
-        "recurringbills",
-        "recurringexpenses",
-    )
-]
+FILLED = [m for m in MODULES.values() if m.key != "purchaseorders"]
 
 
 @pytest.mark.parametrize("kind", ["drop", "empty", "html", "http_429", "http_500"])

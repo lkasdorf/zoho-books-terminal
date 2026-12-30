@@ -223,7 +223,8 @@ class ZohoClient:
         size: int = PER_PAGE,
     ) -> tuple[list[dict], bool]:
         body = self.get(path, {**(params or {}), "page": number, "per_page": size}, product)
-        rows = body.get(key)
+        # the documentation writes some of these names in one word, such as recurringbills
+        rows = body.get(key, body.get(key.replace("_", "")))
         if rows is None:
             raise ApiError(t("{}: Antwort ohne '{}'", path, key))
         return rows, bool((body.get("page_context") or {}).get("has_more_page"))

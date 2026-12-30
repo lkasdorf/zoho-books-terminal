@@ -21,10 +21,16 @@ It copies what is known about the real one:
 - a line of the bank that is not booked yet is missing from the list with all movements
 - requests about such a line are answered with a message only; its number then stands in the bookings behind it
 - uncategorize wants the number of the line, and it deletes the booking that was made from the line
+- the names of recurring ones are unique, and what is created for them starts today at the earliest
+- the record of a recurring invoice lacks last_modified_time, the kind of its prices and its payment terms, that of a
+  recurring bill its sums and the next day, and a change of a recurring bill is answered with a message only
+- a recurring expense has its one line as "line_item", a time behind its days, and a blank for a day it does not have
 What Zoho does with a credit that is already set off when it is deleted or voided is a guess, and so are
 the choice of bookings it suggests for a line and what it says when they do not add up. The same goes for a
 booking that has a line behind it and is changed: here the line stays with it. That a credit with a refund
 cannot be voided either is a guess too, and so is how a refund is called among the movements of the bank.
+For recurring ones it is a guess that their records name the status, how often they come back and, for an expense,
+the account it is paid from, and what Zoho says to a second one of the same name. Nothing is ever created here.
 Faults can be switched on for the tests, see Fault.
 """
 
@@ -35,7 +41,7 @@ import re
 import threading
 import time
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 from email.parser import BytesParser
 from email.policy import HTTP
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -45,6 +51,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from ..config import Company
 from ..modules import MODULES
+from ..months import Month
 from ..secrets import Credentials
 from . import data
 
@@ -123,6 +130,14 @@ DETAIL_ONLY = (
     "write_off_amount",
     "write_off_day",
 )
+RECURRING = {  # what is created next, and what the documentation of the single record leaves out
+    "recurringinvoices": (
+        "next_invoice_date",
+        ("last_modified_time", "is_inclusive_tax", "payment_terms", "tax_total"),
+    ),
+    "recurringbills": ("next_bill_date", ("next_bill_date", "sub_total", "tax_total", "total")),
+    "recurringexpenses": ("next_expense_date", ("line_items", "last_created_date", "next_expense_date")),
+}
 # what the documentation of a single credit note leaves out
 UNNAMED = ("sub_total", "tax_total", "is_inclusive_tax", "is_emailed", "last_modified_time", "mailed")
 SALES = "A4000"  # for the lines of an invoice or a credit note that name no account
@@ -182,6 +197,7 @@ SEARCHED = (
     "estimate_number",
     "creditnote_number",
     "vendor_credit_number",
+    "recurrence_name",
 )
 
 
@@ -222,6 +238,13 @@ def _num(value) -> float:
         return 0.0
 
 
+def _spelled(expense: dict, line: dict | None = None) -> dict:
+    """A recurring expense as the documentation shows it, in the list and as a single record."""
+    days = [key for key in ("start_date", "end_date", "next_expense_date") if key in expense]
+    said = {key: f"{expense[key]}T00:00:00.000Z" if expense[key] else " " for key in days}
+    return {**expense, **said, "last_modified_time": " ", **({"line_item": line} if line else {})}
+
+
 class Books:
     """The records of one organisation and what Zoho works out from them."""
 
@@ -255,6 +278,8 @@ class Books:
                     wish, written_off = row.get("status"), row.pop("written_off", "")
                     covers = row.pop("covers", None)  # which invoice or bill a credit has paid the rest of
                     record = self.create(product, path, row)
+                    if wish and path in RECURRING:
+                        self.set_status(path, record[ids[(product, path)]], wish)
                     if wish and path in ("invoices", "bills", "estimates", *OFFSETS):
                         record["status"] = wish
                         self._settle(path, record)
@@ -549,6 +574,13 @@ class Books:
         record = self.record("books", path, record_id)
         if path in OFFSETS and action == "void":
             self._must_be_whole(path, record)
+        if path in RECURRING:
+            if record["status"] != {"stop": "active", "resume": "stopped"}[action]:
+                raise Refusal(400, 1003, f"This one is {record['status']}.")
+            record["status"] = "stopped" if action == "stop" else "active"
+            self._plan_next(path, record)
+            record["last_modified_time"] = self._stamp()
+            return
         record["status"] = {
             "open": "open",
             "void": "void",
@@ -846,6 +878,7 @@ class Books:
             "vendorpayments": self._payment,
             "customerpayments": self._payment,
             "banktransactions": self._transfer,
+            **dict.fromkeys(RECURRING, self._recurring),
         }.get(path)
         if maker is None:
             raise Refusal(400, 5, "Invalid URL Passed")
@@ -855,7 +888,10 @@ class Books:
             currency,
             self._name("settings/currencies", currency, "currency_code"),
         )
-        body["exchange_rate"] = _num(body.get("exchange_rate")) or 1.0
+        usual = 1.0
+        if path in RECURRING and body["currency_code"] != self.base:  # what the program leaves to Zoho
+            usual = self.table("books", "settings/currencies")[currency]["exchange_rate"]
+        body["exchange_rate"] = _num(body.get("exchange_rate")) or usual
         return maker(path, body, old)
 
     def _number(self, path: str) -> int:
@@ -1085,6 +1121,61 @@ class Books:
             bcy_total=round((net + tax) * body["exchange_rate"], 2),
         )
         return body
+
+    def _recurring(self, path: str, body: dict, old: dict | None) -> dict:
+        """What Zoho makes invoices, bills or expenses of by itself, day by day."""
+        party = {"recurringinvoices": "customer", "recurringbills": "vendor"}.get(path)
+        self._must(body, "recurrence_name", "recurrence_frequency", *([f"{party}_id"] if party else ["account_id"]))
+        if path != "recurringinvoices":
+            self._must(body, "start_date", "repeat_every")
+        if body["recurrence_frequency"] not in ("days", "weeks", "months", "years"):
+            raise Refusal(400, 4, "Invalid value passed for recurrence_frequency")
+        for row in self.table("books", path).values():
+            if row is not old and row["recurrence_name"].lower() == body["recurrence_name"].lower():
+                raise Refusal(400, 1001, f"The name {body['recurrence_name']} has already been used.")
+        for key, what in (("customer_id", "Customer"), ("vendor_id", "Vendor")):
+            self._known("contacts", body.get(key), what)
+            if body.get(key):
+                body[key.replace("_id", "_name")] = self._name("contacts", body[key], "contact_name")
+        if path == "recurringexpenses":
+            self._must(body, "amount")
+            through = body.get("paid_through_account_id")
+            self._known("chartofaccounts", through, "Account")
+            body["line_items"] = [{k: body[k] for k in ("account_id", "amount", "tax_id", "tags") if body.get(k)}]
+            net, tax = self._lines(body, "amount")
+            body.update(
+                sub_total=net,
+                total=round(net + tax, 2),
+                paid_through_account_name=self._name("chartofaccounts", through, "account_name"),
+                **{k: body["line_items"][0][k] for k in ("account_name", "tax_name", "tax_percentage")},
+            )
+        else:
+            net, tax = self._lines(body, "rate", account=SALES if party == "customer" else "")
+            body.update(self._total(body, net, tax))
+        if path == "recurringinvoices":
+            body["custom_fields"] = self._own_fields(body, "invoice")
+            body["last_sent_date"] = (old or {}).get("last_sent_date", "")
+        body["repeat_every"] = int(body.get("repeat_every") or 1)
+        body["start_date"] = body.get("start_date") or self.today.isoformat()
+        body["end_date"] = body.get("end_date") or ""
+        body["status"] = (old or {}).get("status") or "active"
+        self._plan_next(path, body)
+        return body
+
+    def _plan_next(self, path: str, record: dict) -> None:
+        """The next day something is created, and whether there is one at all."""
+        start, turn = date.fromisoformat(record["start_date"]), record["recurrence_frequency"]
+        day, step = start, 0
+        while day < self.today:
+            step += record["repeat_every"]
+            if turn in ("days", "weeks"):
+                day = start + timedelta(days=step * (7 if turn == "weeks" else 1))
+            else:
+                day = Month.of(start).plus(step * (12 if turn == "years" else 1)).day_like(start)
+        over = bool(record["end_date"]) and day.isoformat() > record["end_date"]
+        if record["status"] != "stopped":
+            record["status"] = "expired" if over else "active"
+        record[RECURRING[path][0]] = day.isoformat() if record["status"] == "active" else ""
 
     def _journal(self, path: str, body: dict, old: dict | None) -> dict:
         self._must(body, "journal_date", "line_items")
@@ -1773,7 +1864,10 @@ class _Handler(BaseHTTPRequestHandler):
             return 200, {**ok, module.wrapper: self._detail(books, module, record)}, ""
         if self.command == "PUT" and not action:
             self._own_number(module, params, body or {}, record)
-            return 200, {**ok, module.wrapper: books.change(product, module.path, record_id, body or {})}, ""
+            record = books.change(product, module.path, record_id, body or {})
+            if module.path == "recurringbills":
+                return 200, {**ok, "message": "Recurring Bill information has been updated."}, ""
+            return 200, {**ok, module.wrapper: record}, ""
         if self.command == "DELETE" and not action:
             books.delete(product, module.path, record_id)
             return 200, ok, ""
@@ -1814,6 +1908,7 @@ class _Handler(BaseHTTPRequestHandler):
             "active",
             "inactive",
             *(("draft",) if module.path == "creditnotes" else ()),
+            *(("stop", "resume") if module.path in RECURRING else ()),
         ):
             books.set_status(module.path, record_id, action.removeprefix("status/"))
             return 200, ok, ""
@@ -1922,6 +2017,9 @@ class _Handler(BaseHTTPRequestHandler):
         if module.path == "creditnotes":
             named = {k: v for k, v in record.items() if k not in UNNAMED}
             return {**named, "updated_time": record["last_modified_time"]}
+        if module.path in RECURRING:
+            named = {k: v for k, v in record.items() if k not in RECURRING[module.path][1]}
+            return _spelled(named, record["line_items"][0]) if module.path == "recurringexpenses" else named
         if module.path == "vendorcredits":
             refunds = books.refunds(module.path, record)
             total = round(sum(r["amount"] for r in refunds), 2)
@@ -1995,7 +2093,7 @@ class _Handler(BaseHTTPRequestHandler):
             rows = [{k: v for k, v in self._detail(books, module, r).items() if k != "expenses"} for r in rows]
         if module.path == "contacts":
             rows = [self._detail(books, module, r) for r in rows]
-        for key in ("contact_type", "vendor_id", "customer_id", "report_id"):
+        for key in ("contact_type", "vendor_id", "customer_id", "report_id", "status"):
             if params.get(key) and (module.path, key) != ("vendorcredits", "vendor_id"):
                 rows = [r for r in rows if str(r.get(key)) == params[key]]
         if params.get("account_id"):
@@ -2036,6 +2134,8 @@ class _Handler(BaseHTTPRequestHandler):
         if module.path == "creditnotes":
             left_out = {*DETAIL_ONLY, "invoices", "mailed"}
         slim = [{k: v for k, v in r.items() if k not in left_out} for r in rows]
+        if module.path == "recurringexpenses":
+            slim = [_spelled(row) for row in slim]
         if module.key in ("bills", "expenses", "invoices"):
             slim = [{**row, "has_attachment": bool(r["documents"])} for row, r in zip(slim, rows, strict=True)]
         return self._page(slim, module.list_key, params)

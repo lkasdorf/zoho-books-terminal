@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+### Added
+
+- Recurring invoices, bills and expenses can be entered, edited, copied and deleted in lists 1.5, 2.7 and 2.8. The preview says in words how often they come back, and names what Zoho will do by itself from then on.
+- F9 stops a recurring invoice, bill or expense and resumes it.
+- These three lists show how many days, weeks, months or years lie between two dates, the end and the currency. F7 selects the active, stopped or expired ones, and the view of a record shows more fields.
+
+### Changed
+
+- In German, the status of a stopped one now reads "angehalten" instead of "gestoppt".
+
 ## [0.6.0] - 2026-12-30
 
 ### Added
