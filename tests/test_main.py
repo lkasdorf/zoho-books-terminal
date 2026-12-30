@@ -92,5 +92,3 @@ def test_one_version_everywhere():
     assert tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"] == __version__
     changelog = (root / "CHANGELOG.md").read_text(encoding="utf-8")
     assert f"\n## [{__version__}] - " in changelog
-    for name in ("README.md", "README.de.md"):
-        assert f"/archive/refs/tags/v{__version__}.zip" in (root / name).read_text(encoding="utf-8")
