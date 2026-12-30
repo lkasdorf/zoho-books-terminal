@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-30
+
 ### Added
 
 - Payments received and payments made can be edited, with code 2 in lists 1.3 and 2.3 or with F9: amount, date, account, reference and the invoices or bills they settle. The preview shows the amount before next to each document and names those that are open again afterwards. Contact and currency stay.
@@ -172,7 +174,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - Start in read mode. Every booking is preceded by a preview, a search for duplicates and a typed confirmation. It is sent exactly once, then read back, and everything is logged.
 - Logins come from Proton Pass only and are never stored.
 
-[Unreleased]: https://github.com/lkasdorf/zoho-books-terminal/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/lkasdorf/zoho-books-terminal/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/lkasdorf/zoho-books-terminal/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/lkasdorf/zoho-books-terminal/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/lkasdorf/zoho-books-terminal/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/lkasdorf/zoho-books-terminal/releases/tag/v0.2.0
