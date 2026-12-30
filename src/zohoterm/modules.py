@@ -16,7 +16,7 @@ class Column:
     key: str
     title: str = Text()
     width: int
-    kind: str = "text"      # text, amount, whole (amount shown without cents), rate, date, days, status
+    kind: str = "text"      # text, amount, whole (amount shown without cents), rate, date, days, status, cycle
 
 
 @dataclass(frozen=True)
@@ -87,7 +87,7 @@ def _c(key: str, title: str, width: int, kind: str = "text") -> Column:
 def _status(*values: str) -> tuple[tuple[str, dict], ...]:
     names = {"All": "Alle", "Draft": "Entwurf", "Sent": "Versendet", "OverDue": "Überfällig", "Overdue": "Überfällig",
              "Paid": "Bezahlt", "PartiallyPaid": "Teilbezahlt", "Void": "Storniert", "Unpaid": "Offen", "Open": "Offen",
-             "Active": "Aktiv", "Inactive": "Inaktiv", "Invited": "Eingeladen", "Invoiced": "Abgerechnet", "Accepted": "Angenommen",
+             "Active": "Aktiv", "Inactive": "Inaktiv", "Stopped": "Angehalten", "Invited": "Eingeladen", "Invoiced": "Abgerechnet", "Accepted": "Angenommen",
              "Declined": "Abgelehnt", "Expired": "Abgelaufen", "Billable": "Berechenbar",
              "Nonbillable": "Nicht berechenbar", "Reimbursed": "Erstattet", "Submitted": "Eingereicht",
              "Approved": "Genehmigt", "Rejected": "Zurückgewiesen", "Uncategorized": "Nicht kategorisiert",
@@ -114,6 +114,16 @@ JOURNAL_LINES = Section("line_items", "Buchungszeilen", (
 REFUND_COLUMNS = (
     _c("date", "Datum", 10, "date"), _c("refund_mode", "Zahlart", 16), _c("reference_number", "Referenz", 20),
     _c("description", "Beschreibung", 30), _c("amount_fcy|amount", "Betrag", 16, "amount"))
+RHYTHM = (_c("repeat_every", "Abstand", 7, "number"), _c("recurrence_frequency", "Turnus", 9, "cycle"))
+PROFILE = (_c("status", "Status", 0, "status"), _c("repeat_every", "Abstand", 0, "number"),
+           _c("recurrence_frequency", "Turnus", 0, "cycle"), _c("start_date", "Beginn", 0, "date"),
+           _c("end_date", "Endet am", 0, "date"))
+PROFILE_ACTIONS = (
+    StatusAction("stop", "Anhalten", "status/stop", {"status": "stopped"}, ("active",),
+                 "Zoho legt danach nichts mehr an, bis es hier oder dort fortgesetzt wird. Schon angelegte Belege bleiben."),
+    StatusAction("resume", "Fortsetzen", "status/resume", {"status": "active"}, ("stopped",),
+                 "Ob Zoho verstrichene Termine nachholt, ist nicht dokumentiert. Bitte danach in der Liste nachsehen, "
+                 "was als Nächstes kommt."))
 DOCUMENTS = Section("documents", "Belege", (_c("file_name", "Datei", 60), _c("file_size_formatted", "Größe", 10)))
 
 MODULES: dict[str, Module] = {m.key: m for m in (
@@ -187,11 +197,20 @@ MODULES: dict[str, Module] = {m.key: m for m in (
            actions=(StatusAction("open", "Öffnen (zählt in den Büchern)", "status/open", {"status": "open"}, ("draft",)),
                     StatusAction("void", "Stornieren", "status/void", {"status": "void"}, ("open",)),
                     StatusAction("draft", "Storno aufheben, wieder Entwurf", "status/draft", {"status": "draft"}, ("void",)))),
+    # no order for the lists of recurring ones: what Zoho takes as sort_column is documented for expenses only
     Module("recurringinvoices", "Wiederkehrende Rechnungen", "Wiederkehrende Rechnung", "recurringinvoices",
            "recurring_invoices", "recurring_invoice", "recurring_invoice_id", "recurrence_name",
-           (_c("recurrence_name", "Name", 28), _c("customer_name", "Kunde", 30), _c("recurrence_frequency", "Turnus", 10),
-            _c("next_invoice_date", "Nächste", 10, "date"), _c("status", "Status", 12, "status"),
-            _c("total", "Gesamt", 16, "amount")), sections=(SALES_LINES,)),
+           (_c("recurrence_name", "Name", 28), _c("customer_name", "Kunde", 28), *RHYTHM,
+            _c("next_invoice_date", "Nächste", 10, "date"), _c("end_date", "Endet am", 10, "date"),
+            _c("status", "Status", 12, "status"), _c("currency_code", "Whg", 4), _c("total", "Gesamt", 16, "amount")),
+           head=(_c("recurrence_name", "Name", 0), _c("customer_name", "Kunde", 0), *PROFILE,
+                 _c("last_sent_date", "Zuletzt", 0, "date"), _c("next_invoice_date", "Nächste", 0, "date"),
+                 _c("payment_terms_label", "Zahlungsziel", 0), _c("reference_number", "Referenz", 0),
+                 _c("currency_code", "Währung", 0), _c("exchange_rate", "Kurs", 0, "rate"),
+                 _c("sub_total", "Netto", 0, "amount"), _c("tax_total", "Steuer", 0, "amount"),
+                 _c("total", "Gesamt", 0, "amount"), _c("notes", "Notiz", 0)),
+           sections=(SALES_LINES,), filters=_status("All", "Active", "Stopped", "Expired"), form="recurringinvoice",
+           deletable=True, actions=PROFILE_ACTIONS),
     Module("customers", "Kunden", "Kunde", "contacts", "contacts", "contact", "contact_id", "contact_name",
            (_c("contact_name", "Name", 34), _c("company_name", "Firma", 28), _c("email", "Mail", 28),
             _c("phone", "Telefon", 18), _c("status", "Status", 9, "status"), _c("currency_code", "Whg", 4),
@@ -310,16 +329,32 @@ MODULES: dict[str, Module] = {m.key: m for m in (
            (_c("date", "Datum", 10, "date"), _c("purchaseorder_number", "Nummer", 18), _c("vendor_name", "Lieferant", 30),
             _c("status", "Status", 12, "status"), _c("currency_code", "Whg", 4), _c("total", "Gesamt", 16, "amount")),
            sections=(BILL_LINES, DOCUMENTS), attachment="attachment"),
+    # neither a search nor filter_by is documented for these, only status
     Module("recurringbills", "Wiederkehrende Eingangsrechnungen", "Wiederkehrende Eingangsrechnung", "recurringbills",
            "recurring_bills", "recurring_bill", "recurring_bill_id", "recurrence_name",
-           (_c("recurrence_name", "Name", 28), _c("vendor_name", "Lieferant", 30), _c("recurrence_frequency", "Turnus", 10),
-            _c("next_bill_date", "Nächste", 10, "date"), _c("status", "Status", 12, "status"),
-            _c("total", "Gesamt", 16, "amount")), sections=(BILL_LINES,)),
+           (_c("recurrence_name", "Name", 28), _c("vendor_name", "Lieferant", 28), *RHYTHM,
+            _c("next_bill_date", "Nächste", 10, "date"), _c("end_date", "Endet am", 10, "date"),
+            _c("status", "Status", 12, "status"), _c("currency_code", "Whg", 4), _c("total", "Gesamt", 16, "amount")),
+           head=(_c("recurrence_name", "Name", 0), _c("vendor_name", "Lieferant", 0), *PROFILE,
+                 _c("next_bill_date", "Nächste", 0, "date"), _c("payment_terms_label", "Zahlungsziel", 0),
+                 _c("currency_code", "Währung", 0), _c("is_inclusive_tax", "Preise brutto", 0),
+                 _c("total", "Gesamt", 0, "amount"), _c("notes", "Notiz", 0)),
+           sections=(BILL_LINES,), search="", filters=(("Alle", {}), *(
+               (name, {"status": value}) for name, value in (("Aktiv", "active"), ("Angehalten", "stopped"), ("Abgelaufen", "expired")))),
+           form="recurringbill", deletable=True, actions=PROFILE_ACTIONS),
     Module("recurringexpenses", "Wiederkehrende Ausgaben", "Wiederkehrende Ausgabe", "recurringexpenses",
            "recurring_expenses", "recurring_expense", "recurring_expense_id", "recurrence_name",
-           (_c("recurrence_name", "Name", 28), _c("account_name", "Konto", 28), _c("recurrence_frequency", "Turnus", 10),
-            _c("next_expense_date", "Nächste", 10, "date"), _c("status", "Status", 12, "status"),
-            _c("total", "Betrag", 16, "amount"))),
+           (_c("recurrence_name", "Name", 28), _c("account_name", "Konto", 28), *RHYTHM,
+            _c("next_expense_date", "Nächste", 10, "date"), _c("end_date", "Endet am", 10, "date"),
+            _c("status", "Status", 12, "status"), _c("currency_code", "Whg", 4), _c("total", "Betrag", 16, "amount")),
+           head=(_c("recurrence_name", "Name", 0), _c("account_name", "Konto", 0), *PROFILE,
+                 _c("last_created_date", "Zuletzt", 0, "date"), _c("next_expense_date", "Nächste", 0, "date"),
+                 _c("paid_through_account_name", "Bezahlt über", 0), _c("vendor_name", "Lieferant", 0),
+                 _c("currency_code", "Währung", 0), _c("exchange_rate", "Kurs", 0, "rate"),
+                 _c("is_inclusive_tax", "Betrag brutto", 0), _c("tax_name", "Steuer", 0),
+                 _c("total", "Betrag", 0, "amount"), _c("description", "Beschreibung", 0)),
+           sections=(EXPENSE_LINES,), filters=_status("All", "Active", "Stopped", "Expired"), form="recurringexpense",
+           deletable=True, actions=PROFILE_ACTIONS),
     # --- bank ---
     Module("bankaccounts", "Bankkonten", "Bankkonto", "bankaccounts", "bankaccounts", "bankaccount", "account_id",
            "account_name",

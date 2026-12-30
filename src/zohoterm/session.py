@@ -287,6 +287,10 @@ def _fits(module: Module, query: Query, row: dict) -> bool:
         day = str(row.get(module.dates) or "")[:10]
         if day and not (query.start or "") <= day <= (query.end or "9999"):
             return False
+    # the recurring bills have no filter_by, only this
+    wanted = module.filters[query.filter_index][1].get("status") if module.filters else None
+    if wanted and str(row.get("status") or wanted).lower() != wanted:
+        return False
     if query.text and not module.search:
         needle = query.text.casefold()
         return any(needle in str(dig(row, c.key) or "").casefold() for c in module.columns)

@@ -50,7 +50,7 @@ def parse_date(text: str, today: date | None = None) -> date:
 
 
 def show_date(value) -> str:
-    text = str(value or "")
+    text = str(value or "").strip()
     if m := re.match(r"(\d{4})-(\d{2})-(\d{2})", text):
         # in English the ISO form: 05/06 is May in one country and June in the other
         return m[0] if language() == "en" else f"{m[3]}.{m[2]}.{m[1]}"
@@ -202,7 +202,7 @@ STATUS = {
     "inactive": "inaktiv",
     "invited": "eingeladen",
     "completed": "fertig",
-    "stopped": "gestoppt",
+    "stopped": "angehalten",
     "published": "gebucht",
     "nonbillable": "nicht berechenbar",
     "billable": "berechenbar",
@@ -255,6 +255,10 @@ BOOKING = {
 }
 
 
+# how often something comes back: with a number in front, every 3 months
+CYCLE = {"days": "Tage", "weeks": "Wochen", "months": "Monate", "years": "Jahre"}
+
+
 NUMBERS = ("amount", "whole", "rate", "number")  # kinds that stand right
 
 
@@ -276,6 +280,8 @@ def show(value, kind: str = "text") -> str:
         return text.lower().replace("_", " ") if language() == "en" else STATUS.get(text.lower(), text)
     if kind == "booking":
         return t(BOOKING.get(str(value or "").lower(), str(value or "")))
+    if kind == "cycle":
+        return t(CYCLE.get(str(value or "").lower(), str(value or "")))
     if isinstance(value, bool):
         return t("ja") if value else t("nein")
     if value is None:

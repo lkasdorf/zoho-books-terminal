@@ -8,7 +8,7 @@ from __future__ import annotations
 import calendar
 import re
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -21,6 +21,7 @@ from .modules import MODULES, SOURCES, Module, StatusAction
 from .months import Month, move, strays
 from .taccounts import of_lines
 from .values import (
+    CYCLE,
     InputError,
     clean_path,
     file_problem,
@@ -49,7 +50,7 @@ ZERO = Decimal(0)
 class FormField:
     key: str
     label: str = Text()
-    kind: str = "text"  # text, date, amount, number, rate, lookup, choice, days, file, tin, vrn, mails
+    kind: str = "text"  # text, date, amount, number, rate, lookup, choice, days, count, file, tin, vrn, mails
     required: bool = False
     lookup: str = ""  # list in masters.py
     choices: tuple[tuple[str, str], ...] = Text((), seconds)  # value and label
@@ -82,6 +83,7 @@ TAX_MODE = FormField(
 )
 CURRENCY = FormField("currency", "Währung", "lookup", True, "currencies")
 RATE = FormField("exchange_rate", "Kurs", "rate", hint="Basiswährung je Einheit, bei Basiswährung leer")
+TERMS = FormField("payment_terms", "Zahlungsziel", "days", hint="Tage, 0 = sofort fällig")
 RECEIPT = FormField("receipt", "Beleg", "file", hint="Pfad der Datei, wird nach der Buchung angehängt")
 CONTACT = (
     FormField("contact_name", "Name", required=True),
@@ -107,7 +109,7 @@ CUSTOMER = (*CONTACT[:3], *TAX_NUMBERS, *CONTACT[3:])
 VENDOR = (
     *CONTACT[:3],
     *TAX_NUMBERS,
-    FormField("payment_terms", "Zahlungsziel", "days", hint="Tage, 0 = sofort fällig"),
+    TERMS,
     *CONTACT[3:],
 )
 
@@ -127,6 +129,21 @@ BILL_FIELDS = (
     FormField("quantity", "Menge", "number", True, default="1"),
     FormField("rate", "Preis", "number", True),
     FormField("tax", "Steuer", "lookup", lookup="taxes"),
+)
+
+# how often a recurring one comes back, and from when to when
+RHYTHM = (
+    FormField("repeat_every", "Abstand", "count", True, default="1", hint="3 bei Monaten heißt alle 3 Monate"),
+    FormField(
+        "recurrence_frequency",
+        "Turnus",
+        "choice",
+        True,
+        choices=tuple(CYCLE.items()),
+        default="months",
+    ),
+    FormField("start_date", "Beginn", "date", True),
+    FormField("end_date", "Endet am", "date", hint="leer: ohne Ende"),
 )
 
 FORMS: dict[str, FormSpec] = {
@@ -279,6 +296,57 @@ FORMS: dict[str, FormSpec] = {
                 FormField("tax", "Steuer", "lookup", lookup="taxes"),
             ),
             "Positionen",
+        ),
+        FormSpec(
+            "recurringinvoice",
+            "Wiederkehrende Rechnung",
+            "recurringinvoices",
+            (
+                FormField("recurrence_name", "Name", required=True, hint="gibt es in Zoho nur einmal"),
+                FormField("customer", "Kunde", "lookup", True, "customers"),
+                *RHYTHM,
+                TERMS,
+                CURRENCY,
+                TAX_MODE,
+                FormField("reference_number", "Referenz"),
+                FormField("notes", "Notiz"),
+                FormField("terms", "Bedingungen"),
+            ),
+            SALES_FIELDS,
+            "Positionen",
+        ),
+        FormSpec(
+            "recurringbill",
+            "Wiederkehrende Eingangsrechnung",
+            "recurringbills",
+            (
+                FormField("recurrence_name", "Name", required=True, hint="gibt es in Zoho nur einmal"),
+                FormField("vendor", "Lieferant", "lookup", True, "vendors"),
+                *RHYTHM,
+                TERMS,
+                CURRENCY,
+                TAX_MODE,
+                FormField("notes", "Notiz"),
+            ),
+            BILL_FIELDS,
+            "Positionen",
+        ),
+        FormSpec(
+            "recurringexpense",
+            "Wiederkehrende Ausgabe",
+            "recurringexpenses",
+            (
+                FormField("recurrence_name", "Name", required=True, hint="gibt es in Zoho nur einmal"),
+                *RHYTHM,
+                FormField("account", "Konto", "lookup", True, "accounts"),
+                FormField("amount", "Betrag", "amount", True),
+                FormField("tax", "Steuer", "lookup", lookup="taxes"),
+                TAX_MODE,
+                FormField("paid_through", "Bezahlt über", "lookup", True, "money"),
+                CURRENCY,
+                FormField("vendor", "Lieferant", "lookup", lookup="vendors"),
+                FormField("description", "Beschreibung"),
+            ),
         ),
         FormSpec(
             "customerpayment",
@@ -509,6 +577,7 @@ MOVES = {
     "deposit": "moneyin",
     "expense_refund": "moneyin",
 }
+RECURRING = ("recurringinvoices", "recurringbills", "recurringexpenses")  # what Zoho makes documents of by itself
 REFUND_KINDS = {refund.wrapper: module for module, refund in REFUNDS.items()}  # among the bookings of the bank
 LOCKED = ("submitted", "approved", "reimbursed")  # an expense whose report has left the hands of the person
 
@@ -532,10 +601,15 @@ def read_field(spec: FormField, text: str, masters: Masters, values: dict | None
         if days < 0 or days != days.to_integral_value():
             raise InputError(t("{}: bitte ganze Tage eingeben, 0 = sofort fällig", spec.label))
         return days
+    if spec.kind == "count":
+        number = parse_number(text)
+        if number < 1 or number != number.to_integral_value():
+            raise InputError(t("{}: bitte eine ganze Zahl ab 1 eingeben", spec.label))
+        return number
     if spec.kind == "lookup":
         return masters.find(spec.lookup, text, values)
     if spec.kind == "choice":
-        hits = [value for value, label in spec.choices if label.casefold() == text.casefold()]
+        hits = [value for value, label in spec.choices if text.casefold() in (label.casefold(), value)]
         hits = hits or [value for value, label in spec.choices if label.casefold().startswith(text.casefold())]
         if len(hits) != 1:
             raise InputError(t("{}: möglich sind ", spec.label) + ", ".join(label for _, label in spec.choices))
@@ -573,7 +647,7 @@ def write_field(spec: FormField, value) -> str:
         return show_amount(value)
     if spec.kind in ("number", "rate"):
         return show_rate(value)
-    if spec.kind == "days":
+    if spec.kind in ("days", "count"):
         return str(int(value))
     if spec.kind == "choice":
         return dict(spec.choices).get(value, str(value))
@@ -590,9 +664,14 @@ def follow_up(form: FormSpec, key: str, values: dict, masters: Masters) -> dict:
             out["due_date"] = due
     if not isinstance(chosen, Choice):
         return out
+    if key in ("vendor", "customer") and TERMS in form.fields and values.get("payment_terms") is None:
+        terms = to_decimal(chosen.data.get("payment_terms"))
+        if terms is not None and terms >= 0:  # Zoho has negative numbers for "end of the month" and the like
+            out["payment_terms"] = terms
     if key in ("vendor", "customer", "paid_through", "account", "from_account") and not values.get("currency"):
         currency = masters.by_id("currencies", chosen.data.get("currency_id"), chosen.data.get("currency_code") or "")
-        if currency and (key in ("vendor", "customer", "from_account") or form.key == "expense"):
+        pays = form.key == "expense" or (form.key, key) == ("recurringexpense", "paid_through")
+        if currency and (key in ("vendor", "customer", "from_account") or pays):
             out["currency"] = currency
     currency = out.get("currency") or (chosen if key == "currency" else None)
     if currency and any(f.key == "exchange_rate" for f in form.fields) and not values.get("exchange_rate"):
@@ -640,6 +719,8 @@ def form_for(module: Module, record: dict, copy: bool = False) -> FormSpec:
         if not copy and record.get("status") in LOCKED:
             status = show(record["status"], "status")
             raise InputError(t("Die Auslage ist {}. Ändern geht nur, solange ihr Bericht ein Entwurf ist", status))
+    if module.key == "recurringexpenses" and len(record.get("line_items") or []) > 1:
+        raise InputError(t("Diese Ausgabe hat mehrere Zeilen, bitte in Zoho selbst bearbeiten"))
     return form
 
 
@@ -659,7 +740,14 @@ def _move(record: dict) -> str:
 
 
 TEXTS = ("subject_content", "notes", "terms")  # what a new invoice may repeat, open to change in the form
-TAGGED = ("invoice", "estimate", "creditnote", "vendorcredit")  # a copy keeps the tags of the lines
+TAGGED = (
+    "invoice",
+    "estimate",
+    "creditnote",
+    "vendorcredit",
+    "recurringinvoice",
+    "recurringbill",
+)  # a copy keeps the tags of the lines
 
 
 def _currency(record: dict, masters: Masters) -> Choice | None:
@@ -680,10 +768,12 @@ def load(form: FormSpec, record: dict, masters: Masters, copy: bool = False) -> 
     for spec in form.fields:
         if spec.kind == "text" and record.get(spec.key):
             values[spec.key] = str(record[spec.key])
-        if spec.kind == "date" and record.get(spec.key):
-            values[spec.key] = date.fromisoformat(record[spec.key][:10])
+        if spec.kind == "date" and (day := str(record.get(spec.key) or "").strip()):
+            values[spec.key] = date.fromisoformat(day[:10])
         if spec.kind == "amount" and to_decimal(record.get(spec.key)):
             values[spec.key] = to_decimal(record[spec.key])
+        if spec.kind in ("days", "count") and (number := to_decimal(record.get(spec.key))) is not None and number >= 0:
+            values[spec.key] = number  # of payment terms: Zoho uses negative ones for "end of the month" and the like
     lines: list[dict] = []
     rows = record.get("line_items") or []
     if form.key in ("customer", "vendor"):
@@ -696,9 +786,6 @@ def load(form: FormSpec, record: dict, masters: Masters, copy: bool = False) -> 
         )
         for key in OWN_FIELDS:
             values[key] = str((_own_field(record, key) or {}).get("value") or "")
-        terms = to_decimal(record.get("payment_terms"))
-        if terms is not None and terms >= 0:  # Zoho uses negative numbers for "end of the month" and the like
-            values["payment_terms"] = terms
     elif form.key == "journal":
         values["date"] = date.fromisoformat(record["journal_date"][:10])
         lines = [
@@ -747,8 +834,14 @@ def load(form: FormSpec, record: dict, masters: Masters, copy: bool = False) -> 
             values["account"] = look("money", record.get("account_id"), record.get("account_name") or "")
         if form.key in PAYMENTS and not copy:
             values["_paid"], lines = _paid(form, record, values, masters)
+        if form.key == "recurringexpense":  # one account in the head, a line of its own only repeats it
+            row = {**(record.get("line_item") or {}), **{k: v for k, v in record.items() if v not in (None, "")}}
+            values["account"] = look("accounts", row.get("account_id"), row.get("account_name") or "")
+            values["tax"] = look("taxes", row.get("tax_id"), row.get("tax_name") or "")
+        if "recurrence_frequency" in record:
+            values["recurrence_frequency"] = str(record["recurrence_frequency"] or "").lower()
         in_lines = {f.key for f in form.lines}
-        for r in rows:
+        for r in rows if in_lines else ():
             line = {
                 "account": look("accounts", r.get("account_id"), r.get("account_name") or ""),
                 "tax": look("taxes", r.get("tax_id"), r.get("tax_name") or ""),
@@ -768,7 +861,7 @@ def load(form: FormSpec, record: dict, masters: Masters, copy: bool = False) -> 
             lines.append(line)
     if any(f.key == "tax_mode" for f in form.fields):
         values["tax_mode"] = "gross" if record.get("is_inclusive_tax") else "net"
-        if form.key in ("creditnote", "ze_expense") and "is_inclusive_tax" not in record:
+        if form.key in ("creditnote", "ze_expense", "recurringinvoice") and "is_inclusive_tax" not in record:
             del values["tax_mode"]  # not documented there: with tax the form asks instead of guessing
     if copy:
         for line in lines:
@@ -783,12 +876,13 @@ def load(form: FormSpec, record: dict, masters: Masters, copy: bool = False) -> 
             "vendor_credit_number",
             "reference_number",
             "control_number",
+            "recurrence_name",
         )
         for key in (*numbers, *OWN_FIELDS):
             values.pop(key, None)
         if "date" in values:
             values["date"] = date.today()
-        for key in ("due_date", "expiry_date"):
+        for key in ("due_date", "expiry_date", "start_date", "end_date"):
             values.pop(key, None)
     known = {f.key for f in form.fields} | {"_paid"}
     return {k: v for k, v in values.items() if k in known and v not in (None, "")}, lines
@@ -1176,6 +1270,25 @@ def _sales_line(line: dict, *kept: str) -> dict:
     }
 
 
+def _project_line(line: dict, *kept: str) -> dict:
+    """The same with a project of its own. One that was taken out goes along empty."""
+    had = (line.get("_line") or {}).get("project_id")
+    project = line["project"].id if line.get("project") else ("" if had else None)
+    return _clean({**_sales_line(line, *kept), "project_id": project})
+
+
+def _bill_line(line: dict, *kept: str) -> dict:
+    """A line of a bill or a vendor credit."""
+    return {
+        **_keep_line(line, "line_item_id", "item_id", "name", "project_id", *kept),
+        "account_id": line["account"].id,
+        "description": line.get("description") or "",
+        "rate": _num(line["rate"]),
+        "quantity": _num(line["quantity"]),
+        "tax_id": line["tax"].id if line.get("tax") else "",
+    }
+
+
 def _sales_amounts(lines: list[dict]) -> list[Decimal]:
     amounts = _line_amounts(lines)
     if any(not (line.get("name") or line.get("description") or line.get("item")) for line in lines):
@@ -1235,13 +1348,13 @@ class _Draft:
     then: Callable[[dict], Plan] | None = None
 
 
-def _status(*good: str) -> Callable[[object], str]:
-    """For the read-back: one of these statuses, the first is the one to name."""
+def _status(*good: str, kind: str = "status") -> Callable[[object], str]:
+    """For the read-back: one of these words of Zoho, the first is the one to name."""
 
     def reached(found) -> str:
         if found in good:
             return ""
-        return t("{} erwartet, {} gefunden", show(good[0], "status"), show(found, "status") or t("leer"))
+        return t("{} erwartet, {} gefunden", show(good[0], kind), show(found, kind) or t("leer"))
 
     return reached
 
@@ -1537,26 +1650,7 @@ def _bill(form: FormSpec, values: dict, lines: list[dict], masters: Masters, old
         "is_inclusive_tax": gross,
         "reference_number": values.get("reference_number") or "",
         "notes": values.get("notes") or "",
-        "line_items": [
-            {
-                **_keep_line(
-                    line,
-                    "line_item_id",
-                    "item_id",
-                    "name",
-                    "project_id",
-                    "customer_id",
-                    "is_billable",
-                    "purchaseorder_item_id",
-                ),
-                "account_id": line["account"].id,
-                "description": line.get("description") or "",
-                "rate": _num(line["rate"]),
-                "quantity": _num(line["quantity"]),
-                "tax_id": line["tax"].id if line.get("tax") else "",
-            }
-            for line in lines
-        ],
+        "line_items": [_bill_line(line, "customer_id", "is_billable", "purchaseorder_item_id") for line in lines],
     }
     expect = {
         "vendor_id": vendor.id,
@@ -1741,17 +1835,7 @@ def _invoice(form: FormSpec, values: dict, lines: list[dict], masters: Masters, 
         "terms": values.get("terms") or ("" if old else None),
         "subject_content": values.get("subject_content") or None,
         "invoice_number": number or None,
-        "line_items": [
-            _clean(
-                {
-                    **_sales_line(line, "time_entry_ids", "expense_id", "salesorder_item_id"),
-                    "project_id": line["project"].id
-                    if line.get("project")
-                    else ("" if (line.get("_line") or {}).get("project_id") else None),
-                }
-            )
-            for line in lines
-        ],
+        "line_items": [_project_line(line, "time_entry_ids", "expense_id", "salesorder_item_id") for line in lines],
     }
     charges = _charges(body, lines)
     sums, later = _sums_with(charges, net, tax, total, currency, rate, masters)
@@ -1851,17 +1935,7 @@ def _creditnote(form: FormSpec, values: dict, lines: list[dict], masters: Master
         "reference_number": values.get("reference_number") or "",
         "notes": values.get("notes") or "",
         "terms": values.get("terms") or ("" if old else None),
-        "line_items": [
-            _clean(
-                {
-                    **_sales_line(line, "invoice_id", "invoice_item_id"),
-                    "project_id": line["project"].id
-                    if line.get("project")
-                    else ("" if (line.get("_line") or {}).get("project_id") else None),
-                }
-            )
-            for line in lines
-        ],
+        "line_items": [_project_line(line, "invoice_id", "invoice_item_id") for line in lines],
     }
     charges = _charges(body, lines)
     shown, notes = _sums_with(charges, net, tax, total, currency, rate, masters)
@@ -1925,17 +1999,7 @@ def _vendorcredit(form: FormSpec, values: dict, lines: list[dict], masters: Mast
         "is_inclusive_tax": gross,
         "reference_number": values.get("reference_number") or "",
         "notes": values.get("notes") or "",
-        "line_items": [
-            {
-                **_keep_line(line, "line_item_id", "item_id", "name", "unit", "project_id"),
-                "account_id": line["account"].id,
-                "description": line.get("description") or "",
-                "rate": _num(line["rate"]),
-                "quantity": _num(line["quantity"]),
-                "tax_id": line["tax"].id if line.get("tax") else "",
-            }
-            for line in lines
-        ],
+        "line_items": [_bill_line(line, "unit") for line in lines],
     }
     expect = {
         "vendor_id": vendor.id,
@@ -2396,6 +2460,253 @@ def _control_field(masters: Masters, report: Choice | None) -> str:
     raise InputError(t("Feld Control Number nicht gefunden: keine Auslage im Bericht hat es"))
 
 
+# --- what comes back by itself ---
+
+
+def _on(day: date | None) -> Callable[[object], str]:
+    """For the read-back: this day. Zoho may write a time behind it, and a blank for none."""
+
+    def same(found) -> str:
+        have = str(found or "").strip()[:10]
+        if have == (day.isoformat() if day else ""):
+            return ""
+        return t("{} erwartet, {} gefunden", show_date(day) or t("leer"), show_date(have) or t("leer"))
+
+    return same
+
+
+def _profile(form: FormSpec, values: dict, old: dict | None) -> _Draft:
+    """What all recurring ones have in common: the name, how often and from when to when."""
+    module, name, currency = MODULES[form.module], " ".join(values["recurrence_name"].split()), values["currency"]
+    every, turn = values["repeat_every"], values["recurrence_frequency"]
+    start, end, today = values["start_date"], values.get("end_date"), date.today()
+    if len(name) > 100:
+        raise InputError(t("Der Name darf höchstens 100 Zeichen haben"))
+    if every < 1:
+        raise InputError(t("{}: bitte eine ganze Zahl ab 1 eingeben", t("Abstand")))
+    if end and end < start:
+        raise InputError(t("Das Ende liegt vor dem Beginn"))
+    notes = []
+    body = {
+        "recurrence_name": name,
+        "repeat_every": int(every),
+        "recurrence_frequency": turn,
+        "start_date": start.isoformat(),
+        "end_date": end.isoformat() if end else ("" if old else None),
+        "currency_id": currency.id,
+        "is_inclusive_tax": values.get("tax_mode") == "gross",
+    }
+    expect = {
+        "recurrence_name": name,
+        "repeat_every": int(every),
+        "recurrence_frequency": _status(turn, kind="cycle"),
+        "start_date": _on(start),
+        "end_date": _on(end),
+        "currency_id": currency.id,
+    }
+    rate = (old or {}).get("exchange_rate")
+    if not currency.data.get("is_base_currency"):
+        if old and str(old.get("currency_id") or "") == currency.id and to_decimal(rate):
+            body["exchange_rate"] = rate
+        else:
+            notes.append(t("Den Kurs für {} setzt Zoho selbst.", currency.label))
+    if end and end < today:
+        notes.append(t("Das Ende ist schon vorbei, Zoho legt nichts mehr an."))
+    elif old and old.get("status") == "stopped":
+        expect["status"] = _status("stopped")
+        notes.append(t("Angehalten bleibt angehalten. Weiter geht es erst mit F9 und Fortsetzen."))
+    elif not old and start <= today:
+        notes.append(
+            t(
+                "Der Beginn liegt nicht in der Zukunft: Den ersten Beleg kann Zoho gleich anlegen. Für Tage vor heute "
+                "legt es laut Dokumentation nichts an."
+            )
+        )
+    if old:
+        notes.append(t("Die Änderung gilt für künftige Belege. Schon angelegte bleiben, wie sie sind."))
+    elif module.key == "recurringinvoices":
+        notes.append(
+            t(
+                "Zoho legt die Rechnungen an jedem Termin selbst an. Ob sie Entwürfe bleiben oder gleich an den Kunden "
+                "gehen, bestimmen die Einstellungen in Zoho. Die Schnittstelle nennt sie nicht."
+            )
+        )
+    else:
+        notes.append(t("Zoho legt die Belege an jedem Termin selbst an, ohne noch einmal zu fragen."))
+    party = "customer" if module.key == "recurringinvoices" else "vendor"
+    who = values.get(party)
+
+    def describe(row: dict) -> str:
+        whose = row.get(f"{party}_name") or row.get("account_name") or ""
+        worth = f"{show_amount(row.get('total'))} {row.get('currency_code') or ''}".strip()
+        parts = (whose, worth, show(row.get("status"), "status"))
+        return f"{row.get('recurrence_name')} ({', '.join(part for part in parts if part)})"
+
+    search = Search(
+        module.path,
+        module.list_key,
+        dict(module.params),
+        lambda r: same_text(r.get("recurrence_name"), name),
+        describe,
+    )
+    if who:
+        body[f"{party}_id"], expect[f"{party}_id"] = who.id, _told(who.id)
+    return _Draft(body, expect, [(t("Wiederholung"), _spoken(int(every), turn, start, end))], search, tuple(notes))
+
+
+def _spoken(every: int, turn: str, start: date, end: date | None) -> str:
+    """How often and from when to when, as one would say it."""
+    once, often = {
+        "days": (t("jeden Tag"), t("alle {} Tage", every)),
+        "weeks": (t("jede Woche"), t("alle {} Wochen", every)),
+        "months": (t("jeden Monat"), t("alle {} Monate", every)),
+        "years": (t("jedes Jahr"), t("alle {} Jahre", every)),
+    }[turn]
+    first = once if every == 1 else often
+    if end:
+        return t("{} ab {} bis {}", first, show_date(start), show_date(end))
+    return t("{} ab {}, ohne Ende", first, show_date(start))
+
+
+def _told_sum(gross: bool, tax: Decimal, net: Decimal, total: Decimal) -> dict:
+    """The sum for the read-back. The records of recurring ones are not documented with it, their lines are."""
+    return {key: _told(value) for key, value in _expected_sum(gross, tax, net, total).items()}
+
+
+def _recurring_invoice(form: FormSpec, values: dict, lines: list[dict], masters: Masters, old: dict | None) -> _Draft:
+    amounts = _sales_amounts(lines)
+    gross, net, tax, total = _taxes(values, lines, amounts)
+    if total <= 0:
+        raise InputError(t("Die Summe muss größer als null sein"))
+    profile = _profile(form, values, old)
+    persons = [
+        {k: p[k] for k in ("contact_person_id", "communication_preference") if p.get(k)}
+        for p in (old or {}).get("contact_persons_associated") or []
+    ]
+    empty = "" if old else None
+    body = {
+        **_keep(
+            old,
+            "template_id",
+            "contact_persons",
+            "salesperson_id",
+            "salesperson_name",
+            "location_id",
+            "subject_content",
+            "payment_options",
+            "allow_partial_payments",
+            "payment_terms",
+            "payment_terms_label",
+            *TOGETHER,
+        ),
+        **profile.body,
+        "contact_persons_associated": persons or None,
+        "tags": _tags(old or {}),
+        "reference_number": values.get("reference_number") or empty,
+        "notes": values.get("notes") or empty,
+        "terms": values.get("terms") or empty,
+        "line_items": [_project_line(line) for line in lines],
+    }
+    charges = _charges(body, lines)
+    shown, more = _sums_with(charges, net, tax, total, values["currency"], Decimal(1), masters)
+    expect = {
+        **profile.expect,
+        **{k: values[k] for k in ("reference_number", "notes", "terms") if values.get(k)},
+        "line_items": [
+            {
+                "quantity": line["quantity"],
+                "rate": _told(line["rate"]),
+                **({"project_id": line["project"].id} if line.get("project") else {}),
+                **({"account_id": _told(line["account"].id)} if line.get("account") else {}),
+            }
+            for line in lines
+        ],
+        **({} if charges else _told_sum(gross, tax, net, total)),
+    }
+    _payment_terms(values, old, body, expect)
+    if "payment_terms" in expect:  # documented for the request only
+        expect["payment_terms"] = _told(Decimal(expect["payment_terms"]))
+    elif old and "payment_terms" not in old:
+        more.append(
+            t("Zoho nennt das Zahlungsziel dieser Vorlage nicht. Ob es ohne Angabe bleibt, ist nicht dokumentiert.")
+        )
+    return replace(
+        profile, body=_clean(body), expect=expect, extra=[*profile.extra, *shown], notes=(*profile.notes, *more)
+    )
+
+
+def _recurring_bill(form: FormSpec, values: dict, lines: list[dict], masters: Masters, old: dict | None) -> _Draft:
+    amounts = _line_amounts(lines)
+    gross, net, tax, total = _taxes(values, lines, amounts)
+    if total <= 0:
+        raise InputError(t("Die Summe muss größer als null sein"))
+    profile = _profile(form, values, old)
+    body = {
+        **_keep(
+            old,
+            "terms",
+            "reference_number",
+            "location_id",
+            "pricebook_id",
+            "discount_account_id",
+            "payment_terms",
+            "payment_terms_label",
+            *TOGETHER,
+        ),
+        **profile.body,
+        "tags": _tags(old or {}),
+        "notes": values.get("notes") or ("" if old else None),
+        "line_items": [_bill_line(line, "unit", "customer_id", "is_billable") for line in lines],
+    }
+    charges = _charges(body, lines)
+    shown, more = _sums_with(charges, net, tax, total, values["currency"], Decimal(1), masters)
+    expect = {
+        **profile.expect,
+        **({"notes": values["notes"]} if values.get("notes") else {}),
+        "line_items": [
+            {"account_id": line["account"].id, "quantity": line["quantity"], "rate": line["rate"]} for line in lines
+        ],
+        **({} if charges else _told_sum(gross, tax, net, total)),
+    }
+    _payment_terms(values, old, body, expect)
+    return replace(
+        profile, body=_clean(body), expect=expect, extra=[*profile.extra, *shown], notes=(*profile.notes, *more)
+    )
+
+
+def _recurring_expense(form: FormSpec, values: dict, lines: list[dict], masters: Masters, old: dict | None) -> _Draft:
+    account, amount, through, vendor = (values.get(k) for k in ("account", "amount", "paid_through", "vendor"))
+    if amount <= 0:
+        raise InputError(t("Der Betrag muss größer als null sein"))
+    if account.id == through.id:
+        raise InputError(t("Konto und Bezahlt über sind dasselbe Konto"))
+    gross, net, tax, total = _taxes(values, [values], [amount])
+    profile, had = _profile(form, values, old), old or {}
+    body = {
+        **_keep(old, "customer_id", "project_id", "is_billable", "location_id"),
+        **profile.body,
+        "tags": _tags(had) or _tags(had.get("line_item") or {}),
+        "account_id": account.id,
+        "amount": _num(amount),
+        "tax_id": values["tax"].id if values.get("tax") else "",
+        # these three are documented for the list or the answer only, so the read-back has to show them
+        "paid_through_account_id": through.id,
+        "vendor_id": vendor.id if vendor else ("" if had.get("vendor_id") else None),
+        "description": values.get("description") or ("" if old else None),
+    }
+    expect = {
+        **profile.expect,
+        "account_id": account.id,
+        "amount": amount,
+        "paid_through_account_id": through.id,
+        **({"vendor_id": vendor.id} if vendor else {}),
+        **({"description": values["description"]} if values.get("description") else {}),
+        **_told_sum(gross, tax, net, total),
+    }
+    shown = _sums(net, tax, total, values["currency"], Decimal(1), masters)
+    return replace(profile, body=_clean(body), expect=expect, extra=[*profile.extra, *shown])
+
+
 BUILDERS: dict[str, Callable[..., _Draft]] = {
     "customer": _contact,
     "vendor": _contact,
@@ -2406,6 +2717,9 @@ BUILDERS: dict[str, Callable[..., _Draft]] = {
     "estimate": _estimate,
     "creditnote": _creditnote,
     "vendorcredit": _vendorcredit,
+    "recurringinvoice": _recurring_invoice,
+    "recurringbill": _recurring_bill,
+    "recurringexpense": _recurring_expense,
     "customerpayment": _payment,
     "journal": _journal,
     "transfer": _transfer,
@@ -2482,8 +2796,8 @@ def build(
 
 
 def _headline(module: Module, record: dict) -> tuple[tuple[str, str], ...]:
-    columns = module.head or module.columns
-    return tuple((c.title, show(record.get(c.key), c.kind)) for c in columns if record.get(c.key) not in (None, "", []))
+    rows = ((c.title, show(record.get(c.key), c.kind)) for c in module.head or module.columns)
+    return tuple((title, text) for title, text in rows if text)
 
 
 def delete_plan(module: Module, record: dict, company: Company) -> Plan:
@@ -2504,6 +2818,8 @@ def delete_plan(module: Module, record: dict, company: Company) -> Plan:
         notes.append(t(REFUNDED_NOTE))
     if module.key in CREDIT_FORMS and _is_settled(record):
         notes.append(t(SETTLED_NOTE))
+    if module.key in RECURRING:
+        notes.append(t("Gelöscht wird nur die Vorlage. Belege, die Zoho daraus schon angelegt hat, bleiben."))
     return Plan(
         company.key,
         t("{} löschen", module.single),

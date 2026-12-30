@@ -100,7 +100,8 @@ class FieldSet:
     def __init__(self, form: FormSpec, fields: tuple[FormField, ...], values: dict, masters, outer: dict | None = None):
         self.form, self.fields, self.values, self.masters = form, fields, dict(values), masters
         self.outer = outer  # the head of the form, for lookups that depend on it
-        self.due_by_terms = None  # due date filled in here, it may move with the date
+        # due date and payment terms filled in here, they may move with the date or the contact
+        self.by_terms: dict[str, object] = {}
 
     def text(self, spec: FormField) -> str:
         text = write_field(spec, self.values.get(spec.key))
@@ -128,13 +129,14 @@ class FieldSet:
 
     def follow(self, key: str) -> None:
         """Fill in what this field decides."""
-        if key in ("vendor", "customer", "date") and self.values.get("due_date") == self.due_by_terms:
-            self.values.pop("due_date", None)
+        for name, movers in (("due_date", ("vendor", "customer", "date")), ("payment_terms", ("vendor", "customer"))):
+            if key in movers and self.values.get(name) == self.by_terms.get(name):
+                self.values.pop(name, None)
         for name, filled in follow_up(self.form, key, self.values, self.masters).items():
             if any(f.key == name for f in self.fields):
                 self.values[name] = filled
-                if name == "due_date":
-                    self.due_by_terms = filled
+                if name in ("due_date", "payment_terms"):
+                    self.by_terms[name] = filled
 
 
 class FieldsMixin:

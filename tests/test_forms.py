@@ -108,6 +108,23 @@ CASES = {
         {"vendor": "Baobab", "date": "1.6.26", "tax_mode": "netto", "notes": "Leitung gestört"},
         ({"account": "2030", "rate": "1000", "quantity": "1,5", "tax": "VAT"},),
     ),
+    "recurringinvoice": (
+        {"recurrence_name": "Hotline", "customer": "Nordlicht", "start_date": "1.7.26", "end_date": "30.6.27"}
+        | {"repeat_every": "3", "recurrence_frequency": "Monate", "payment_terms": "30"}
+        | {"tax_mode": "netto", "reference_number": "BE-9", "notes": "Danke", "terms": "Festpreis"},
+        ({"item": "Schulungstag", "quantity": "2", "tax": "VAT"}, {"name": "Reise", "rate": "120,50"}),
+    ),
+    "recurringbill": (
+        {"recurrence_name": "Reinigung", "vendor": "Savanne", "repeat_every": "2", "recurrence_frequency": "Wochen"}
+        | {"start_date": "1.7.26", "payment_terms": "14", "tax_mode": "brutto", "notes": "Dienstags"},
+        ({"account": "2050", "rate": "35400", "tax": "VAT"},),
+    ),
+    "recurringexpense": (
+        {"recurrence_name": "Parkplatz", "start_date": "1.7.26", "account": "2020", "amount": "11.800,00"}
+        | {"repeat_every": "1", "recurrence_frequency": "Jahre", "tax": "VAT"}
+        | {"tax_mode": "brutto", "paid_through": "1003", "vendor": "Hafenblick", "description": "Stellplatz 4"},
+        (),
+    ),
     "customerpayment": (
         {"customer": "Kilima", "date": "12.6.26", "account": "1001", "payment_mode": "Bank Transfer"},
         ({"invoice": f"RE-{date.today().year}-011"},),
