@@ -36,8 +36,9 @@ from ..modules import GLOBAL_SEARCH, MODULES, Column, Module, label_of, module_o
 from ..months import Month, spoken
 from ..session import Listing, Query, load_next, load_page, load_record, load_rest
 from ..tables import Table, falls, from_list, from_records
+from ..taccounts import of_record
 from ..values import InputError, days_until, dig, is_void, owed, show, show_amount, show_date, to_decimal, unpaid
-from .base import BaseScreen, append_rows, count, fill_table, key
+from .base import BaseScreen, TAccounts, append_rows, count, fill_table, key
 from .booking import FormScreen, MailScreen, PreviewScreen, SetOffScreen, attach
 from .dialogs import MenuDialog, QueryDialog
 
@@ -855,6 +856,7 @@ class RecordScreen(RecordActions, BaseScreen):
                         DataTable(id=f"section-{i}", cursor_type="row"),
                     )
                 ],
+                TAccounts(id="record-accounts"),
                 Static(id="all-fields"),
                 id="record",
             )
@@ -888,6 +890,8 @@ class RecordScreen(RecordActions, BaseScreen):
             table.display = self.query_one(f"#title-{i}").display = bool(rows) and not self.everything
             if rows:
                 fill_table(table, from_records(section.title, section.columns, rows))
+        journal = module.key == "journals" and not self.everything
+        self.query_one(TAccounts).show(of_record(record) if journal else ())
         view = self.query_one("#all-fields", Static)
         view.display, self.query_one("#head").display = self.everything, not self.everything
         if self.everything:

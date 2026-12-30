@@ -1177,6 +1177,9 @@ async def test_wrong_input_is_marked(ui):
     assert field.has_class("wrong") and "nicht gefunden" in ui.message()
     await ui.keys("f2")
     assert isinstance(ui.screen, FormScreen) and field.has_focus
+    field.value = ""  # as it was at the start: the mistake is gone, and so is the message
+    await ui.keys("tab")
+    assert not field.has_class("wrong") and "nicht gefunden" not in ui.message()
 
 
 async def test_lookup_narrows_while_typing(ui):
@@ -1216,6 +1219,43 @@ async def test_two_deletes_each_with_its_own_confirmation(writing, zoho):
         assert len(zoho.writes()) == count
         await ui.keys("f12")
     assert isinstance(ui.screen, ListScreen) and len(ui.rows()) == before - 2
+
+
+async def test_a_journal_as_t_accounts(writing):
+    ui = writing
+    await ui.go("4.1+")
+    assert not ui.screen.query_one("#accounts").display
+    for field, value in (("reference_number", "ABG 12"), ("notes", "Abgrenzung")):
+        ui.screen.query_one(f"#f-{field}", Input).value = value
+    for account, side, amount in (("2030", "s", "1200"), ("2050", "s", "300,50"), ("3010", "h", "1500,50")):
+        await ui.keys("f6")
+        for field, value in (("account", account), ("side", side), ("amount", amount)):
+            ui.screen.query_one(f"#f-{field}", Input).value = value
+        await ui.keys("f2")
+        assert "Enter öffnet eine" in ui.message()
+    accounts = ui.shown("#accounts")
+    assert accounts.count("Soll") == 3 and "1.200,00" in accounts and "1.500,50" in accounts
+    ui.screen.query_one("#lines", DataTable).move_cursor(row=1)
+    await ui.keys("f8")
+    assert ui.shown("#accounts").count("Soll") == 2
+    await ui.keys("f6")
+    for field, value in (("account", "2050"), ("side", "s"), ("amount", "300,50")):
+        ui.screen.query_one(f"#f-{field}", Input).value = value
+    await ui.keys("f2", "f2")
+    assert ui.shown("#plan-accounts").count("Soll") == 3
+    await ui.type("muster", "enter", "f12")
+    await ui.go("4.1")
+    row = [row[3] for row in ui.rows()].index("ABG 12")
+    ui.screen.query_one("#table", DataTable).move_cursor(row=row)
+    await ui.keys("enter")
+    assert "2050_Miete" in ui.shown("#record-accounts") and "300,50" in ui.shown("#record-accounts")
+    await ui.keys("f11")
+    assert not ui.screen.query_one("#record-accounts").display
+
+
+async def test_only_journals_have_t_accounts(writing):
+    await writing.go("2.2+")
+    assert not writing.screen.query("#accounts")
 
 
 async def test_journals_for_the_next_month(writing, zoho):
@@ -1741,19 +1781,18 @@ async def fill_vendor(ui, **more):
     await ui.keys("f2")
 
 
-async def test_a_new_vendor_with_its_bank_account(writing, zoho):
+async def test_a_new_vendor_and_its_bank_details(writing, zoho):
     ui = writing
-    await fill_vendor(ui, bank_name="Musterbank", account_number="0150 1234")
-    assert "100200300" in ui.shown("#fields-view") and "eigene Vorschau" in ui.shown("#warnings")
+    await fill_vendor(ui)
+    assert "100200300" in ui.shown("#fields-view")
     await ui.type("muster", "enter")
-    assert "GEBUCHT" in ui.shown("#warnings") and "Bankverbindung" in str(ui.screen.query_one("#ask").content)
+    assert "GEBUCHT" in ui.shown("#warnings") and "stimmt überein" in ui.shown("#warnings")
     await ui.keys("f12")
-    assert isinstance(ui.screen, PreviewScreen) and "01501234" in ui.shown("#fields-view")
-    assert len(zoho.writes()) == 1
-    await ui.type("muster", "enter")
-    assert "stimmt überein" in ui.shown("#warnings") and len(zoho.writes()) == 2
-    await ui.keys("f12")
-    assert isinstance(ui.screen, MenuScreen)
+    assert isinstance(ui.screen, MenuScreen) and len(zoho.writes()) == 1
+    # the form has no fields for them, but what was entered in Zoho itself is shown
+    contacts = zoho.of("muster").table("books", "contacts").values()
+    vendor = next(r for r in contacts if r["contact_name"] == "Palmöl Mwanza Ltd")
+    vendor["bank_accounts"] = [{"bank_name": "Musterbank", "account_number": "01501234"}]
     await ui.go("2.4")
     row = next(i for i, r in enumerate(ui.rows()) if "Palmöl Mwanza Ltd" in r)
     await ui.keys(*["down"] * row, "5", "enter")
@@ -1761,18 +1800,15 @@ async def test_a_new_vendor_with_its_bank_account(writing, zoho):
     assert "01501234" in [str(c) for r in ui.rows("#section-2") for c in r]
 
 
-async def test_the_bank_account_can_be_left_out(writing, zoho):
+async def test_no_second_step_after_an_unclear_booking(writing, zoho, tmp_path):
     ui = writing
-    await fill_vendor(ui, bank_name="Musterbank", account_number="0150 1234")
-    await ui.type("muster", "enter")
-    await ui.keys("f12", "f12")
-    assert isinstance(ui.screen, MenuScreen) and len(zoho.writes()) == 1
-
-
-async def test_no_second_step_after_an_unclear_booking(writing, zoho):
-    ui = writing
-    zoho.faults.append(Fault("lost", "POST", "contacts"))
-    await fill_vendor(ui, bank_name="Musterbank", account_number="0150 1234")
+    file = tmp_path / "beleg.pdf"
+    file.write_bytes(b"%PDF-1.4")
+    zoho.faults.append(Fault("lost", "POST", "bills"))
+    await fill_bill(ui)
+    ui.screen.query_one("#f-receipt", Input).value = str(file)
+    await ui.keys("f2")
+    assert "eigene Vorschau" in ui.shown("#warnings")
     await ui.type("muster", "enter")
     assert "UNKLAR" in ui.shown("#warnings")
     await ui.keys("f12")
@@ -2051,15 +2087,25 @@ async def test_a_credit_for_an_invoice_in_two_steps(writing, zoho):
     await ui.keys(*["down"] * titles.index("Gutschrift dazu erfassen"), "enter")
     assert isinstance(ui.screen, FormScreen) and "Gutschrift erfassen" in ui.top()
     assert invoice["invoice_number"] in ui.shown("#line-title") and len(ui.rows("#lines")) == 2
-    ui.screen.query_one("#lines").focus()
+    assert "Enter öffnet eine" in ui.message()
+    lines, fields = ui.screen.query_one("#lines", DataTable), ui.screen.inputs()
+    pale = lines.get_component_styles("datatable--cursor").background
+    await ui.keys(*["tab"] * len(fields))
+    assert ui.screen.focused is lines and lines.get_component_styles("datatable--cursor").background != pale
+    await ui.keys("tab")
+    assert ui.screen.focused is fields[0]  # no stop in between where nothing is to be seen
+    lines.focus()
     await ui.keys("ctrl+home", "f8", "f2")  # only the fee is given back
     assert isinstance(ui.screen, PreviewScreen) and "zweiter Schritt" in ui.shown("#warnings"), ui.message()
     await ui.type("muster", "enter")
-    assert "Gutschrift verrechnen" in ui.shown("#ask")
+    assert "Zweiter Schritt offen" in ui.shown("#ask") and "Gutschrift verrechnen" in ui.shown("#ask")
+    assert ui.screen.active_bindings["f12"].binding.description == "Weiter"
     await ui.keys("f12")
     assert isinstance(ui.screen, PreviewScreen) and ui.rows("#plan-lines")[0][0] == invoice["invoice_number"]
+    assert ui.screen.active_bindings["f12"].binding.description == "Zurück"
     await ui.type("muster", "enter")
     assert "stimmt überein" in ui.shown("#warnings"), ui.shown("#warnings")
+    assert ui.screen.active_bindings["f12"].binding.description == "Zurück"
     await ui.keys("f12")
     assert isinstance(ui.screen, ListScreen)
     now = next(r for r in ui.screen.rows if r["invoice_id"] == invoice["invoice_id"])

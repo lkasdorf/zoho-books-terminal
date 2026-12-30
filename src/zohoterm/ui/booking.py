@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
 
@@ -32,15 +33,17 @@ from ..i18n import many, t
 from ..mail import MAIL, REMINDER, letter_plan, people, plain, start
 from ..masters import Choice, Prepared
 from ..modules import MODULES, Module
+from ..taccounts import of_lines
 from ..values import InputError, clean_path, file_problem, show, show_amount, show_date, to_decimal
 from ..writes import BOOKED, REFUSED, Outcome, Plan, Review
-from .base import BaseScreen, Dialog, key
+from .base import BaseScreen, Dialog, TAccounts, key
 from .dialogs import ChoiceDialog, LongTextDialog, TextDialog
 
 LOOKUPS = {
     "vendors": "Lieferanten",
     "customers": "Kunden",
     "accounts": "Konten",
+    "sales_accounts": "Konten, Erlöse zuerst",
     "money": "Geldkonten",
     "taxes": "Steuersätze",
     "ze_taxes": "Steuersätze",
@@ -165,6 +168,7 @@ class FieldsMixin:
 
     def leaving(self, field: FieldInput) -> bool:
         """Take over one field; a mistake is shown and marks the field."""
+        was_wrong = field.has_class("wrong")
         try:
             changed = self.set_.take(field.spec, field.value)
         except InputError as exc:
@@ -172,7 +176,7 @@ class FieldsMixin:
             self.note(str(exc), "error")
             return False
         field.remove_class("wrong")
-        if changed:
+        if changed or was_wrong:  # back to what it was before is no change, but the mistake is gone
             self.note("")
         return changed
 
@@ -330,14 +334,20 @@ class FormScreen(FieldsMixin, BaseScreen):
 
     def body(self) -> list:
         return [
-            VerticalScroll(id="fields"),
+            VerticalScroll(id="fields", can_focus=False),  # Tab would stop there without a trace
             Static(id="line-title"),
             DataTable(id="lines", cursor_type="row"),
+            *([VerticalScroll(TAccounts(id="accounts"), id="t-room", can_focus=False)] if self.is_journal else []),
             Static(id="sums"),
         ]
 
+    @property
+    def is_journal(self) -> bool:
+        return self.form.key == "journal"
+
     def on_mount(self) -> None:
         super().on_mount()
+        self.set_class(self.is_journal, "journal")
         self.query_one("#lines").display = bool(self.form.lines)
         masters = self.session.masters
         lists = {
@@ -388,6 +398,8 @@ class FormScreen(FieldsMixin, BaseScreen):
 
     def note(self, text: str, kind: str = "") -> None:
         more = t("F6 neue Zeile, ") if self.form.lines else ""
+        if self.lines:
+            more = t("Tab zu den Zeilen, Enter öffnet eine, ") + more
         hint = t("* Pflichtfeld. F4 Auswahl, {}F2 Vorschau", more)
         self.say(text or hint, kind)
 
@@ -503,10 +515,12 @@ class FormScreen(FieldsMixin, BaseScreen):
         if self.lines:
             table.move_cursor(row=min(row, len(self.lines) - 1))
         self.query_one("#sums", Static).update(self.sums())
+        if self.is_journal:
+            self.query_one(TAccounts).show(of_lines(self.lines))
 
     def sums(self) -> str:
         zero = Decimal(0)
-        if self.form.key == "journal":
+        if self.is_journal:
             debit, credit = (
                 sum((ln.get("amount") or zero for ln in self.lines if ln.get("side") == s), zero)
                 for s in ("debit", "credit")
@@ -559,6 +573,7 @@ class FormScreen(FieldsMixin, BaseScreen):
             else:
                 self.lines[index] = values
             self.show_lines()
+            self.note("")  # with the first line the hint says how to get back into it
             table = self.query_one("#lines", DataTable)
             table.move_cursor(row=len(self.lines) - 1 if index is None else index)
             table.focus()
@@ -730,12 +745,21 @@ class PreviewScreen(BaseScreen):
     def headline(self) -> str:
         return f"{t('Ergebnis') if self.outcome else t('Vorschau')}: {self.plan.action}"
 
+    @property
+    def active_bindings(self) -> dict:
+        """With a second step to come, F12 leads on to it and not back."""
+        keys = super().active_bindings
+        if self.outcome and self.outcome.next_plan and "f12" in keys:
+            keys["f12"] = keys["f12"]._replace(binding=replace(keys["f12"].binding, description=t("Weiter")))
+        return keys
+
     def body(self) -> list:
         return [
             VerticalScroll(
                 Static(id="fields-view"),
                 DataTable(id="plan-lines", cursor_type="none"),
                 Static(id="warnings"),
+                TAccounts(id="plan-accounts"),  # below the warnings, or many accounts would push them out of sight
                 Static(escape(self.plan.text), id="plan-text"),
                 Static(id="technical"),
                 id="plan",
@@ -762,6 +786,7 @@ class PreviewScreen(BaseScreen):
                 table.add_column(escape(head), width=min(longest, 40))
             for row in plan.table[1:]:
                 table.add_row(*[escape(cell) for cell in row], height=None)  # long texts take several lines
+        self.query_one(TAccounts).show(plan.entries)
         self.query_one("#plan-text").display = bool(plan.text)
         self.query_one("#technical").display = False
         self.show_warnings()
@@ -846,7 +871,11 @@ class PreviewScreen(BaseScreen):
         lines.append(f"[dim]{t('Protokoll {}', escape(outcome.number))}[/]")
         self.query_one("#warnings", Static).update("\n".join(lines))
         self.query_one("#warnings").display = True
-        leave = t("F12 weiter zu: {}", outcome.next_plan.action) if outcome.next_plan else t("F12 zurück")
+        leave = (
+            t("Zweiter Schritt offen. F12 weiter zu: {}", outcome.next_plan.action)
+            if outcome.next_plan
+            else t("F12 zurück")
+        )
         self.query_one("#ask", Label).update(escape(leave) + (t(", F10 Beleg anhängen") if self.can_attach() else ""))
         self.refresh_top()
         self.refresh_bindings()

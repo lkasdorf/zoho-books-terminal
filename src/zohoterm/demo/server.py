@@ -613,19 +613,6 @@ class Books:
                 out.append({**row, "label": spec["label"]})
         return out
 
-    def bank_account(self, record: dict, account_id: str, body: dict) -> None:
-        self._must(body, "account_number")
-        accounts = record.setdefault("bank_accounts", [])
-        if account_id:
-            account = next((a for a in accounts if a["bank_account_id"] == account_id), None)
-            if account is None:
-                raise Refusal(404, 1002, "Resource does not exist.")
-            account.update(body)
-        else:
-            self.next_id += 1
-            accounts.append({**body, "bank_account_id": str(self.next_id)})
-        record["last_modified_time"] = self._stamp()
-
     def _lines(self, body: dict, key: str, id_key: str = "line_item_id", account: str = "") -> tuple[float, float]:
         """Fill in the lines, with the account for those that name none; returns net and tax."""
         self._must(body, "line_items")
@@ -1446,12 +1433,6 @@ class _Handler(BaseHTTPRequestHandler):
         if self.command == "DELETE" and not action:
             books.delete(product, module.path, record_id)
             return 200, ok, ""
-        if module.path == "contacts" and action.split("/")[0] == "bankaccount":
-            account_id = action.partition("/")[2]
-            if self.command != ("PUT" if account_id else "POST"):
-                raise Refusal(405, 5, "Method not allowed")
-            books.bank_account(record, account_id, body or {})
-            return 200, ok, ""
         if module.path == "invoices" and action == "email":
             if self.command == "GET":
                 return 200, {**ok, "data": books.mail_draft(record)}, ""
@@ -1525,6 +1506,8 @@ class _Handler(BaseHTTPRequestHandler):
             rows = [e for e in books.table("expense", "expenses").values() if e.get("report_id") == record["report_id"]]
             total = round(sum(e["total"] for e in rows), 2)
             return {**record, "expenses": rows, "total": total, "reimbursable_total": total}
+        if module.path == "estimates":  # only the list says it
+            return {k: v for k, v in record.items() if k != "is_emailed"}
         if module.path == "creditnotes":
             named = {k: v for k, v in record.items() if k not in UNNAMED}
             return {**named, "updated_time": record["last_modified_time"]}

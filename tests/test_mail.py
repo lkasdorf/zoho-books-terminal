@@ -9,6 +9,7 @@ from zohoterm.demo.server import Fault
 from zohoterm.forms import FormField, read_field
 from zohoterm.mail import REMINDER, draft_in, files_of, letter_plan, mail_plan, people, plain, start
 from zohoterm.modules import MODULES
+from zohoterm.session import load_record
 from zohoterm.values import InputError
 from zohoterm.writes import BOOKED, UNCLEAR, GateError
 
@@ -32,6 +33,11 @@ def test_a_mail_as_plain_text():
         '<a href="https://pay.example/very/long?x=1">Pay</a> <a href="#top">up</a><script>bad()</script></body></html>'
     )
     assert plain(html) == "Dear Ms Ä & B,\n\nTotal: 5\n\nDue today\n\nPay [pay.example] up"
+
+
+def test_words_side_by_side_do_not_stick_together():
+    html = "<div><span>Quote No</span><span><b>AN-1</b></span></div><p>Dear <b>Ms</b>, 2<sup>nd</sup> try</p>"
+    assert plain(html) == "Quote No AN-1\n\nDear Ms, 2nd try"
 
 
 def test_typed_addresses(muster):
@@ -180,10 +186,13 @@ def offer(session, zoho, status, change=None, **stored):
     """Plan for the mail of a quote with this status, after these changes on the side of Zoho."""
     found = next(r for r in zoho.of("muster").table("books", "estimates").values() if r["status"] == status)
     found.update(stored)
-    record = record_of(session, "estimates", estimate_number=found["estimate_number"])
+    module = MODULES["estimates"]
+    rows = session.client.pages(module.path, module.list_key, module.params, module.product)
+    row = next(r for r in rows if r["estimate_id"] == found["estimate_id"])
+    record = load_record(session, module, row)  # as on the screen, with what only the list says
     draft = draft_in(session.client.get(f"estimates/{record['estimate_id']}/email"))
     values = {**start(record, draft), **(change or {})}
-    return mail_plan(MODULES["estimates"], record, draft, values, session.company)
+    return mail_plan(module, record, draft, values, session.company)
 
 
 def test_a_quote_goes_out_and_counts_as_sent(writer, zoho):
@@ -233,15 +242,17 @@ def test_what_speaks_against_the_mail_of_a_quote_is_said(muster, zoho, status, s
     assert text in note
 
 
-def test_a_quote_again_or_without_the_mark(writer, zoho):
+def test_a_quote_is_checked_by_its_status_alone(writer, zoho):
     again = offer(writer, zoho, "sent", expiry_date="2099-12-31")
     assert [n.startswith("Angebot AN-") and "schon einmal" in n for n in again.notes] == [True]
     assert book(writer, again).check == "nicht prüfbar, bitte in Zoho nachsehen"
-    # is_emailed is not documented for quotes: without it the status of a draft still proves the mail
-    stored = next(r for r in zoho.of("muster").table("books", "estimates").values() if r["status"] == "draft")
-    del stored["is_emailed"]
-    assert list(offer(writer, zoho, "draft").expect) == ["status"]
-    assert book(writer, offer(writer, zoho, "draft")).check == "zurückgelesen, stimmt überein"
+    # the list says is_emailed, the record read back does not: the status of a draft proves the mail
+    first = offer(writer, zoho, "draft", is_emailed=False)
+    assert first.before["is_emailed"] is False and list(first.expect) == ["status"]
+    outcome = book(writer, first)
+    assert "is_emailed" not in outcome.record and outcome.check == "zurückgelesen, stimmt überein"
+    # marked as sent by hand before: nothing in the record would tell whether the mail went out
+    assert book(writer, offer(writer, zoho, "sent", is_emailed=False)).check == "nicht prüfbar, bitte in Zoho nachsehen"
 
 
 @pytest.mark.parametrize("kind, found", [("drop", ["Status: noch ein Entwurf"]), ("lost", [])])

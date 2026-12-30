@@ -117,6 +117,11 @@ class Masters:
         ]
         return sorted(found, key=lambda c: fold(c.label))
 
+    def _load_sales_accounts(self) -> list[Choice]:
+        """Income first. The others stay below: travel costs charged on are often booked on their expense account."""
+        rank = {"income": 0, "other_income": 1}
+        return sorted(self.choices("accounts"), key=lambda c: rank.get(c.data.get("account_type"), 2))
+
     def _load_money(self) -> list[Choice]:
         rank = {"bank": 0, "cash": 0, "credit_card": 1}
         money = [c for c in self.choices("accounts") if c.data.get("account_type") in MONEY_TYPES]

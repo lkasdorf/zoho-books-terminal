@@ -427,7 +427,6 @@ ENGLISH: dict[str, str] = {
     "Ort": "City",
     "Land": "Country",
     "Tage, 0 = sofort fällig": "days, 0 = due on receipt",
-    "wird nach dem Lieferanten gebucht, mit eigener Vorschau": "booked after the vendor, with its own preview",
     "Bank Transfer": "Bank Transfer",
     "Cash": "Cash",
     "Credit Card": "Credit Card",
@@ -455,6 +454,7 @@ ENGLISH: dict[str, str] = {
     "Kontrollnummer": "Control number",
     "Feld Control Number, von der EFD-Quittung": "field Control Number, from the EFD receipt",
     "Konten": "Accounts",
+    "Konten, Erlöse zuerst": "Accounts, income first",
     "Geldkonten": "Bank and cash accounts",
     "Berichte im Entwurf": "Draft reports",
     "Offene Eingangsrechnungen": "Open bills",
@@ -669,14 +669,6 @@ ENGLISH: dict[str, str] = {
     "Kurs für {} fehlt": "Exchange rate for {} is missing",
     "Preise sind brutto oder netto? Bei Zeilen mit Steuer ist die Angabe Pflicht": "Are prices with or without tax? "
     "Lines with tax need this",
-    "Eine Bankverbindung lässt sich hier nicht löschen, bitte in Zoho selbst": "Bank details cannot be deleted here, "
-    "please do it in Zoho itself",
-    "Zur Bankverbindung fehlt die Bank": "The bank details need the bank",
-    "Zur Bankverbindung fehlt die Kontonummer": "The bank details need the account number",
-    "Zoho zeigt die Kontonummer nur verkürzt, bitte ganz eintippen": "Zoho shows only part of the account number, "
-    "please type all of it",
-    "Diese Bankverbindung lässt sich hier nicht ändern, bitte in Zoho selbst": "These bank details cannot be changed "
-    "here, please do it in Zoho itself",
     "Mindestens eine Position erfassen": "Enter at least one line item",
     "Beträge müssen größer als null sein": "Amounts have to be greater than zero",
     "Konto und Bezahlt über sind dasselbe Konto": "Account and Paid through are the same account",
@@ -711,11 +703,8 @@ ENGLISH: dict[str, str] = {
     "{} löschen": "Delete: {}",
     "{} bisher": "{} before",
     "{}: Beleg anhängen": "{}: attach receipt",
-    "Bankverbindung ändern": "Change bank details",
-    "Bankverbindung anlegen": "Add bank details",
     "leer": "empty",
     "keiner": "none",
-    "keines": "none",
     "Entspricht": "Equals",
     "{} {} zum Kurs {}": "{} {} at the rate {}",
     "{} vom {} über {} {} ({})": "{} of {} for {} {} ({})",
@@ -750,8 +739,6 @@ ENGLISH: dict[str, str] = {
     "Ein Journal ist sofort gebucht, Zoho legt keinen Entwurf an.": "A journal is booked at once, Zoho makes no draft.",
     "Erstattungsfähig, landet im Entwurf. Der Bericht wird nicht eingereicht.": "Reimbursable, goes into the draft. "
     "The report is not submitted.",
-    "Die Bankverbindung folgt danach als zweiter Schritt und bekommt eine eigene Vorschau.": "The bank details follow "
-    "as a second step with their own preview.",
     "Der Beleg {} folgt danach als zweiter Schritt und bekommt eine eigene Vorschau.": "The receipt {} follows as a "
     "second step with its own preview.",
     "Die Änderung ersetzt den ganzen Datensatz in Zoho.": "The change replaces the whole record in Zoho.",
@@ -795,6 +782,9 @@ ENGLISH: dict[str, str] = {
     "follows as a second step with its own preview.",
     "Die Gutschrift ist schon verrechnet. Fällt sie weg, sind die Rechnungen wieder offen.": "The credit is already "
     "applied. Without it, what it covered is open again.",
+    "Darauf ist schon etwas bezahlt oder verrechnet. Zoho löscht den Beleg erst, wenn die Zahlungen gelöscht "
+    "und die Gutschriften gelöst sind.": "Something is already paid or applied here. Zoho deletes the document only "
+    "after its payments are deleted and its credits are undone.",
     "{} ist schon bezahlt. Die Gutschrift bleibt als Guthaben stehen.": "{} is already paid. The amount stays as a "
     "credit.",
     "Der Betrag ist danach in der Gutschrift und in der Rechnung wieder offen.": "The amount is open again "
@@ -827,7 +817,6 @@ ENGLISH: dict[str, str] = {
     "{} {} erwartet, {} gefunden": "{} {} expected, {} found",
     "{}: {} erwartet, {} gefunden": "{}: {} expected, {} found",
     "{}: '{}' erwartet, '{}' gefunden": "{}: '{}' expected, '{}' found",
-    "Konto mit der Endung {} erwartet, {} gefunden": "account ending in {} expected, {} found",
     "Datensatz": "Record",
     "Keine Verbindung zu Zoho ({}). Es ging nichts hinaus.": "No connection to Zoho ({}). Nothing was sent.",
     "Gesendet, aber keine Antwort erhalten ({}).": "Sent, but no answer received ({}).",
@@ -996,6 +985,7 @@ ENGLISH: dict[str, str] = {
     "TT.MM.JJJJ, h, -30, 0106": "YYYY-MM-DD, t, -30, 0106",
     "F4 Auswahl": "F4 choices",
     "* Pflichtfeld. F4 Auswahl, {}F2 Vorschau": "* required. F4 choices, {}F2 preview",
+    "Tab zu den Zeilen, Enter öffnet eine, ": "Tab to the lines, Enter opens one, ",
     "F6 neue Zeile, ": "F6 new line, ",
     "{}, Zeile {}": "{}, line {}",
     "Summe der Zeilen {}": "Total of the lines {}",
@@ -1034,7 +1024,8 @@ ENGLISH: dict[str, str] = {
     "Die Buchung ließ sich nicht zurücklesen": "The booking could not be read back",
     "Der zweite Schritt ist nicht möglich. {}. Bitte später am Datensatz nachholen.": "The second step is not "
     "possible. {}. Please do it later on the record.",
-    "F12 weiter zu: {}": "F12 continue with: {}",
+    "Zweiter Schritt offen. F12 weiter zu: {}": "Second step still open. F12 continue with: {}",
+    "Weiter": "Continue",
     "F12 zurück": "F12 back",
     ", F10 Beleg anhängen": ", F10 attach receipt",
     "Ein Beleg lässt sich erst nach der Buchung anhängen": "A receipt can only be attached after the booking",

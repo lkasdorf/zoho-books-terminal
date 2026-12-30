@@ -17,13 +17,26 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - F9 on an invoice or a bill enters a credit for it, with its lines, prices and exchange rate. If the document is still open, applying the credit follows as a second step with its own preview.
 - Credit notes can be sent by email, with code 7 in list 1.4 or with F9. The program finds the email afterwards in the list that Zoho keeps.
 - The lists of credit notes and vendor credits can be filtered by status and period. The view of a credit shows what it was applied to.
+- Journals show their lines as T accounts, debit on the left and credit on the right: while you enter one, in the preview and in the view of a booked journal.
 
 ### Changed
 
+- The preview for deleting an invoice or a bill says if something is already paid or applied. Zoho refuses to delete it until its payments are deleted and its credits are undone.
+- Forms with line items now say at the bottom that Tab goes to the lines and Enter opens one for editing.
+- In invoices and credit notes for customers, F4 on the account shows the income accounts first. The other accounts follow below.
+- After the first of two steps, such as a credit that is then set off against its invoice, the result says that the second step is still open, and the key line shows "F12 Continue" in place of "F12 Back".
 - The README installs the program from [PyPI](https://pypi.org/project/zoho-terminal/).
+
+### Removed
+
+- The vendor form no longer has fields for bank details. Zoho refused every attempt, because its interface only takes accounts to collect money from through a payment service. Enter them in Zoho itself, the view of the vendor shows them.
 
 ### Fixed
 
+- The marked row of a table is now bright only while the table has the keyboard. Before, a line item looked the same whether Enter would open it or not, and Tab seemed not to reach it.
+- The message about a wrong entry in a form now goes away once the field is emptied or set back. Before, it stayed although nothing was wrong any more.
+- After the mail for a quote, the program no longer reports a difference that is none. It looked for a mark that Zoho gives only in the list of quotes, not in the record. Now the status of the quote decides.
+- In the text of a mail, words that stand side by side no longer stick together, as in "Quote NoAN-1".
 - An invoice with a number of your own is now announced to Zoho as such. According to Zoho's documentation it was refused before if Zoho numbers the invoices automatically.
 - "Save PDF" in the F9 menu appeared in German when the program was set to English.
 - In the demo, an invoice without an account on its lines no longer breaks the bank accounts and transfers.

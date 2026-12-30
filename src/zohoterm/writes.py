@@ -17,6 +17,7 @@ from .api import _ISSUER, ApiError, Permit, Reply, Request, ZohoClient
 from .config import WRITE
 from .i18n import t
 from .journal import BookingLog, LogError
+from .taccounts import Entry
 from .token import TokenError
 from .values import show_amount, to_decimal
 
@@ -54,7 +55,6 @@ LABELS = {
     "contact_name": "Name",
     "payment_terms": "Zahlungsziel",
     "custom_fields": "Zusatzfelder",
-    "bank_accounts": "Bankverbindung",
     "documents": "Belege",
     "debit_or_credit": "Soll/Haben",
     "report_id": "Bericht",
@@ -138,6 +138,7 @@ class Plan:
     # the next booking, made from the record this one left; it gets its own preview and confirmation
     then: Callable[[dict], Plan] | None = None
     source: Source | None = None  # what the new record is made from
+    entries: tuple[Entry, ...] = ()  # of a journal, shown as T accounts
 
     @property
     def digest(self) -> str:
