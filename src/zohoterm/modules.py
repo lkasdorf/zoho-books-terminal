@@ -427,8 +427,9 @@ MODULES: dict[str, Module] = {m.key: m for m in (
            head=(_c("date", "Datum", 0, "date"), _c("merchant_name", "Händler", 0), _c("category_name", "Kategorie", 0),
                  _c("total", "Betrag", 0, "amount"), _c("currency_code", "Währung", 0), _c("exchange_rate", "Kurs", 0, "rate"),
                  _c("payment_mode", "Zahlart", 0), _c("is_reimbursable", "Erstattungsfähig", 0),
-                 _c("reference_number", "Referenz", 0), _c("report_number", "Bericht", 0), _c("report_name", "Berichtsname", 0),
-                 _c("status", "Status", 0, "status"), _c("description", "Beschreibung", 0)),
+                 _c("paid_through_account_name", "Bezahlt über", 0), _c("reference_number", "Referenz", 0),
+                 _c("report_number", "Bericht", 0), _c("report_name", "Berichtsname", 0), _c("status", "Status", 0, "status"),
+                 _c("description", "Beschreibung", 0)),
            sections=(Section("line_items", "Positionen", (
                _c("category_name", "Kategorie", 28), _c("description", "Beschreibung", 38), _c("tax_name", "Steuer", 12),
                _c("amount", "Betrag", 16, "amount"))), DOCUMENTS),
@@ -446,7 +447,8 @@ MODULES: dict[str, Module] = {m.key: m for m in (
                  _c("reimbursable_total", "Zu erstatten", 0, "amount"), _c("description", "Zweck", 0)),
            sections=(Section("expenses", "Auslagen", (
                _c("date", "Datum", 10, "date"), _c("merchant_name", "Händler", 26), _c("category_name", "Kategorie", 26),
-               _c("payment_mode", "Zahlart", 14), _c("total", "Betrag", 16, "amount"))),),
+               _c("payment_mode", "Zahlart", 14), _c("is_reimbursable", "Erstattungsfähig", 16),
+               _c("total", "Betrag", 16, "amount"))),),
            product="expense",
            filters=_status("All", "Draft", "Submitted", "TakenBack", "Approved", "Rejected", "Reimbursed"),
            sorts=(("start_date", "Beginn"), ("report_number", "Nummer"), ("total", "Gesamt")), order=("start_date", "D"),

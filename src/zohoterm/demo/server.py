@@ -1400,6 +1400,9 @@ class Books:
             for f in body.get("custom_fields") or []
         ]
         report = self.table("expense", "expensereports").get(str(body.get("report_id") or ""), {})
+        # what employees get back stands on an account of its own, without being asked for it
+        through = body.get("paid_through_account_id") or ("A3010" if body.get("is_reimbursable") else "")
+        self._known("chartofaccounts", through, "Account")
         lines, total, tax_total = [], 0.0, 0.0
         for order, line in enumerate(body["line_items"], 1):
             self._known("expensecategories", line.get("category_id"), "Category", "expense")
@@ -1420,6 +1423,8 @@ class Books:
             )
         return {
             **body,
+            "paid_through_account_id": through,
+            "paid_through_account_name": self._name("chartofaccounts", through, "account_name"),
             "line_items": lines,
             "total": round(total + tax_total, 2),
             "sub_total": round(total, 2),
@@ -2241,7 +2246,8 @@ class _Handler(BaseHTTPRequestHandler):
         if module.path == "expensereports":
             rows = books.in_report(record["report_id"])
             total = round(sum(e["total"] for e in rows), 2)
-            return {**record, "expenses": rows, "total": total, "reimbursable_total": total}
+            back = round(sum(e["total"] for e in rows if e["is_reimbursable"]), 2)
+            return {**record, "expenses": rows, "total": total, "reimbursable_total": back}
         if module.path == "vendorpayments":
             number = books.booked.get((record["paid_through_account_id"], record["payment_id"]), "")
             return {**record, "imported_transactions": books.imported(number)}

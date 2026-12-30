@@ -438,7 +438,7 @@ ENGLISH: dict[str, str] = {
     "Preise sind": "Prices are",
     "brutto": "incl. tax",
     "netto": "excl. tax",
-    "Pflicht, sobald eine Zeile Steuer hat": "required as soon as a line has tax",
+    "Pflicht, sobald eine Zeile Steuer über 0 % hat": "required as soon as a line has tax above 0 %",
     "Text": "Text",
     "leer: sofort": "empty: on receipt",
     "Pfad der Datei, wird nach der Buchung angehängt": "path of the file, attached after the booking",
@@ -454,6 +454,8 @@ ENGLISH: dict[str, str] = {
     "Bericht (Entwurf)": "Report (draft)",
     "Kontrollnummer": "Control number",
     "Feld Control Number, von der EFD-Quittung": "field Control Number, from the EFD receipt",
+    "ja: privat bezahlt, nein: von der Firma bezahlt": "yes: paid privately, no: paid by the company",
+    "Konto der Firma, das bezahlt hat, F4 Auswahl": "account of the company that paid, F4 choices",
     "Konten": "Accounts",
     "Konten, Erlöse zuerst": "Accounts, income first",
     "Konten zur Art": "Accounts for this type",
@@ -687,7 +689,7 @@ ENGLISH: dict[str, str] = {
     "Zeile {}: {} fehlt": "Line {}: {} is missing",
     "{} hat zu viele Stellen": "{} has too many digits",
     "Kurs für {} fehlt": "Exchange rate for {} is missing",
-    "Preise sind brutto oder netto? Bei Zeilen mit Steuer ist die Angabe Pflicht": "Are prices with or without tax? "
+    "Preise sind brutto oder netto? Bei Zeilen mit Steuer ist die Angabe Pflicht": "Prices are incl. or excl. tax? "
     "Lines with tax need this",
     "Mindestens eine Position erfassen": "Enter at least one line item",
     "Beträge müssen größer als null sein": "Amounts have to be greater than zero",
@@ -760,6 +762,16 @@ ENGLISH: dict[str, str] = {
     "Ein Journal ist sofort gebucht, Zoho legt keinen Entwurf an.": "A journal is booked at once, Zoho makes no draft.",
     "Erstattungsfähig, landet im Entwurf. Der Bericht wird nicht eingereicht.": "Reimbursable, goes into the draft. "
     "The report is not submitted.",
+    "Nicht erstattungsfähig, von der Firma bezahlt. Der Betrag zählt im Bericht nicht unter „Zu erstatten“.": "Not "
+    "reimbursable, paid by the company. The report does not count the amount under “To reimburse”.",
+    "Jetzt erstattungsfähig, der Betrag zählt im Bericht unter „Zu erstatten“.": "Now reimbursable, the report counts "
+    "the amount under “To reimburse”.",
+    "Landet im Entwurf. Der Bericht wird nicht eingereicht.": "Goes into the draft. The report is not submitted.",
+    "Das Konto für Erstattungen ist nicht bekannt. Bitte in Zoho auf erstattungsfähig umstellen": "The account for "
+    "reimbursements is not known. Please change it to reimbursable in Zoho",
+    "Neue Auslage": "New expense",
+    "Der Bericht ist eingereicht und nimmt keine Auslagen mehr auf": "The report is submitted and takes no more "
+    "expenses",
     "Der Beleg {} folgt danach als zweiter Schritt und bekommt eine eigene Vorschau.": "The receipt {} follows as a "
     "second step with its own preview.",
     "Die Änderung ersetzt den ganzen Datensatz in Zoho.": "The change replaces the whole record in Zoho.",
