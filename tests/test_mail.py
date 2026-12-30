@@ -1,4 +1,4 @@
-"""Invoices and reminders by mail: what the preview shows is what goes out, once, and only after the word."""
+"""Invoices, quotes and reminders by mail: what the preview shows is what goes out, once, and only after the word."""
 
 from datetime import date, timedelta
 
@@ -7,7 +7,7 @@ import pytest
 from test_writes import book, record_of
 from zohoterm.demo.server import Fault
 from zohoterm.forms import FormField, read_field
-from zohoterm.mail import REMINDER, files_of, letter_plan, mail_plan, people, plain, start
+from zohoterm.mail import REMINDER, draft_in, files_of, letter_plan, mail_plan, people, plain, start
 from zohoterm.modules import MODULES
 from zohoterm.values import InputError
 from zohoterm.writes import BOOKED, UNCLEAR, GateError
@@ -171,6 +171,86 @@ def test_settings_of_zoho_that_change_the_mail_are_named(muster):
     shown = dict(plan.preview)
     assert shown["Blindkopie laut Zoho"] == "chef@b.example" and shown["Anhänge"] == "keine"
     assert plan.notes[0] == "Placeholder missing" and "kein PDF" in plan.notes[1]
+
+
+# --- quotes ---
+
+
+def offer(session, zoho, status, change=None, **stored):
+    """Plan for the mail of a quote with this status, after these changes on the side of Zoho."""
+    found = next(r for r in zoho.of("muster").table("books", "estimates").values() if r["status"] == status)
+    found.update(stored)
+    record = record_of(session, "estimates", estimate_number=found["estimate_number"])
+    draft = draft_in(session.client.get(f"estimates/{record['estimate_id']}/email"))
+    values = {**start(record, draft), **(change or {})}
+    return mail_plan(MODULES["estimates"], record, draft, values, session.company)
+
+
+def test_a_quote_goes_out_and_counts_as_sent(writer, zoho):
+    plan = offer(writer, zoho, "draft", {"cc": ("e@f.example",)}, expiry_date="2099-12-31")
+    assert plan.notes == ("Das Angebot ist noch ein Entwurf. Mit dem Versand gilt es als versendet.",)
+    shown = dict(plan.preview)
+    assert "Dear Uwe Ufer" in plan.text and shown["An"] == "buchhaltung@uferwind.example" and "Fällig" not in shown
+    assert shown["Gesamt"] == "5.400,00 USD" and shown["Gültig bis"] and shown["Anhänge"].endswith("-007.pdf")
+    review = writer.gate.review(plan)
+    assert review.word == "MUSTER SENDEN"
+    outcome = writer.gate.execute(plan, review, review.word)
+    assert (outcome.status, outcome.check) == (BOOKED, "zurückgelesen, stimmt überein")
+    assert outcome.record["status"] == "sent"
+    (sent,) = zoho.writes()
+    assert (
+        sent.path.endswith("/email")
+        and sent.path.startswith("estimates/")
+        and sent.params.keys() == {"organization_id"}
+    )
+    assert sent.body["mail_documents"] == [] and sent.body["cc_mail_ids"] == ["e@f.example"]
+    assert plain(sent.body["body"]) == plan.text
+
+
+def test_the_files_of_a_quote_are_named_one_by_one(writer, zoho):
+    files = [
+        {"document_id": "D1", "file_name": "Plan.pdf"},
+        {"document_id": "D2", "file_name": "Intern.pdf", "can_send_in_mail": False},
+    ]
+    plan = offer(writer, zoho, "draft", documents=files, can_send_in_mail=True)
+    assert dict(plan.preview)["Anhänge"].endswith(".pdf, Plan.pdf") and "Intern" not in str(plan.preview)
+    book(writer, plan)
+    assert zoho.writes()[0].body["mail_documents"] == ["D1"] and zoho.of("muster").mails[0]["files"] == ["Plan.pdf"]
+
+
+@pytest.mark.parametrize(
+    "status, stored, text",
+    [
+        ("sent", {"expiry_date": "2026-01-31"}, "galt nur bis 31.01.2026"),
+        ("accepted", {}, "ist schon: angenommen"),
+        ("declined", {}, "ist schon: abgelehnt"),
+        ("invoiced", {}, "ist schon: abgerechnet"),
+    ],
+)
+def test_what_speaks_against_the_mail_of_a_quote_is_said(muster, zoho, status, stored, text):
+    ahead = {"expiry_date": "2099-12-31", "is_emailed": False}
+    (note,) = offer(muster, zoho, status, **{**ahead, **stored}).notes
+    assert text in note
+
+
+def test_a_quote_again_or_without_the_mark(writer, zoho):
+    again = offer(writer, zoho, "sent", expiry_date="2099-12-31")
+    assert [n.startswith("Angebot AN-") and "schon einmal" in n for n in again.notes] == [True]
+    assert book(writer, again).check == "nicht prüfbar, bitte in Zoho nachsehen"
+    # is_emailed is not documented for quotes: without it the status of a draft still proves the mail
+    stored = next(r for r in zoho.of("muster").table("books", "estimates").values() if r["status"] == "draft")
+    del stored["is_emailed"]
+    assert list(offer(writer, zoho, "draft").expect) == ["status"]
+    assert book(writer, offer(writer, zoho, "draft")).check == "zurückgelesen, stimmt überein"
+
+
+@pytest.mark.parametrize("kind, found", [("drop", ["Status: noch ein Entwurf"]), ("lost", [])])
+def test_a_lost_quote_is_looked_up_and_not_sent_again(writer, zoho, kind, found):
+    plan = offer(writer, zoho, "draft")
+    zoho.faults.append(Fault(kind, "POST", "email"))
+    outcome = book(writer, plan)
+    assert outcome.status == UNCLEAR and len(zoho.writes()) == 1
+    assert [d for d in outcome.differences if d.startswith("Status")] == found
 
 
 # --- reminders ---

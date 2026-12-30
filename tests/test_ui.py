@@ -1370,13 +1370,13 @@ async def test_no_way_out_while_booking(writing, zoho, monkeypatch):
 
 
 async def test_every_form_opens_and_closes(ui):
-    for number in ("1.1+", "1.3+", "1.6+", "2.2+", "2.3+", "2.4+", "3.3", "4.1+", "7.1+"):
+    for number in ("1.1+", "1.2+", "1.3+", "1.6+", "2.2+", "2.3+", "2.4+", "3.3", "4.1+", "7.1+"):
         await ui.go(number)
         assert isinstance(ui.screen, FormScreen) and ui.screen.inputs(), number
         assert not ui.screen.query_one("#message").has_class("error"), ui.message()
         await ui.keys("f12")
         assert isinstance(ui.screen, MenuScreen), number
-    await ui.go("1.2+")
+    await ui.go("1.4+")
     assert "nicht erfassen" in ui.message()
 
 
@@ -1819,14 +1819,109 @@ async def test_a_wrong_address_stays_in_the_form(ui):
     assert isinstance(ui.screen, PreviewScreen) and ui.message() == "Vorschau ohne Buchung"
 
 
-async def test_only_invoices_go_by_mail(ui):
+async def test_only_invoices_and_quotes_go_by_mail(ui):
     await ui.go("2.1")
     assert "Mail senden" not in ui.shown("#codes")
     await ui.keys("7", "enter")
-    assert "nur Rechnungen" in ui.message()
+    assert "nur Rechnungen und Angebote" in ui.message()
+    for number in ("1.1", "1.2"):
+        await ui.keys("f12")
+        await ui.go(number)
+        assert "7 Mail senden" in ui.shown("#codes")
+
+
+# --- quotes ---
+
+
+async def on_quote(ui, status):
+    """The cursor on the first quote with this status."""
+    await ui.go("1.2")
+    row = next(i for i, r in enumerate(ui.screen.rows) if r["status"] == status)
+    await ui.keys(*["down"] * row)
+    return ui.screen.rows[row]
+
+
+async def test_enter_a_quote(writing, zoho):
+    ui = writing
+    await ui.go("1.2+")
+    await ui.type("Nordlicht", "enter")
+    assert ui.rows("#lines") == []  # nothing comes from an earlier one
+    ui.screen.query_one("#f-expiry_date", Input).value = "31.12.2099"
+    ui.screen.query_one("#f-project", Input).value = "Leuchtturm"
+    await ui.keys("f6")
+    assert isinstance(ui.screen, LineDialog) and not ui.screen.query("#f-account")
+    await ui.type("Schulungstag", "enter")
+    assert ui.screen.query_one("#f-rate", Input).value == "900,00"
+    await ui.keys("f2", "f2")
+    assert isinstance(ui.screen, PreviewScreen), ui.message()
+    assert "Leuchtturm" in ui.shown("#fields-view") and "als Entwurf" in ui.shown("#warnings")
+    await ui.type("muster", "enter")
+    assert "GEBUCHT" in ui.shown("#warnings") and "stimmt überein" in ui.shown("#warnings")
+    (write,) = zoho.writes()
+    assert write.path == "estimates" and write.body["project_id"] == "PR1"
+
+
+async def test_a_project_goes_with_its_customer(ui):
+    await ui.go("1.2+")
+    await ui.type("Nordlicht", "enter")
+    project = ui.screen.query_one("#f-project", Input)
+    project.focus()
+    await ui.type("Leucht", "enter")
+    assert project.value == "Leuchtturm"
+    customer = ui.screen.query_one("#f-customer", Input)
+    customer.focus()
+    customer.value = ""
+    await ui.type("Kilima", "enter")
+    assert customer.value == "Kilima Handels Ltd" and project.value == ""
+
+
+async def test_a_quote_becomes_an_invoice(writing, zoho):
+    ui = writing
+    quote = await on_quote(ui, "accepted")
+    assert quote["customer_name"] == "Kilima Handels Ltd" and "R In Rechnung umwandeln" in ui.shown("#codes")
+    await ui.keys("r", "enter")
+    assert isinstance(ui.screen, FormScreen) and "Rechnung" in ui.top()
+    assert quote["estimate_number"] in ui.shown("#line-title"), ui.shown("#line-title")
+    assert len(ui.rows("#lines")) == 2 and ui.screen.query_one("#f-terms", Input).value == "Zahlbar ohne Abzug."
+    await ui.keys("f2")
+    assert isinstance(ui.screen, PreviewScreen), ui.message()
+    assert f"{quote['estimate_number']}, " in ui.shown("#fields-view") and "als Entwurf" in ui.shown("#warnings")
+    await ui.type("muster", "enter")
+    assert "GEBUCHT" in ui.shown("#warnings") and "stimmt überein" in ui.shown("#warnings")
+    assert zoho.writes()[0].body["invoiced_estimate_id"] == quote["estimate_id"]
     await ui.keys("f12")
+    assert isinstance(ui.screen, ListScreen)
+    assert next(r["status"] for r in ui.screen.rows if r["estimate_id"] == quote["estimate_id"]) == "invoiced"
+
+
+async def test_what_cannot_become_an_invoice(ui):
+    quote = await on_quote(ui, "invoiced")
+    await ui.keys("r", "enter")
+    assert isinstance(ui.screen, ListScreen) and f"{quote['estimate_number']} ist schon" in ui.message()
+    await ui.keys("f9")
+    texts = [text for _, text in ui.screen.actions]
+    assert "In Rechnung umwandeln" not in texts and "Zahlungserinnerung senden" not in texts
+    await ui.keys("f12", "f12")
     await ui.go("1.1")
-    assert "7 Mail senden" in ui.shown("#codes")
+    assert "umwandeln" not in ui.shown("#codes")
+    await ui.keys("r", "enter")
+    assert isinstance(ui.screen, ListScreen) and "nur Angebote" in ui.message()
+
+
+async def test_convert_and_mail_from_the_record_of_a_quote(writing, zoho):
+    ui = writing
+    quote = await on_quote(ui, "draft")
+    await ui.keys("5", "enter", "f9")
+    assert {"Mail senden", "In Rechnung umwandeln"} <= {text for _, text in ui.screen.actions}
+    await ui.keys("f12", "f12")
+    await ui.keys("7", "enter")
+    assert isinstance(ui.screen, MailScreen) and f"{quote['estimate_number']} per Mail senden" in ui.top()
+    assert "is valid until" in ui.shown("#mail-text")
+    await ui.keys("f2")
+    await ui.type("MUSTER SENDEN", "enter")
+    assert "GESENDET" in ui.shown("#warnings") and zoho.of("muster").mails[0]["estimate_number"]
+    await ui.keys("f12")
+    assert next(r["status"] for r in ui.screen.rows if r["estimate_id"] == quote["estimate_id"]) == "sent"
 
 
 async def test_a_long_mail_does_not_hide_warnings_and_result(writing, zoho, monkeypatch):

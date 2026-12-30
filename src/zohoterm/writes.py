@@ -26,12 +26,15 @@ LABELS = {
     "date": "Datum",
     "journal_date": "Datum",
     "due_date": "Fällig",
+    "expiry_date": "Gültig bis",
     "total": "Gesamt",
     "amount": "Betrag",
     "vendor_id": "Lieferant",
     "customer_id": "Kunde",
     "account_id": "Konto",
     "bill_number": "Rechnungsnummer",
+    "estimate_number": "Nummer",
+    "subject_content": "Betreff",
     "paid_through_account_id": "Bezahlt über",
     "currency_id": "Währung",
     "exchange_rate": "Kurs",
@@ -95,6 +98,23 @@ class Search:
 
 
 @dataclass(frozen=True)
+class Source:
+    """The record a new one is made from, such as the quote behind an invoice.
+
+    It must still be the same right before sending, and afterwards it has to show what became of it.
+    """
+
+    target: Target
+    before: dict
+    expect: dict
+    name: str
+
+    @property
+    def record_id(self) -> str:
+        return str(self.before[self.target.id_field])
+
+
+@dataclass(frozen=True)
 class Plan:
     company: str  # key of the company the plan was made for
     action: str  # "Bill anlegen"
@@ -112,6 +132,7 @@ class Plan:
     text: str = ""  # the mail to read in the preview
     # the next booking, made from the record this one left; it gets its own preview and confirmation
     then: Callable[[dict], Plan] | None = None
+    source: Source | None = None  # what the new record is made from
 
     @property
     def digest(self) -> str:
@@ -331,12 +352,15 @@ class Gate:
 
     def _still_the_same(self, plan: Plan) -> None:
         """A change replaces the whole record, so nobody else may have touched it meanwhile."""
-        if not (plan.before and plan.target and plan.record_id):
-            return
-        now = self._fetch(plan.target, plan.record_id)
-        seen, current = plan.before.get("last_modified_time"), now.get("last_modified_time")
-        if seen and current and seen != current:
-            raise GateError(t("Der Datensatz wurde in Zoho inzwischen geändert. Bitte neu laden."))
+        if plan.before and plan.target and plan.record_id:
+            now = self._fetch(plan.target, plan.record_id)
+            seen, current = plan.before.get("last_modified_time"), now.get("last_modified_time")
+            if seen and current and seen != current:
+                raise GateError(t("Der Datensatz wurde in Zoho inzwischen geändert. Bitte neu laden."))
+        if source := plan.source:
+            now = self._fetch(source.target, source.record_id)
+            if any(now.get(key) != source.before.get(key) for key in ("status", "last_modified_time")):
+                raise GateError(t("{} wurde in Zoho inzwischen geändert. Bitte neu laden.", source.name))
 
     def _fetch(self, target: Target, record_id: str) -> dict:
         body = self.client.get(target.path.format(id=record_id), product=target.product, essential=True)
@@ -360,6 +384,8 @@ class Gate:
                 )
             else:
                 outcome.check = t("nicht prüfbar, bitte in Zoho nachsehen")
+            if plan.source:
+                self._read_source(plan.source, outcome)
         except Exception as exc:  # the request is out: whatever Zoho answers now must not hide its result
             outcome.check = t("Zurücklesen fehlgeschlagen: {}", exc or type(exc).__name__)
 
@@ -379,6 +405,18 @@ class Gate:
             return
         outcome.differences = differences(plan.expect, outcome.record)
         outcome.check = t("weicht ab") if outcome.differences else t("zurückgelesen, stimmt überein")
+
+    def _read_source(self, source: Source, outcome: Outcome) -> None:
+        """Whether the record behind the new one says what became of it. After a lost answer that is a hint too."""
+        found = differences(source.expect, self._fetch(source.target, source.record_id), source.name)
+        if outcome.status == BOOKED:
+            outcome.differences += found
+            if found:
+                outcome.check = t("weicht ab")
+        else:
+            outcome.check += "; " + (
+                t("{} zeigt keine Buchung", source.name) if found else t("{} zeigt die Buchung", source.name)
+            )
 
 
 _SPACES = re.compile(r"[\s\-_/.]+")

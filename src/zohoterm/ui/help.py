@@ -24,9 +24,10 @@ HELP = {
 [b]Codes vor den Zeilen[/b]
   2 Ändern  3 Kopieren  4 Löschen  5 Anzeigen  8 Belege  X Markieren
   6 Kontoübersicht, nur bei Kunden und Lieferanten
-  7 Mail senden, nur bei Rechnungen
+  7 Mail senden, nur bei Rechnungen und Angeboten
   9 Erinnern, nur bei offenen Rechnungen
   N Für den nächsten Monat anlegen, nur bei Journalen
+  R In Rechnung umwandeln, nur bei Angeboten
   Mehrere Zeilen lassen sich vorbelegen, Enter arbeitet sie von oben ab.
   Export und Summen nehmen nur die markierten Zeilen, wenn es welche gibt.
 
@@ -66,9 +67,10 @@ HELP = {
 [b]Codes in front of the rows[/b]
   2 Edit  3 Copy  4 Delete  5 Show  8 Receipts  X Mark
   6 Account overview, only for customers and vendors
-  7 Send email, only for invoices
+  7 Send email, only for invoices and quotes
   9 Remind, only for open invoices
   N Enter for the next month, only for journals
+  R Convert to invoice, only for quotes
   Several rows can be given a code, Enter works through them from the top.
   Export and totals take only the marked rows if there are any.
 

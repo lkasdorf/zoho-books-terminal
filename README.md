@@ -114,7 +114,7 @@ chafa -f symbols --symbols half -s 48x24 logo.png > muster.ans
 
 The alternatives are for terminals that need a function key for themselves. Windows Terminal, for example, uses F11 for full screen.
 
-**Codes in front of the rows:** `2` edit, `3` copy, `4` delete, `5` show, `6` account overview (customers and vendors only), `7` send email (invoices only), `8` receipts, `9` remind (open invoices only), `N` enter for the next month (journals only), `X` mark. You can fill in several rows, and Enter works through them from the top. Totals and export take only the marked rows if there are any. Voided documents do not count in the totals.
+**Codes in front of the rows:** `2` edit, `3` copy, `4` delete, `5` show, `6` account overview (customers and vendors only), `7` send email (invoices and quotes only), `8` receipts, `9` remind (open invoices only), `N` enter for the next month (journals only), `R` convert to invoice (quotes only), `X` mark. You can fill in several rows, and Enter works through them from the top. Totals and export take only the marked rows if there are any. Voided documents do not count in the totals.
 
 **Input:** dates as `t` (today), `y` (yesterday), `+7`, `-3`, `25`, `2512` or `25.12.26`. Amounts as `1,234.56` or `1.234,56`, also as a calculation (`700*0.95`). `1.234` is refused because it has two meanings.
 
@@ -137,7 +137,7 @@ Input works the same in both languages. In `05/06/26` the day always comes first
 
 | Area | View | Enter | Edit | Delete |
 |---|---|---|---|---|
-| Invoices, bills, expenses, journals | yes | yes | yes | yes |
+| Invoices, quotes, bills, expenses, journals | yes | yes | yes | yes |
 | Customers, vendors | yes | yes | yes | yes |
 | Payments received and payments made | yes | yes | no, delete and enter again | yes |
 | Transfers between money accounts | yes | yes | no, in Zoho itself | no, in Zoho itself |
@@ -168,15 +168,21 @@ Invoices count if their last payment lies in the period, at first the last 12 mo
 
 **Missing receipts (2.10):** all expenses and bills that have no file attached in Zoho, the newest on top, without voided bills. The list starts with the last 12 months. F7 changes the period, selects one side or sorts by account. F10 or code `8` asks for the file right away, then the row disappears. If a receipt has been added in the meantime, the program shows it instead of asking for a new one. The program does not know whether a booking needs a receipt at all, a bank charge for example. Journals, payments and employee expenses from Zoho Expense are not in the list. It costs one Zoho request per 200 bookings in the period.
 
-F9 shows what is possible with each record. This includes status changes (for example voiding, or marking a quote as accepted), the payment for an open invoice, receipts, the PDF of an invoice, sending it by email and the payment reminder.
+F9 shows what is possible with each record. This includes status changes (for example voiding, or marking a quote as accepted), the payment for an open invoice, converting a quote to an invoice, receipts, the PDF of an invoice or a quote, sending it by email and the payment reminder.
 
 **Invoice by email (code `7` in list 1.1, or F9):** Zoho prepares the email from its template and also sends it. The program shows recipients, copy, subject and text. Recipients, copy and subject can be changed, and F4 offers the contact persons of the customer. The text always comes from the template in Zoho. “Send receipts along” sends the files attached to the invoice, preset with the setting of the invoice in Zoho. The preview also names sender and attachments, and the confirmation is `MUSTER SEND`. In read mode everything works up to the preview. Sending turns a draft into a valid invoice, and the preview warns about it. Afterwards the program checks whether Zoho lists the invoice as sent. If it had already been emailed before, that proves nothing, and then only the answer from Zoho counts.
+
+**Quote by email (code `7` in list 1.2, or F9):** works like sending an invoice. Sending marks a draft as sent, but nothing is booked. The preview names the last day of the quote and warns if that day has passed or if the quote is already accepted, declined or invoiced.
 
 **Payment reminder (code `9` in lists 3.4 and 1.1, or F9):** works for open invoices only and runs like sending an invoice, with its own template in Zoho, a preview and the words `MUSTER SEND`. You can put `9` in front of several invoices, and each gets its own preview. The preview names the open amount, the days since the due date and how many reminders were sent. It warns if the invoice is not overdue yet, if the last reminder is less than a week old and if Zoho is going to remind by itself. Afterwards the program checks whether Zoho counts one more reminder.
 
 A new bill starts with the lines of the vendor's last bill. You only enter the prices, and the line above the items names the source. The due date comes from the payment terms. The field “Receipt” takes the path of the file, which is attached after the booking in a second step.
 
 A new invoice starts the same way with the customer's last one: items with project and tags, currency, subject, note, terms and PDF template. Prices and exchange rate of the old invoice are left out. Custom fields are only taken over if they were the same on the last two invoices, so a verification number is not. The preview names what was not taken over, and also what still reads as in the last invoice although it was new there, such as the month in the subject. Logged time can only be billed in Zoho itself.
+
+**Quotes (list 1.2):** a new quote is created as a draft. If the number is empty, Zoho assigns it, and if “Valid until” is empty, the quote has no time limit. When you edit a quote that is no longer a draft, the preview reminds you that the customer may know it as it was. With a discount, shipping charge or adjustment entered in Zoho, the preview shows the sum of the lines and leaves the total to Zoho. These values stay when you edit, but can only be changed in Zoho itself. This also applies to invoices.
+
+**From quote to invoice (code `R` in list 1.2, or F9):** opens the invoice form with the lines, prices, currency and subject of the quote, dated today. The reference is the one of the quote, or its number if it has none. Note, terms, PDF template and unchanged custom fields come from the customer's last invoice. Without an earlier invoice, note and terms come from the quote, and the preview says so. Everything can be changed before booking except the customer. The preview warns if the quote is not marked as accepted and if the lines differ from it. Zoho creates the invoice as a draft and marks the whole quote as invoiced, also if you bill only a part of it. Afterwards the program checks both. A quote can be converted only once.
 
 **Journals for the next month (code `N` in list 4.1, or F9):** put `N` in front of all journals that are booked again in the new month, then press Enter. The program asks for the month once and then opens each journal filled in, with its own preview and confirmation. F12 skips one and goes on to the next. The end of a month stays the end of a month, otherwise the day stays. In reference, note and line texts the month moves along, for example `November 26`, `11/2026` or `2026-11`. Full dates and other months stay as they are, and the preview names the fields that still contain one.
 

@@ -1,6 +1,7 @@
 """The gate: nothing without a confirmation, nothing twice, everything in the log."""
 
 import json
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -8,7 +9,7 @@ import pytest
 from zohoterm.api import Reply
 from zohoterm.config import READ
 from zohoterm.demo.server import Fault
-from zohoterm.forms import FORMS, attachment_plan, build, delete_plan, status_plan
+from zohoterm.forms import FORMS, attachment_plan, build, delete_plan, from_estimate, status_plan
 from zohoterm.modules import MODULES
 from zohoterm.values import InputError
 from zohoterm.writes import BOOKED, REFUSED, UNCLEAR, GateError, differences, judge
@@ -309,6 +310,41 @@ def test_a_record_changed_meanwhile_is_not_overwritten(writer, zoho):
     with pytest.raises(GateError, match="inzwischen geändert"):
         writer.gate.execute(plan, review, "MUSTER")
     assert zoho.writes() == []
+
+
+def invoice_of_a_quote(session, number):
+    record = record_of(session, "estimates", estimate_number=number)
+    values, lines = from_estimate(record, [], session.masters)
+    return record, build(FORMS["invoice"], values, lines, session.masters, session.company)
+
+
+ACCEPTED = f"AN-{date.today().year}-005"
+
+
+def test_a_quote_changed_meanwhile_is_not_invoiced(writer, zoho):
+    record, plan = invoice_of_a_quote(writer, ACCEPTED)
+    review = writer.gate.review(plan)
+    zoho.of("muster").table("books", "estimates")[record["estimate_id"]]["status"] = "invoiced"
+    with pytest.raises(GateError, match=f"Angebot {ACCEPTED} wurde in Zoho inzwischen geändert"):
+        writer.gate.execute(plan, review, review.word)
+    assert zoho.writes() == []
+
+
+def test_a_quote_that_stays_open_is_reported(writer, zoho, monkeypatch):
+    _, plan = invoice_of_a_quote(writer, ACCEPTED)
+    monkeypatch.setattr(type(zoho.of("muster")), "_quote_behind", lambda *_: None)
+    outcome = book(writer, plan)
+    assert (outcome.status, outcome.check) == (BOOKED, "weicht ab")
+    assert outcome.differences == [f"Angebot {ACCEPTED} Status: abgerechnet erwartet, angenommen gefunden"]
+
+
+@pytest.mark.parametrize("kind, end", [("drop", "zeigt keine Buchung"), ("lost", "zeigt die Buchung")])
+def test_the_quote_tells_about_a_lost_answer(writer, zoho, kind, end):
+    _, plan = invoice_of_a_quote(writer, ACCEPTED)
+    zoho.faults.append(Fault(kind, "POST", "invoices"))
+    outcome = book(writer, plan)
+    assert outcome.status == UNCLEAR and outcome.check.endswith(f"Angebot {ACCEPTED} {end}")
+    assert len(zoho.writes()) == 1
 
 
 @pytest.mark.parametrize(
