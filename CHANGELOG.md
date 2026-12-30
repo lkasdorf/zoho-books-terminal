@@ -14,10 +14,14 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - F4 in the field “Receipt” and wherever the program asks for a file shows the folders and files of the computer, the newest file first. It starts in the folder the last receipt came from, at first in the downloads. In WSL these are the downloads of Windows.
 - F10 in a form and in the same question takes the receipt from the clipboard: a screenshot, which is saved as a PNG file in the export folder, or a file copied in the Explorer. This works on Windows, in WSL and on Linux with `wl-clipboard` or `xclip`.
 - Invoices, expenses and employee expenses have the field “Receipt” that bills already had. The file is attached after the booking in a second step. This includes expenses booked from a bank statement line.
+- The main menu fills a large window. Its groups have frames, and beside them stands what is waiting: overdue invoices and bills, bills due within 14 days, open statement lines and missing receipts, with number, sum per currency and oldest date. Below are the due dates, the open statement lines and a larger cash flow chart. A click on a line opens the list with its rows. The window needs about 180 by 44 characters, in a smaller one the menu stays as it was.
+- F4 in the main menu, or menu entry 8.7, switches to a second view with the menu in one narrow column, the same figures in large digits and up to three lists. It needs a window of about 200 by 75 characters. The choice is saved (`ansicht` in `config.toml`).
+- After a booking the figures in the main menu are loaded again.
 
 ### Changed
 
 - Whether prices include tax no longer has to be entered if all lines have a tax of 0 %, such as "Zero Rate". Both answers come to the same amounts there.
+- In a large window, opening a company costs a few more Zoho requests, 8 with the books of the demo.
 
 ## [0.8.0] - 2026-12-31
 

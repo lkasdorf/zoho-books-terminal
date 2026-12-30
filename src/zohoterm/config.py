@@ -32,6 +32,9 @@ ACCOUNTS_DOMAIN, API_DOMAIN = REGIONS["com"][1:]
 # where the login of a company comes from
 PROTON, OWN = "proton", "rechner"
 LOGINS = (PROTON, OWN)
+# the main menu in a large window: roomy with the work beside it, or narrow with key figures and more lists
+ROOMY, OVERVIEW = "menue", "uebersicht"
+VIEWS = (ROOMY, OVERVIEW)
 
 
 class ConfigError(RuntimeError):
@@ -91,6 +94,7 @@ class Settings:
     companies: dict[str, Company] = field(default_factory=dict)
     token_cache: str = ""
     language: str = ""  # empty: nobody has chosen one, then it is STANDARD
+    view: str = ""  # empty: the same, then it is ROOMY
 
     def level(self, company: str) -> str:
         return self.access.get(company, LOCKED)
@@ -178,6 +182,8 @@ def _parse(raw: dict) -> Settings:
     folders, token = raw.get("ordner") or {}, raw.get("token") or {}
     if (language := raw.get("sprache", "")) not in ("", *LANGUAGES):
         raise ConfigError(t("sprache: möglich sind {}", ", ".join(LANGUAGES)))
+    if (view := raw.get("ansicht", "")) not in ("", *VIEWS):
+        raise ConfigError(t("ansicht: möglich sind {}", ", ".join(VIEWS)))
     return Settings(
         {},
         str(folders.get("export") or ""),
@@ -185,6 +191,7 @@ def _parse(raw: dict) -> Settings:
         _companies(raw.get("firmen") or {}),
         str(token.get("cache") or ""),
         language,
+        view,
     )
 
 
@@ -223,6 +230,7 @@ def set_up(source: Path) -> tuple[Settings, list[str]]:
     merged.log_dir = new.log_dir or old.log_dir
     merged.token_cache = new.token_cache or old.token_cache
     merged.language = new.language or old.language
+    merged.view = new.view or old.view
     return merged, locked
 
 
@@ -261,6 +269,7 @@ def save_settings(settings: Settings, path: Path | None = None) -> Path:
         "# Einstellungen von zoho-terminal",
         "",
         *([f"sprache = {quoted(settings.language)}", ""] if settings.language else []),
+        *([f"ansicht = {quoted(settings.view)}", ""] if settings.view else []),
         "# gesperrt, lesen oder schreiben; ohne Eintrag gilt gesperrt",
         "[zugriff]",
     ]
@@ -276,6 +285,9 @@ def save_settings(settings: Settings, path: Path | None = None) -> Path:
 
 def save_language(language: str) -> Path:
     """Only the language changes: the rest is read again, someone may have locked a company meanwhile."""
-    settings = load_settings()
-    settings.language = language
-    return save_settings(settings)
+    return save_settings(replace(load_settings(), language=language))
+
+
+def save_view(view: str) -> Path:
+    """The same for the view of the main menu."""
+    return save_settings(replace(load_settings(), view=view))

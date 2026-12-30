@@ -11,6 +11,7 @@ from queue import Queue
 from typing import TYPE_CHECKING
 
 from .cashflow import CashMonth, cash_history
+from .work import Work, load_work
 
 if TYPE_CHECKING:
     from .session import Session
@@ -19,10 +20,12 @@ FRESH = 600  # seconds, older figures are fetched again
 
 
 class Ahead:
-    """Connection and chart of one session, fetched once. Who opens the company early joins the running fetch."""
+    """Connection, chart and work of one session, fetched once. An early choice joins the running fetch."""
 
-    def __init__(self, session: Session, chart: bool, changed: Callable[[], object]):
-        self.session, self.chart, self.busy = session, chart, True
+    def __init__(self, session: Session, chart: bool, work: bool, changed: Callable[[], object]):
+        self.session, self.chart, self.work, self.busy = session, chart, work, True
+        self._left = {"chart": chart, "work": work}  # good for one time
+        self._found: Future = Future()
         self.connected: Future = Future()
         self._months: Queue = Queue()
         self._changed, self._made, self._stopped = changed, time.monotonic(), False
@@ -44,6 +47,15 @@ class Ahead:
     def fresh(self) -> bool:
         return time.monotonic() - self._made < FRESH
 
+    def take(self, what: str) -> bool:
+        """Whether the chart or the work can be had from here, once and only while it is fresh."""
+        left, self._left[what] = self._left[what], False
+        return left and self.fresh
+
+    def found(self) -> Work:
+        """What is waiting, as soon as it is known."""
+        return self._found.result()
+
     def months(self) -> Iterator[CashMonth]:
         while (item := self._months.get()) is not None:
             if isinstance(item, Exception):
@@ -57,10 +69,19 @@ class Ahead:
         except Exception as exc:  # whoever opens the company gets it
             self.connected.set_exception(exc)
         else:
-            if self.chart:
-                self._fetch()
+            with self.session.loading:
+                if self.chart:
+                    self._fetch()
+                if self.work:
+                    self._look()
         self.busy = False
         self._changed()
+
+    def _look(self) -> None:
+        try:
+            self._found.set_result(Work() if self._stopped else load_work(self.session))
+        except Exception as exc:
+            self._found.set_exception(exc)
 
     def _fetch(self) -> None:
         end = None

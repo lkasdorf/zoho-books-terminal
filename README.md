@@ -103,7 +103,7 @@ chafa -f symbols --symbols half -s 48x24 logo.png > muster.ans
 | F1 | | help |
 | F2 | Ctrl+S | preview, apply, edit |
 | F3 | | menu |
-| F4 | | choices for the field, files for a receipt, note in the timesheet |
+| F4 | | choices for the field, files for a receipt, note in the timesheet, view of the main menu |
 | F5 | Ctrl+R | reload |
 | F6 | | new record, new line, attach a receipt |
 | F7 | Ctrl+F | search, filter, sort, period, week before in the timesheet |
@@ -273,7 +273,16 @@ P&L by month (6.8) starts with the last 12 months, up to 24 are possible. You al
 
 The main menu shows the balance of bank and cash at the end of each of the last 12 months as a chart. It needs a window of about 120 by 40 characters and costs 13 Zoho requests. F5 reloads it.
 
-While the company selection is open, the program already loads connection and chart for all released companies, 14 requests per company. For a locked company it asks nothing. What was loaded is valid for ten minutes and only for the first opening.
+**Large window:** from about 180 by 44 characters the main menu also shows what is waiting: overdue invoices and bills, bills due within 14 days, open statement lines and missing receipts, each with number, sum per currency and oldest date. A click opens the list with these rows. There are two views, and F4 or menu entry 8.7 switches between them:
+
+- The first one has the menu in two columns, one table with all figures, the due dates and the chart, in a wide window also the open statement lines. In a very high window a free line separates the entries.
+- The second one has the menu in one narrow column, the figures in large digits, two or three lists and the chart. It needs about 200 by 75 characters. If the window is too small for it, the first one appears.
+
+The choice is saved (`ansicht = "menue"` or `"uebersicht"` in `config.toml`). A smaller font in the terminal, usually Ctrl and minus, makes room for more, a larger one makes the menu easier to read. The figures cost additional Zoho requests for each opening, 8 with the books of the demo and more with many bank accounts or receipts. After a booking they are loaded again.
+
+![Main menu of zoho-terminal in a large window with overdue invoices and bills, open statement lines and a cash flow chart](https://raw.githubusercontent.com/lkasdorf/zoho-books-terminal/main/docs/bilder/overview.png)
+
+While the company selection is open, the program already loads connection and chart for all released companies, 14 requests per company, and in a large window the figures as well. For a locked company it asks nothing. What was loaded is valid for ten minutes and only for the first opening.
 
 Reconciling the closing balance of a bank statement and unattended runs are not planned.
 
@@ -299,7 +308,7 @@ In Zoho, every booking appears under the user who owns the API login. Who sat at
 
 | What | Windows | Linux |
 |---|---|---|
-| Companies, releases, language and folders | `%APPDATA%\zoho-terminal\config.toml` | `~/.config/zoho-terminal/config.toml` |
+| Companies, releases, language, view and folders | `%APPDATA%\zoho-terminal\config.toml` | `~/.config/zoho-terminal/config.toml` |
 | Login, only without a password store | `%APPDATA%\zoho-terminal\zugang.json` | `~/.config/zoho-terminal/zugang.json` |
 | Booking log | `%LOCALAPPDATA%\zoho-terminal\protokoll` | `~/.local/state/zoho-terminal/protokoll` |
 | Export, saved receipts, pictures from the clipboard | `Downloads` | `~/Downloads` |

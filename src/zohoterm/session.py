@@ -37,6 +37,7 @@ class Session:
     demo: bool = False
     level: str = LOCKED
     ahead: Ahead | None = None  # what was fetched before the company was chosen
+    loading: threading.Lock = field(default_factory=threading.Lock)  # chart and work take turns, Zoho allows five calls
 
 
 class LateTokens:

@@ -11,7 +11,7 @@ HELP = {
 
 [b]Tasten[/b]
   F1  Hilfe             F2  Buchen, Vorschau, Anwenden (Strg+S)
-  F3  Menü              F4  Auswahl zum Feld
+  F3  Menü              F4  Auswahl zum Feld, im Menü die andere Ansicht
   F5  Neu laden (R)     F6  Neu, neue Zeile, Beleg anhängen
   F7  Suchen (F)        F8  Mehr Zeilen, Zeile weg (B)
   F9  Aktionen (A)      F10 Belege (T), in Masken die Zwischenablage
@@ -20,6 +20,7 @@ HELP = {
   Strg+G Suche überall  Strg+E Export  Strg+Q Ende
   Buchstaben in Klammern gehen mit Strg, falls das Terminal eine F-Taste selbst braucht.
   F2 in der Firmenauswahl oder im Menü stellt die Sprache um, ebenso 8.6.
+  F4 im Menü oder 8.7 wechselt die Ansicht des Menüs, wenn das Fenster groß genug ist.
 
 [b]Codes vor den Zeilen[/b]
   2 Ändern  3 Kopieren  4 Löschen  5 Anzeigen  8 Belege  X Markieren
@@ -67,7 +68,7 @@ HELP = {
 
 [b]Keys[/b]
   F1  Help              F2  Book, preview, apply (Ctrl+S)
-  F3  Menu              F4  Choices for the field
+  F3  Menu              F4  Choices for the field, in the menu the other view
   F5  Reload (R)        F6  New, new line, attach a receipt
   F7  Search (F)        F8  More rows, remove line (B)
   F9  Actions (A)       F10 Receipts (T), in forms the clipboard
@@ -76,6 +77,7 @@ HELP = {
   Ctrl+G Search all     Ctrl+E Export  Ctrl+Q Quit
   Letters in brackets work with Ctrl, in case the terminal keeps an F key to itself.
   F2 on the company screen or in the menu changes the language, and so does 8.6.
+  F4 in the menu or 8.7 switches the view of the menu if the window is large enough.
 
 [b]Codes in front of the rows[/b]
   2 Edit  3 Copy  4 Delete  5 Show  8 Receipts  X Mark

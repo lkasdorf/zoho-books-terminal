@@ -344,6 +344,16 @@ def is_void(record: dict) -> bool:
     return str(record.get("status") or "").lower() == "void"
 
 
+def totals(rows: list[dict], key: str) -> dict[str, Decimal]:
+    """One sum per currency, void ones left out."""
+    found: dict[str, Decimal] = {}
+    for row in rows:
+        if not is_void(row):
+            code = row.get("currency_code") or ""
+            found[code] = found.get(code, Decimal(0)) + (to_decimal(dig(row, key)) or 0)
+    return found
+
+
 def owed(record: dict) -> dict:
     """The record with what is really open: Zoho goes on naming the whole amount of a void one."""
     return {**record, "balance": 0} if is_void(record) and record.get("balance") else record
