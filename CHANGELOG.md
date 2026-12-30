@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-31
+
 ### Added
 
 - Employee expenses (7.1) have the field “Reimbursable”, which starts with “yes”. With “no”, the field “Paid through” appears and asks for the account of the company that paid. Both can be changed until the report is submitted.
@@ -263,7 +265,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - Start in read mode. Every booking is preceded by a preview, a search for duplicates and a typed confirmation. It is sent exactly once, then read back, and everything is logged.
 - Logins come from Proton Pass only and are never stored.
 
-[Unreleased]: https://github.com/lkasdorf/zoho-books-terminal/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/lkasdorf/zoho-books-terminal/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/lkasdorf/zoho-books-terminal/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/lkasdorf/zoho-books-terminal/compare/v0.7.2...v0.8.0
 [0.7.2]: https://github.com/lkasdorf/zoho-books-terminal/compare/v0.7.1...v0.7.2
 [0.7.1]: https://github.com/lkasdorf/zoho-books-terminal/compare/v0.7.0...v0.7.1
