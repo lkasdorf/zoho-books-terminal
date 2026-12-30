@@ -454,6 +454,7 @@ ENGLISH: dict[str, str] = {
     "Kontrollnummer": "Control number",
     "Feld Control Number, von der EFD-Quittung": "field Control Number, from the EFD receipt",
     "Konten": "Accounts",
+    "Konten, Erlöse zuerst": "Accounts, income first",
     "Geldkonten": "Bank and cash accounts",
     "Berichte im Entwurf": "Draft reports",
     "Offene Eingangsrechnungen": "Open bills",

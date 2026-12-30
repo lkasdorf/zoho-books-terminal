@@ -281,6 +281,14 @@ def test_lookup_by_code_name_and_part(writer):
     assert all(c.data["account_type"] not in ("expense", "income") for c in writer.masters.choices("money"))
 
 
+def test_sales_start_with_the_income_accounts(writer):
+    income, every = ["A4000", "A4010"], [c.id for c in writer.masters.choices("accounts")]
+    others = [i for i in every if i not in income]  # in their usual order, none is missing
+    assert [c.id for c in writer.masters.choices("sales_accounts")] == income + others
+    for form in ("invoice", "creditnote"):
+        assert "sales_accounts" in [f.lookup for f in FORMS[form].lines]
+
+
 def test_a_template_leaves_out_what_belongs_to_the_old_bill(writer):
     vendor = writer.masters.find("vendors", "Savanne").id
     (last,) = writer.masters.last("bill", vendor)

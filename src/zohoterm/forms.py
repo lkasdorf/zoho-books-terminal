@@ -115,7 +115,7 @@ SALES_FIELDS = (
     FormField("description", "Text"),
     FormField("quantity", "Menge", "number", True, default="1"),
     FormField("rate", "Preis", "number", True),
-    FormField("account", "Konto", "lookup", lookup="accounts"),
+    FormField("account", "Konto", "lookup", lookup="sales_accounts"),
     FormField("project", "Projekt", "lookup", lookup="projects"),
     FormField("tax", "Steuer", "lookup", lookup="taxes"),
 )

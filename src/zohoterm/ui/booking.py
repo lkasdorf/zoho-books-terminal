@@ -42,6 +42,7 @@ LOOKUPS = {
     "vendors": "Lieferanten",
     "customers": "Kunden",
     "accounts": "Konten",
+    "sales_accounts": "Konten, Erlöse zuerst",
     "money": "Geldkonten",
     "taxes": "Steuersätze",
     "ze_taxes": "Steuersätze",
