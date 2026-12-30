@@ -6,6 +6,23 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-30
+
+### Changed
+
+- For other money in, the choice of the account follows the type: income accounts for interest and other income, equity for an owner contribution, expense accounts for the refund of an expense. A deposit still offers every account, and any other account can still be typed.
+- F7 in the list of bank transactions (3.2) no longer offers the statuses uncategorized and excluded. Zoho shows these lines only for one account at a time, and list 3.6 has them for all accounts.
+
+### Fixed
+
+- Taking a statement line back out of an expense, a payment or a refund (3.2, F9) failed with "The transaction ID provided is invalid" (code 1045) or "Transaction does not exist" (code 1002), and so did opening such a refund there. Zoho does not know these bookings among those of the bank, the program now goes by the row of the list.
+- Excluded statement lines were missing in 3.6 after F7 with status Excluded, so they could not be opened again there. Zoho gives them another status than the one it is asked for.
+- If Zoho refuses a search with F7, the list no longer keeps the rows of the search before under the new heading.
+- The address of a contact no longer shows the internal number that Zoho keeps for it.
+- After matching a statement line the program could report a difference although all was well, because the lists of Zoho were a moment behind. It now reads them again, up to twice within six seconds, before it says so.
+- Zoho refused to change the amount of a payment received ("The amount entered for individual invoice(s) exceeds the total payment the customer has made", code 24015). The program now names the entry behind each invoice, as it already did for the bills of a payment made.
+- A line of a vendor credit without a text is now pointed out before the preview. Zoho refuses such a line ("Item name or description is mandatory", code 12020).
+
 ## [0.7.0] - 2026-12-30
 
 ### Added
@@ -202,7 +219,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - Start in read mode. Every booking is preceded by a preview, a search for duplicates and a typed confirmation. It is sent exactly once, then read back, and everything is logged.
 - Logins come from Proton Pass only and are never stored.
 
-[Unreleased]: https://github.com/lkasdorf/zoho-books-terminal/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/lkasdorf/zoho-books-terminal/compare/v0.7.1...HEAD
+[0.7.1]: https://github.com/lkasdorf/zoho-books-terminal/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/lkasdorf/zoho-books-terminal/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/lkasdorf/zoho-books-terminal/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/lkasdorf/zoho-books-terminal/compare/v0.4.0...v0.5.0

@@ -726,7 +726,9 @@ class ListScreen(Sortable, RecordActions, BaseScreen):
 
     # --- loading ---
 
-    def action_reload(self) -> None:
+    def action_reload(self, other: bool = False) -> None:
+        """Load the list again, or another one: then the old rows go, also if Zoho refuses the new ones."""
+
         def show_first(listing: Listing) -> None:
             self.rows, self.codes, self.dropped = list(listing.rows), {}, listing.dropped
             self.last, self.more = listing, listing.more
@@ -736,7 +738,12 @@ class ListScreen(Sortable, RecordActions, BaseScreen):
 
         # sorted here it needs all rows, of a part of them the order would mislead
         some = load_rest if self.order else load_next
-        self.job(lambda: some(self.session, self.module, self.query_), show_first)
+        self.job(lambda: some(self.session, self.module, self.query_), show_first, failed=self.empty if other else None)
+
+    def empty(self, _error: BaseException) -> None:
+        self.rows, self.codes, self.last, self.more, self.dropped = [], {}, None, False, 0
+        self.show_rows()
+        self.show_sums()
 
     def show_rows(self, place: int = 0) -> None:
         """All rows that are loaded, in the chosen order. Their codes move with them."""
@@ -935,7 +942,7 @@ class ListScreen(Sortable, RecordActions, BaseScreen):
                 self.query_ = query
                 self.order = ("balance", query.descending) if query.sort == "balance" else None  # see sort_by
                 self.query_one("#table", DataTable).move_cursor(row=0)
-                self.action_reload()
+                self.action_reload(other=True)
 
         self.app.push_screen(QueryDialog(self.module, self.query_), chosen)
 

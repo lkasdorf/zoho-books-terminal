@@ -1,5 +1,6 @@
 """The lines of the bank: matched, booked, excluded and taken back, against the rebuilt Zoho."""
 
+from dataclasses import replace
 from decimal import Decimal
 
 import pytest
@@ -7,6 +8,7 @@ from textual.widgets import DataTable, Input
 
 from test_forms import book, change, fill
 from test_ui import Driver
+from zohoterm.api import ApiError
 from zohoterm.bank import (
     IN,
     OUT,
@@ -30,10 +32,10 @@ from zohoterm.session import Query, bank_lines, load_next, load_record
 from zohoterm.ui.app import ZohoTerminal
 from zohoterm.ui.bank import BankFormScreen, MatchScreen
 from zohoterm.ui.booking import LineDialog, PreviewScreen
-from zohoterm.ui.dialogs import MenuDialog
+from zohoterm.ui.dialogs import ChoiceDialog, MenuDialog
 from zohoterm.ui.lists import ListScreen, RecordScreen
 from zohoterm.values import InputError
-from zohoterm.writes import BOOKED, REFUSED, UNCLEAR, GateError
+from zohoterm.writes import BOOKED, REFUSED, UNCLEAR, GateError, Traced
 
 OPEN = "Status.Uncategorized"
 WAYS = {way.form.key: way for way in OUT} | {f"{way.form.key}_in": way for way in IN}
@@ -93,6 +95,23 @@ def test_what_zoho_sends_too_much_is_left_out(muster, monkeypatch):
     assert listing.rows == [] and listing.dropped > 0
 
 
+def test_an_excluded_line_is_told_by_the_list_of_the_open_ones(muster, monkeypatch):
+    pages = muster.client.pages
+
+    def careless(path, key, params=None, product="books"):
+        if path == "banktransactions" and params["filter_by"] == "Status.Excluded":  # sends open and booked ones too
+            for status in ("Status.Excluded", "Status.Uncategorized", "Status.All"):
+                yield from pages(path, key, {**params, "filter_by": status}, product)
+        else:
+            yield from pages(path, key, params, product)
+
+    assert [r["status"] for r in waiting(muster, status="Status.Excluded")] == ["excluded"]
+    monkeypatch.setattr(muster.client, "pages", careless)
+    listing = bank_lines(muster.client, "Status.Excluded")
+    assert [r["transaction_id"] for r in listing.rows] == ["9010"] and listing.dropped > 0
+    assert {r["status"] for r in listing.rows} == {"excluded"}
+
+
 def test_a_line_in_words(muster):
     assert describe(waiting(muster, "9001")) == (
         "02.06.2026, 1001_Hausbank, Ausgang 52.000,00 TZS, Savanne Bürobedarf Ltd, Kartenzahlung Toner, POS 5501"
@@ -119,6 +138,21 @@ def test_a_suggestion_is_matched_and_read_back(writer, zoho):
     with pytest.raises(GateError, match="nicht mehr offen"):  # somebody was faster
         book(writer, plan)
     assert len(zoho.writes()) == 1
+
+
+@pytest.mark.parametrize("late, found", [(1, True), (2, True), (3, False)])
+def test_the_lists_of_zoho_may_be_a_moment_behind(writer, zoho, late, found):
+    line = waiting(writer, "9001")
+    plan = match_plan(line, [r for r in suggestions(writer.client, line) if r["is_best_match"]], writer.company)
+    asked = []
+
+    def look(client):
+        asked.append(client)
+        return Traced(False, "fehlt noch") if len(asked) <= late else plan.trace.look(client)
+
+    outcome = book(writer, replace(plan, trace=replace(plan.trace, look=look)))
+    assert outcome.status == BOOKED and outcome.differences == ([] if found else ["fehlt noch"])
+    assert len(asked) == min(late + 1, 3) and len(zoho.writes()) == 1  # read again, never sent again
 
 
 def test_several_bookings_for_one_line(writer):
@@ -377,6 +411,19 @@ def test_uncategorize_deletes_the_booking(writer, zoho):
     assert made not in zoho.of("muster").table("books", "expenses") and waiting(writer, "9007")
 
 
+def test_a_payment_from_a_line_is_unknown_among_the_bank_bookings(writer, zoho):
+    """Zoho lists it there and yet denies it by its number, unlike a transfer that is really gone."""
+    module, rows = MODULES["banktransactions"], zoho.of("muster").bank_rows()
+    for kind, code in (("customer_payment", "1002"), ("vendor_payment", "1002"), ("expense", "1045")):
+        row = next(r for r in rows if r["transaction_type"] == kind)
+        with pytest.raises(ApiError) as refused:
+            writer.client.get(module.record_path().format(id=row["transaction_id"]))
+        assert str(refused.value.code) == code and load_record(writer, module, row) == row
+    gone = {**next(r for r in rows if r["transaction_type"] == "transfer_fund"), "transaction_id": "404"}
+    with pytest.raises(ApiError):
+        load_record(writer, module, gone)
+
+
 def test_a_reconciled_booking_is_warned_about(writer, monkeypatch):
     line = waiting(writer, "9001")
     best = [r for r in suggestions(writer.client, line) if r["is_best_match"]]
@@ -519,7 +566,9 @@ async def test_money_in_starts_at_the_first_empty_field(ui):
     assert [text for _, text in ui.screen.actions] == ["Zahlungseingang", "Umbuchung", "Andere Einnahme"]
     await ui.keys("3")
     assert isinstance(ui.screen, BankFormScreen) and ui.screen.focused.id == "f-kind"
-    await ui.keys("f12")
+    await ui.type("zinsen", "tab", "f4")  # the choice follows the kind just typed
+    assert isinstance(ui.screen, ChoiceDialog) and {c.data["account_type"] for c in ui.screen.choices} == {"income"}
+    await ui.keys("f12", "f12", "f12")  # the choice, a word about what was typed, the form
     assert isinstance(ui.screen, MatchScreen)
 
 

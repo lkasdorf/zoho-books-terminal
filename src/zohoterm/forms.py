@@ -423,7 +423,7 @@ FORMS: dict[str, FormSpec] = {
                         ("expense_refund", "Erstattung Ausgabe"),
                     ),
                 ),
-                FormField("from_account", "Konto", "lookup", True, "sales_accounts"),
+                FormField("from_account", "Konto", "lookup", True, "source_accounts"),
                 FormField("to_account", "Eingang auf", "lookup", True, "money"),
                 FormField("amount", "Betrag", "amount", True),
                 CURRENCY,
@@ -1983,6 +1983,9 @@ def _creditnote(form: FormSpec, values: dict, lines: list[dict], masters: Master
 def _vendorcredit(form: FormSpec, values: dict, lines: list[dict], masters: Masters, old: dict | None) -> _Draft:
     currency, rate = _money(values, masters)
     amounts = _line_amounts(lines)
+    for line in lines:  # Zoho refuses one that does not say what it is for (code 12020)
+        if not (line.get("description") or any((line.get("_line") or {}).get(k) for k in ("name", "item_id"))):
+            raise InputError(t("Jede Position braucht einen Text"))
     gross, net, tax, total = _taxes(values, lines, amounts)
     if total <= 0:
         raise InputError(t("Die Summe muss größer als null sein"))
@@ -2146,12 +2149,12 @@ def _same_party(old: dict, values: dict, party: str) -> None:
 def _same_entry(line: dict, doc: str, payment: dict | None) -> dict:
     """What a payment says about this document besides the amount. Another document starts from nothing.
 
-    Also for a line that was taken out and entered again: without the old number Zoho reads it as a second
-    payment of a bill that is already paid, and refuses.
+    Also for a line that was taken out and entered again: without the old number Zoho reads it as another
+    payment next to the first one, and refuses.
     """
     rows = [line.get("_line") or {}, *((payment or {}).get(f"{doc}s") or [])]
     old = next((r for r in rows if str(r.get(f"{doc}_id")) == line[doc].id), {})
-    kept = ("bill_payment_id", "tax_amount_withheld") if doc == "bill" else ("tax_amount_withheld",)
+    kept = (f"{doc}_payment_id", "tax_amount_withheld")
     return {k: old[k] for k in kept if old.get(k) not in (None, "")}
 
 

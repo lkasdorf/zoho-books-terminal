@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from decimal import Decimal
@@ -23,6 +24,7 @@ from .values import show_amount, to_decimal
 
 BOOKED, REFUSED, UNCLEAR = "gebucht", "abgelehnt", "unklar"
 STAMPS = ("last_modified_time", "updated_time")  # credit notes are documented with the second
+LATE = (2, 4)  # seconds before the lists are read once more
 
 LABELS = {
     "date": "Datum",
@@ -439,6 +441,11 @@ class Gate:
     def _read_trace(self, plan: Plan, outcome: Outcome) -> None:
         """The same check without an id in the answer: the lists of Zoho say what has become of the request."""
         traced = plan.trace.look(self.client)
+        for seconds in LATE:  # Zoho has said yes, but its lists can be a moment behind
+            if traced.done or outcome.status != BOOKED:
+                break
+            time.sleep(self.client.pause * seconds)
+            traced = plan.trace.look(self.client)
         outcome.check, outcome.gone = traced.text, traced.done
         if not traced.done:
             if outcome.status == BOOKED:

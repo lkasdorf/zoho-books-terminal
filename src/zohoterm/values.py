@@ -291,7 +291,8 @@ def show(value, kind: str = "text") -> str:
     if isinstance(value, (list, tuple)):
         return t("{} Einträge", len(value)) if value else ""
     if isinstance(value, dict):
-        return ", ".join(str(v) for v in value.values() if v not in (None, "", [], {}))[:200]
+        told = (v for k, v in value.items() if not str(k).endswith("_id"))  # an address has a number of its own
+        return ", ".join(str(v) for v in told if v not in (None, "", [], {}))[:200]
     return " ".join(str(value).split())
 
 

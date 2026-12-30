@@ -10,8 +10,9 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from .ahead import Ahead
-from .api import ZohoClient
+from .api import ApiError, ZohoClient
 from .config import LOCKED, WRITE, Company, ConfigError, Settings
+from .forms import MOVES
 from .i18n import t
 from .journal import BookingLog
 from .masters import Masters
@@ -252,17 +253,30 @@ def _load_whole(session: Session, module: Module, query: Query) -> Listing:
     return Listing(rows, False)
 
 
+BOOKED_LINES = ("categorized", "matched", "manually_added")
+
+
 def bank_lines(client: ZohoClient, wanted: str) -> Listing:
     """The lines of every bank account with this status. Without an account Zoho may leave some out."""
     accounts = client.pages("bankaccounts", "bankaccounts", {"filter_by": "Status.All"})
     if wanted == "Status.Uncategorized":  # their number stands in the account
         accounts = [a for a in accounts if a.get("uncategorized_transactions") != 0]
-    params = {"filter_by": wanted, "sort_column": "date", "sort_order": "A"}
+
+    def ask(account: dict, status: str) -> list[dict]:
+        params = {"filter_by": status, "sort_column": "date", "sort_order": "A", "account_id": account["account_id"]}
+        return list(client.pages("banktransactions", "banktransactions", params))
 
     def fetch(account: dict) -> list[dict]:
-        mine = {**params, "account_id": account["account_id"]}
         about = {key: account.get(key) for key in ("account_id", "account_name", "currency_id", "currency_code")}
-        return [{**about, **row} for row in client.pages("banktransactions", "banktransactions", mine)]
+        rows = [{**about, **row} for row in ask(account, wanted)]
+        if wanted == "Status.Excluded":
+            # Zoho gives them another status than it is asked for, so the list of the open ones decides
+            odd = [r for r in rows if str(r.get("status") or "").lower() not in ("excluded", *BOOKED_LINES)]
+            waiting = {r["transaction_id"] for r in ask(account, "Status.Uncategorized")} if odd else set()
+            for row in odd:
+                if row["transaction_id"] not in waiting:
+                    row["status"] = "excluded"
+        return rows
 
     with ThreadPoolExecutor(4) as pool:  # Zoho allows five calls at once
         found = [row for rows in pool.map(fetch, accounts) for row in rows]
@@ -300,7 +314,14 @@ def _fits(module: Module, query: Query, row: dict) -> bool:
 def load_record(session: Session, module: Module, row: dict) -> dict:
     if not module.detail:
         return row
-    body = session.client.get(module.record_path().format(id=row[module.id_field]), product=module.product)
+    try:
+        body = session.client.get(module.record_path().format(id=row[module.id_field]), product=module.product)
+    except ApiError as exc:
+        # an expense, a payment or a refund: in this list, but unknown here by its number (1045 or 1002, depending)
+        if module.key == "banktransactions" and row.get("transaction_type") not in MOVES:
+            if str(exc.code) in ("1002", "1045"):
+                return row
+        raise
     record = body.get(module.wrapper)
     if not isinstance(record, dict):
         return row

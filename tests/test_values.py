@@ -89,3 +89,10 @@ def test_output():
 def test_what_is_shown_can_be_typed_again():
     for value in ("0.01", "999.99", "1000.00", "1234567.89"):
         assert parse_amount(show_amount(value)) == Decimal(value)
+
+
+def test_an_address_leaves_out_its_number():
+    assert show({"address_id": "AD001", "address": "Musterweg 1", "city": "Musterstadt", "zip": ""}) == (
+        "Musterweg 1, Musterstadt"
+    )
+    assert show({"address_id": "AD001", "address": "", "city": ""}) == ""

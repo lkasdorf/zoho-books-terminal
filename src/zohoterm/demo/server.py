@@ -2,6 +2,8 @@
 
 It copies what is known about the real one:
 - vendorpayments counts only bills[].amount_applied and paid_through_account_id
+- a changed payment names the entry behind each bill or invoice, otherwise the line counts next to the old one
+- a line of a vendor credit needs a name, an item or a text
 - a transfer without currency_id is read in the base currency
 - expenses with dates and filter_by together ignores the dates
 - PUT replaces the record
@@ -253,7 +255,7 @@ class Books:
         self.base = COMPANIES[company].currency
         self.today = today
         self.next_id = 5000
-        self.next_entry = 0  # what a payment has given to one bill
+        self.next_entry = 0  # what a payment has given to one bill or invoice
         self.clock = 0
         self.files: dict[tuple[str, str], list[tuple[str, bytes]]] = {}
         self.mails: list[dict] = []
@@ -368,7 +370,11 @@ class Books:
         row = next((r for r in self.bank_rows() if r["transaction_id"] == record_id), None)
         if row is None:
             raise Refusal(404, 1002, "Resource does not exist.")
-        stored = dict(self.table("books", "banktransactions").get(record_id, {}))  # in the currency it was entered in
+        if record_id not in self.table("books", "banktransactions"):  # an expense or a payment has its own path
+            if row["transaction_type"] in ("customer_payment", "vendor_payment"):
+                raise Refusal(404, 1002, "Transaction does not exist.")
+            raise Refusal(400, 1045, "The transaction ID provided is invalid.")
+        stored = dict(self.table("books", "banktransactions")[record_id])  # in the currency it was entered in
         stored.pop("last_modified_time", None)
         now = {key: row[key] for key in ("status", "imported_transaction_id")}
         return {**row, **stored, **now, "imported_transactions": self.imported(row["imported_transaction_id"])}
@@ -1074,6 +1080,11 @@ class Books:
         party, name = offset.party, offset.number
         self._must(body, f"{party}_id", *(("date",) if party == "customer" else ()))
         self._known("contacts", body[f"{party}_id"], party.capitalize())
+        if party == "vendor" and any(
+            not (line.get("name") or line.get("item_id") or line.get("description"))
+            for line in body.get("line_items") or []
+        ):
+            raise Refusal(400, 12020, "Item name or description is mandatory")  # code and words are the real ones
         number = body.get(name) or (old or {}).get(name) or f"{prefix}-AUTO-{self._number(path):03}"
         if any(row is not old and row[name] == number for row in self.table("books", path).values()):
             raise Refusal(400, 13011, f"{number} has already been used.")
@@ -1204,28 +1215,35 @@ class Books:
         self._must(body, f"{party}_id", "date", "amount")
         self._known("contacts", body[f"{party}_id"], party.capitalize())
         payment_id = old[self.ids["books", path]] if old else str(self.next_id)
-        amount, parts, entries = _num(body["amount"]), [], {}
+        amount, parts, entries, key = _num(body["amount"]), [], {}, f"{doc}_payment_id"
         had: dict[str, float] = {}  # by a payment that is changed: open again before anything is counted
         for part in (old or {}).get(doc + "s") or []:
             had[part[f"{doc}_id"]] = had.get(part[f"{doc}_id"], 0.0) + part["amount_applied"]
-            entries[part.get("bill_payment_id")] = part[f"{doc}_id"]
+            entries[part[key]] = part[f"{doc}_id"]
+        if doc == "invoice":  # a line without its entry comes on top of what was there
+            twice = [part for part in body.get("invoices") or [] if part.get("invoice_id") in had and key not in part]
+            on_top = sum(had[part["invoice_id"]] + _num(part.get("amount_applied")) for part in twice)
+            if on_top > amount + 0.005:
+                raise Refusal(  # code and words are the real ones
+                    400,
+                    24015,
+                    "The amount entered for individual invoice(s) exceeds the total payment the customer has made. "
+                    "Please check and retry.",
+                )
         for part in body.get(doc + "s") or []:
             paid = self.record("books", doc + "s", str(part.get(f"{doc}_id")))
             # as the real one: any other name than amount_applied counts as nothing
             applied, balance = _num(part.get("amount_applied")), paid["balance"] + had.get(paid[f"{doc}_id"], 0.0)
             if applied > balance + 0.005:
                 raise Refusal(400, 24016, "The amount entered is more than the balance due.")
-            entry = {}
-            if doc == "bill":
-                self.next_entry += 1
-                entry = {"bill_payment_id": part.get("bill_payment_id") or f"E{self.next_entry}"}
-                if "bill_payment_id" in part and entries.get(part["bill_payment_id"]) != paid["bill_id"]:
-                    raise Refusal(400, 1002, "Bill payment does not exist.")
-                if "bill_payment_id" not in part and paid["bill_id"] in had and paid["balance"] <= 0:
-                    raise Refusal(400, 28011, "The bill has already been paid.")  # the code is the real one
+            self.next_entry += 1
+            if key in part and entries.get(part[key]) != paid[f"{doc}_id"]:
+                raise Refusal(400, 1002, f"{doc.capitalize()} payment does not exist.")
+            if doc == "bill" and key not in part and paid["bill_id"] in had and paid["balance"] <= 0:
+                raise Refusal(400, 28011, "The bill has already been paid.")  # the code is the real one
             parts.append(
                 {
-                    **entry,
+                    key: part.get(key) or f"E{self.next_entry}",
                     **({"tax_amount_withheld": part["tax_amount_withheld"]} if "tax_amount_withheld" in part else {}),
                     f"{doc}_id": paid[f"{doc}_id"],
                     f"{doc}_number": paid[f"{doc}_number"],
@@ -1924,6 +1942,10 @@ class _Handler(BaseHTTPRequestHandler):
                 rows = [r for r in rows if r["status"] not in ("uncategorized", "excluded")]
             else:
                 rows = [r for r in rows if r["status"].replace("_", "") == wanted]
+            if wanted == "excluded":
+                if not params.get("account_id"):
+                    raise Refusal(400, 4, "The account does not exist.")
+                rows = [{**r, "status": "uncategorized"} for r in rows]  # the real one does not say excluded either
             rows = [r for r in rows if params.get("date_start", "") <= r["date"] <= params.get("date_end", "9")]
             needle = params.get("search_text", "").lower()
             rows = [r for r in rows if any(needle in str(r.get(k) or "").lower() for k in SEARCHED)]

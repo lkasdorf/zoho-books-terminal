@@ -93,7 +93,9 @@ def test_a_credit_note_starts_as_a_draft_and_counts_once_opened(writer, zoho):
 
 def test_a_vendor_credit_is_booked_at_once(writer, zoho):
     head = {"vendor": "Baobab", "date": "1.6.26", "tax_mode": "brutto"}
-    made = plan(writer, "vendorcredit", head, [{"account": "2030", "rate": "11800", "tax": "VAT"}])
+    made = plan(
+        writer, "vendorcredit", head, [{"account": "2030", "description": "Ausfall", "rate": "11800", "tax": "VAT"}]
+    )
     assert "is_draft" not in made.request.body and any("sofort gebucht" in n for n in made.notes)
     before = zoho.of("muster")._balances("", "9")
     outcome = book(writer, made)
@@ -106,7 +108,7 @@ def test_a_vendor_credit_is_booked_at_once(writer, zoho):
 @pytest.mark.parametrize("key, name", [("creditnote", "creditnote_number"), ("vendorcredit", "vendor_credit_number")])
 def test_a_number_of_ones_own_is_announced(writer, key, name):
     head = GIVEN if key == "creditnote" else {"vendor": "Baobab", "date": "1.6.26"}
-    line = HOURS if key == "creditnote" else {"account": "2030", "rate": "500"}
+    line = HOURS if key == "creditnote" else {"account": "2030", "description": "Ausfall", "rate": "500"}
     assert plan(writer, key, head, [line]).request.params == {}
     own = plan(writer, key, {**head, name: "G 77"}, [line])
     assert own.request.params == {"ignore_auto_number_generation": "true"}
@@ -121,7 +123,8 @@ def test_a_number_of_ones_own_is_announced(writer, key, name):
 
 def test_only_credits_of_the_same_vendor_are_duplicates(writer):
     """The list of vendor credits takes no vendor, so those of all vendors come back."""
-    head, line = {"vendor": "Baobab", "date": "1.6.26"}, {"account": "2030", "rate": "500"}
+    head = {"vendor": "Baobab", "date": "1.6.26"}
+    line = {"account": "2030", "description": "Ausfall", "rate": "500"}
     book(writer, plan(writer, "vendorcredit", head, [line]))
     assert writer.gate.review(plan(writer, "vendorcredit", {**head, "vendor": "Savanne"}, [line])).duplicates == []
     assert len(writer.gate.review(plan(writer, "vendorcredit", head, [line])).duplicates) == 1
@@ -132,8 +135,11 @@ def test_what_cannot_be_a_credit(writer):
         plan(writer, "creditnote", GIVEN, [{**HOURS, "rate": "0"}])
     with pytest.raises(InputError, match="brutto oder netto"):
         plan(writer, "creditnote", {**GIVEN, "tax_mode": ""}, [{**HOURS, "tax": "VAT"}])
+    taken = {"vendor": "Baobab", "date": "1.6.26"}
     with pytest.raises(InputError, match="größer als null"):
-        plan(writer, "vendorcredit", {"vendor": "Baobab", "date": "1.6.26"}, [{"account": "2030", "rate": "-5"}])
+        plan(writer, "vendorcredit", taken, [{"account": "2030", "description": "Ausfall", "rate": "-5"}])
+    with pytest.raises(InputError, match="braucht einen Text"):  # the real Zoho refuses it (code 12020)
+        plan(writer, "vendorcredit", taken, [{"account": "2030", "rate": "5"}])
 
 
 def test_the_total_may_differ_by_the_rounding_of_the_lines_only(writer, zoho):
