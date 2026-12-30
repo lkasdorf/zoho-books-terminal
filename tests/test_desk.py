@@ -148,6 +148,16 @@ async def ready(ui):
     return ui
 
 
+async def until(ui, check):
+    """Wait for the layout after a change, on a slow machine it comes late."""
+    for _ in range(3000):
+        if check():
+            break
+        await asyncio.sleep(0.01)
+    await ui.settle()
+    assert check()
+
+
 def texts(ui) -> dict[str, str]:
     """What stands in each part that is shown."""
     parts = [w for w in ui.screen.query("#start > *") if w.display]
@@ -201,7 +211,8 @@ async def test_the_view_is_switched_and_kept(world, zoho, companies, way):
         asked, press = len(zoho.seen), lambda: ui.keys("f4") if way == "f4" else ui.go("8.7")
         await press()
         assert ui.screen.layout_.view == OVERVIEW == load_settings().view and "late_bills" in texts(ui)
-        assert "█" in texts(ui)["cash"] and ui.screen.query_one("#cash").region.bottom <= LARGE[1] - 3
+        assert "█" in texts(ui)["cash"]
+        await until(ui, lambda: 60 < ui.screen.query_one("#cash").region.bottom <= LARGE[1] - 3)
         await press()
         assert ui.screen.layout_.view == ROOMY == load_settings().view and "todo" in texts(ui)
         assert len(zoho.seen) == asked  # painted again, not fetched again
@@ -226,10 +237,9 @@ async def test_a_window_too_small_for_the_other_view_says_so(world, companies):
         assert "Übersicht" in ui.message() and "zu klein" in ui.message()
         assert ui.app.settings.view == OVERVIEW and load_settings().view == ""  # the choice stays for a larger one
         await pilot.resize_terminal(*LARGE)
-        await ui.settle()
-        assert ui.screen.layout_.view == OVERVIEW
+        await until(ui, lambda: ui.screen.layout_.view == OVERVIEW)
         await pilot.resize_terminal(*SMALL)
-        await ui.settle()
+        await until(ui, lambda: not ui.screen.layout_)
         await ui.go("8.7")
         assert "zu klein" in ui.message() and ui.screen.layout_ is None
 
@@ -240,15 +250,24 @@ async def test_the_menu_changes_with_the_window(world, zoho):
         places = [g.region for g in ui.screen.query(".group")]
         assert set(texts(ui)) == {"cash"} and len(zoho.seen) == 14 and frames(ui) == []
         await pilot.resize_terminal(*LARGE)
-        await ui.settle()
+        await until(ui, lambda: ui.screen.layout_)
         await ready(ui)
         assert {"todo", "due"} < set(texts(ui)) and len(zoho.seen) == 14 + WORK
         await pilot.resize_terminal(*SMALL)
-        await ui.settle()
-        await ui.settle()
-        assert set(texts(ui)) == {"cash"} and [g.region for g in ui.screen.query(".group")] == places
-        assert "█" in texts(ui)["cash"] and frames(ui) == []
+        await until(ui, lambda: [g.region for g in ui.screen.query(".group")] == places)
+        assert set(texts(ui)) == {"cash"}
+        assert "█" in await cash(ui) and frames(ui) == []
         assert "[b]" not in str(ui.screen.query(".group").first(Static).render())
+
+
+@pytest.mark.parametrize("size", [(80, 60), (111, 70), (112, 50), (140, 40), (292, 40)])
+@pytest.mark.parametrize("company", ["muster", "beispiel"])
+async def test_the_counted_height_of_the_small_menu_is_the_real_one(world, size, company):
+    async with terminal(world, size, company) as pilot:
+        ui = Driver(pilot)
+        await until(ui, lambda: ui.screen.query(".group").last().region.height)
+        assert not ui.screen.layout_
+        assert ui.screen.lines() == max(group.virtual_region.bottom for group in ui.screen.query(".group"))
 
 
 async def test_the_company_choice_loads_the_work_of_a_large_window(world, zoho):
@@ -286,6 +305,7 @@ async def test_a_click_opens_the_rows_behind_a_line(world):
         await ui.settle()
         assert ui.screen.module.key == "banklines"
         await ui.keys("f12", "f4")
+        await until(ui, lambda: ui.screen.query_one("#late_bills").region.width)
         await pilot.click("#late_bills", offset=(5, 3))
         await ui.settle()
         assert ui.screen.module.key == "bills" and ui.rows()

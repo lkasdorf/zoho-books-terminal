@@ -255,18 +255,23 @@ class MenuScreen(Desk, BaseScreen):
             if self.connected and not self.work and not self.trouble:
                 self.look()
             return
-        if before:  # the entries have to find their old places first
-            self.call_after_refresh(self.fit)
-            return
-        entries = max(group.virtual_region.bottom for group in self.query(".group"))
         body, start, chart = self.query_one("#body").size, self.query_one("#start"), self.chart
-        high, wide = body.height - entries - 3, body.width  # a free line above and below them, and the command line
+        high, wide = (
+            body.height - self.lines() - 3,
+            body.width,
+        )  # a free line above and below them, and the command line
         chart.appear(HEIGHT <= high and WIDTH <= wide, self.connected)
         beside = 0 < logo.high <= high and logo.wide + 4 + WIDTH <= wide
         below = 0 < logo.high <= high - HEIGHT - 1 and logo.wide <= wide
         alone = not chart.display and 0 < logo.high <= high and logo.wide <= wide
         logo.display = beside or below or alone
         start.set_class(not beside, "stacked")
+
+    def lines(self) -> int:
+        """Height of the menu without frames. Measured it would be wrong until the entries stand in their places."""
+        columns, sizes = 2 if self.has_class("-narrow") else 4, [len(entries) + 1 for _, entries in self.menu()]
+        rows = [max(sizes[n : n + columns]) for n in range(0, len(sizes), columns)]
+        return sum(rows) + len(rows) - 1
 
     def wanted(self, logo: tuple[int, int] = (0, 0), view: str = "") -> Layout | None:
         """How the parts would stand in this window."""
