@@ -1,10 +1,15 @@
-# zoho-terminal
+# zoho-terminal: a terminal UI for Zoho Books and Zoho Expense
 
 [Deutsch](https://github.com/lkasdorf/zoho-books-terminal/blob/main/README.de.md)
 
-A terminal interface for Zoho Books and Zoho Expense, for one or several companies. You drive it with menu numbers, function keys and option codes in front of the rows, modelled on [odoo-terminal](https://github.com/mgielissen/odoo-terminal). It runs on Windows and Linux.
+[![PyPI](https://img.shields.io/pypi/v/zoho-terminal)](https://pypi.org/project/zoho-terminal/)
+[![Tests](https://github.com/lkasdorf/zoho-books-terminal/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/lkasdorf/zoho-books-terminal/actions/workflows/tests.yml)
 
-![Main menu](https://raw.githubusercontent.com/lkasdorf/zoho-books-terminal/main/docs/bilder/menu.png)
+zoho-terminal is a keyboard-driven terminal user interface (TUI) for the accounting in Zoho Books and the employee expenses in Zoho Expense, for one or several companies. You enter and edit invoices, quotes, bills, expenses, payments and journals, match the statement lines of the bank, and read reports such as profit and loss, balance sheet and cash flow. Nothing is booked without a preview and a confirmation.
+
+You drive it with menu numbers, function keys and option codes in front of the rows, modelled on [odoo-terminal](https://github.com/mgielissen/odoo-terminal). It is written in Python with [Textual](https://textual.textualize.io/), uses the official Zoho API, runs on Windows and Linux, and speaks English and German. It is a program for people at the keyboard, not a command line client (CLI) for scripts. A [demo with invented data](https://github.com/lkasdorf/zoho-books-terminal#try-the-demo-without-a-zoho-account) runs without a Zoho account.
+
+![Main menu of zoho-terminal, a terminal UI for Zoho Books, with a cash flow chart](https://raw.githubusercontent.com/lkasdorf/zoho-books-terminal/main/docs/bilder/menu.png)
 
 This is a private project. It does not belong to Zoho and is neither reviewed nor supported by Zoho. Zoho, Zoho Books and Zoho Expense are trademarks of Zoho Corporation.
 
@@ -18,7 +23,7 @@ uv tool install zoho-terminal
 
 With your own Python 3.11 or later, `pipx install zoho-terminal` works too. `uv tool upgrade zoho-terminal` or `pipx upgrade zoho-terminal` gets a newer version. What changed is listed under [Releases](https://github.com/lkasdorf/zoho-books-terminal/releases).
 
-## Try it without real books
+## Try the demo without a Zoho account
 
 ```
 zoho-terminal --demo
@@ -28,7 +33,7 @@ This starts a simulated Zoho server on your own computer with invented data. You
 
 The program starts in English. F2 in the company selection or in the main menu switches to German.
 
-## Connect your own books
+## Connect your Zoho Books account
 
 You need a Zoho Books account and an API login of your own. Zoho gives you the login for free, and setting it up takes a few minutes:
 
@@ -233,7 +238,7 @@ Submitting expense reports, reconciling the closing balance of a bank statement 
 
 ## Booking
 
-![Preview](https://raw.githubusercontent.com/lkasdorf/zoho-books-terminal/main/docs/bilder/preview.png)
+![Preview of a bill in the terminal before it is booked in Zoho Books](https://raw.githubusercontent.com/lkasdorf/zoho-books-terminal/main/docs/bilder/preview.png)
 
 1. The program always starts in read mode. `8.2` turns on write mode, and the header turns red. It ends when you change the company or quit.
 2. Every booking has a preview first. Meanwhile the program looks for duplicates in Zoho and in its own log.

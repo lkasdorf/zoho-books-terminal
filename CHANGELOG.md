@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+### Changed
+
+- The README and the page on PyPI say in the first lines what the program does, and PyPI finds it under more keywords, such as invoicing, bookkeeping and CLI.
+
 ## [0.5.0] - 2026-12-30
 
 ### Added
