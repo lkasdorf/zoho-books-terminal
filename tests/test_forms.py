@@ -433,7 +433,7 @@ def test_projects_are_those_of_the_customer(writer):
     for customer, names in (("Nordlicht", ["Leuchtturm"]), ("Kilima", [])):
         who = masters.find("customers", customer)
         assert [c.label for c in masters.choices("projects", {"customer": who})] == names
-    assert len(masters.choices("projects")) == 1
+    assert len(masters.choices("projects")) == 2
 
 
 def test_a_project_can_be_taken_off_a_line(writer):

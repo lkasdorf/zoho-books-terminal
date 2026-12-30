@@ -71,3 +71,8 @@ ModalScreen { align: center middle; background: $background 60%; }
 .hint { color: $secondary; height: auto; margin-top: 1; }
 .box OptionList { height: auto; max-height: 16; background: $surface; border: none; }
 .box.tall OptionList { height: 1fr; max-height: 100%; }
+
+#week-head { height: 1; color: $accent; text-style: bold; }
+#week { height: auto; max-height: 70%; }
+#week-sums { height: auto; background: $panel; }
+#week-cell { height: auto; margin-top: 1; }

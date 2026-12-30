@@ -5,7 +5,7 @@
 [![PyPI](https://img.shields.io/pypi/v/zoho-terminal)](https://pypi.org/project/zoho-terminal/)
 [![Tests](https://github.com/lkasdorf/zoho-books-terminal/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/lkasdorf/zoho-books-terminal/actions/workflows/tests.yml)
 
-zoho-terminal is a keyboard-driven terminal user interface (TUI) for the accounting in Zoho Books and the employee expenses in Zoho Expense, for one or several companies. You enter and edit invoices, quotes, bills, expenses, payments and journals, match the statement lines of the bank, and read reports such as profit and loss, balance sheet and cash flow. Nothing is booked without a preview and a confirmation.
+zoho-terminal is a keyboard-driven terminal user interface (TUI) for the accounting in Zoho Books and the employee expenses in Zoho Expense, for one or several companies. You enter and edit invoices, quotes, bills, expenses, payments and journals, log your hours week by week, match the statement lines of the bank, and read reports such as profit and loss, balance sheet and cash flow. Nothing is booked without a preview and a confirmation.
 
 You drive it with menu numbers, function keys and option codes in front of the rows, modelled on [odoo-terminal](https://github.com/mgielissen/odoo-terminal). It is written in Python with [Textual](https://textual.textualize.io/), uses the official Zoho API, runs on Windows and Linux, and speaks English and German. It is a program for people at the keyboard, not a command line client (CLI) for scripts. A [demo with invented data](https://github.com/lkasdorf/zoho-books-terminal#try-the-demo-without-a-zoho-account) runs without a Zoho account.
 
@@ -103,12 +103,12 @@ chafa -f symbols --symbols half -s 48x24 logo.png > muster.ans
 | F1 | | help |
 | F2 | Ctrl+S | preview, apply, edit |
 | F3 | | menu |
-| F4 | | choices for the field |
+| F4 | | choices for the field, note in the timesheet |
 | F5 | Ctrl+R | reload |
 | F6 | | new record, new line, attach a receipt |
-| F7 | Ctrl+F | search, filter, sort, period |
+| F7 | Ctrl+F | search, filter, sort, period, week before in the timesheet |
 | S | | sort by a column, in lists and reports |
-| F8 | Ctrl+B | load more rows, remove a line |
+| F8 | Ctrl+B | load more rows, remove a line, next week in the timesheet |
 | F9 | Ctrl+A | actions for the record |
 | F10 | Ctrl+T | receipts |
 | F11 | Ctrl+W | all fields, technical view |
@@ -149,6 +149,7 @@ Input works the same in both languages. In `05/06/26` the day always comes first
 | Transfers, drawings and other money in | yes | yes | yes | yes |
 | Statement lines of the bank | yes | match, book, exclude | undo the match | no, in Zoho itself |
 | Employee expenses in Zoho Expense | yes | yes, only into a draft report | yes, until the report is submitted | no, in Zoho itself |
+| Hours in the timesheet | yes | yes | yes, until they are invoiced | yes, until they are invoiced |
 | Users | yes | no, in Zoho itself | activate and deactivate only | no, in Zoho itself |
 | Everything else in the menu | yes | no | no | no |
 
@@ -223,6 +224,19 @@ A new invoice starts the same way with the customer's last one: items with proje
 
 F9 “Stop” pauses a template, and “Resume” lets it go on. Whether Zoho then makes up for missed dates is not documented, so check the column “Next” afterwards. A change counts for documents to come, those already created stay as they are, and a stopped template stays stopped. When you edit a recurring invoice with tax, you may have to enter again whether its prices include tax, because Zoho does not name this. A copy needs a name and a start of its own. Deleting removes only the template. Recurring expenses with several lines are edited in Zoho itself.
 
+**Timesheet (5.4):** one week from Monday to Sunday as a grid, like the weekly log of Zoho Books. Each project and task has a row, each day a column, with totals for both.
+
+![Timesheet of a week in the terminal with hours that are not booked yet](https://raw.githubusercontent.com/lkasdorf/zoho-books-terminal/main/docs/bilder/week.png)
+
+- **Hours:** type them straight into the day, as `8`, `8:30` or `8.5`. Enter takes them and goes to the next day. `8.30` is refused because it can mean 8:30 or 8.3 hours. Del empties the day.
+- **Note:** F4 opens the note for the day, right after typing the hours as well. With F9 one note goes to all days of the row.
+- **Rows:** the tasks of the last four weeks stand ready. F6 adds another one, also a second row for the same task. F9 makes a row billable or not.
+- **Weeks:** F7 and F8 turn to the week before and after. `5.4 25.12.` in the menu opens the week with that day, F9 does the same later on. F9 also shows the hours of another user.
+
+Nothing is sent while you type, and what is not booked yet is yellow. F2 shows all changes of the week in one preview, with the hours before and after. One confirmation books them together: `MUSTER`, or `MUSTER DELETE` if an entry is among them that you have emptied. The program then sends one request for each entry and reads each one back. It stops at the first one that is not booked exactly as planned, and the rest stays in the week without being sent. A new entry costs two Zoho requests, a changed or deleted one four, plus up to two for all of them together.
+
+Invoiced hours are grey and locked. If an entry has begin and end in Zoho, new hours take their place, and the preview says so. The timer and the approval of hours stay in Zoho itself.
+
 **T accounts:** below its lines a journal shows one T for each account, debit on the left and credit on the right, while you enter it, in the preview and in the view of a booked journal. The T's hold only the amounts of this journal, not the balances of the accounts.
 
 **Journals for the next month (code `N` in list 4.1, or F9):** put `N` in front of all journals that are booked again in the new month, then press Enter. The program asks for the month once and then opens each journal filled in, with its own preview and confirmation. F12 skips one and goes on to the next. The end of a month stays the end of a month, otherwise the day stays. In reference, note and line texts the month moves along, for example `November 26`, `11/2026` or `2026-11`. Full dates and other months stay as they are, and the preview names the fields that still contain one.
@@ -249,7 +263,7 @@ Submitting expense reports, reconciling the closing balance of a bank statement 
 
 1. The program always starts in read mode. `8.2` turns on write mode, and the header turns red. It ends when you change the company or quit.
 2. Every booking has a preview first. Meanwhile the program looks for duplicates in Zoho and in its own log.
-3. Nothing is booked until you type the short word of the company, for example `MUSTER`. For a possible duplicate the words are `MUSTER DUPLICATE`, for deleting `MUSTER DELETE`, for an email `MUSTER SEND`.
+3. Nothing is booked until you type the short word of the company, for example `MUSTER`. Each booking takes its own confirmation, only the timesheet has one for all entries in its preview. For a possible duplicate the words are `MUSTER DUPLICATE`, for deleting `MUSTER DELETE`, for an email `MUSTER SEND`.
 4. The request goes out exactly once and is never repeated.
 5. Afterwards the program reads the record back and names every difference.
 
@@ -276,7 +290,7 @@ The access token is in `%LOCALAPPDATA%\zoho-terminal\zoho_token.json` or `~/.loc
 
 ## Limits of this version
 
-Everything is tested against the simulated server. With the real Zoho, sign-in and reading are in daily use, and the guided setup has been run successfully for Zoho Books, so far only in the region `zoho.com`. Writing was tried there once in Zoho Books, on 2026-12-30 with one small booking of each kind: contacts, bills, expenses, receipts, quotes, invoices, credits, payments, a journal and a transfer, including sending quotes and invoices by email, applying and refunding credits, changing payments and a transfer, and deleting. Recurring invoices, bills and expenses were entered and deleted, a recurring bill also changed, stopped and resumed. Bank matching (3.6) was tried with a separate account and an imported statement: matching, booking from a line, excluding, opening again and undoing. Not tried there yet are changing and stopping recurring invoices and expenses, owner drawings and payments made that are booked straight from a statement line, changing employee expenses, voiding, reminders, emailing credit notes, managing users, booking in Zoho Expense, the guided setup with Zoho Expense and the other regions. The least certain part is uploading receipts to Zoho Expense.
+Everything is tested against the simulated server. With the real Zoho, sign-in and reading are in daily use, and the guided setup has been run successfully for Zoho Books, so far only in the region `zoho.com`. Writing was tried there once in Zoho Books, on 2026-12-30 with one small booking of each kind: contacts, bills, expenses, receipts, quotes, invoices, credits, payments, a journal and a transfer, including sending quotes and invoices by email, applying and refunding credits, changing payments and a transfer, and deleting. Recurring invoices, bills and expenses were entered and deleted, a recurring bill also changed, stopped and resumed. Bank matching (3.6) was tried with a separate account and an imported statement: matching, booking from a line, excluding, opening again and undoing. Not tried there yet are the timesheet, changing and stopping recurring invoices and expenses, owner drawings and payments made that are booked straight from a statement line, changing employee expenses, voiding, reminders, emailing credit notes, managing users, booking in Zoho Expense, the guided setup with Zoho Expense and the other regions. The least certain part is uploading receipts to Zoho Expense.
 
 If you book with it, check the result in Zoho itself. The program comes without any warranty, see the [license](https://github.com/lkasdorf/zoho-books-terminal/blob/main/LICENSE).
 

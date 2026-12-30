@@ -101,6 +101,11 @@ class BaseScreen(Screen):
     def session(self):
         return self.app.session
 
+    @property
+    def unsaved(self) -> bool:
+        """Whether something was typed here that F3 must not throw away."""
+        return False
+
     def headline(self) -> str:
         return t(self.TITLE)
 
