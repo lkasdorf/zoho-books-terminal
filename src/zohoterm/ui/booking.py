@@ -330,7 +330,7 @@ class FormScreen(FieldsMixin, BaseScreen):
 
     def body(self) -> list:
         return [
-            VerticalScroll(id="fields"),
+            VerticalScroll(id="fields", can_focus=False),  # Tab would stop there without a trace
             Static(id="line-title"),
             DataTable(id="lines", cursor_type="row"),
             Static(id="sums"),
@@ -388,6 +388,8 @@ class FormScreen(FieldsMixin, BaseScreen):
 
     def note(self, text: str, kind: str = "") -> None:
         more = t("F6 neue Zeile, ") if self.form.lines else ""
+        if self.lines:
+            more = t("Tab zu den Zeilen, Enter öffnet eine, ") + more
         hint = t("* Pflichtfeld. F4 Auswahl, {}F2 Vorschau", more)
         self.say(text or hint, kind)
 

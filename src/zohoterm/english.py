@@ -981,6 +981,7 @@ ENGLISH: dict[str, str] = {
     "TT.MM.JJJJ, h, -30, 0106": "YYYY-MM-DD, t, -30, 0106",
     "F4 Auswahl": "F4 choices",
     "* Pflichtfeld. F4 Auswahl, {}F2 Vorschau": "* required. F4 choices, {}F2 preview",
+    "Tab zu den Zeilen, Enter öffnet eine, ": "Tab to the lines, Enter opens one, ",
     "F6 neue Zeile, ": "F6 new line, ",
     "{}, Zeile {}": "{}, line {}",
     "Summe der Zeilen {}": "Total of the lines {}",

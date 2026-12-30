@@ -11,7 +11,8 @@ Screen { background: $background; color: $foreground; }
 
 DataTable { background: $background; height: 1fr; scrollbar-size-vertical: 1; scrollbar-size-horizontal: 1; }
 DataTable > .datatable--header { background: $panel; color: $accent; text-style: bold; }
-DataTable > .datatable--cursor { background: $secondary 45%; color: $foreground; text-style: bold; }
+DataTable > .datatable--cursor { background: $secondary 15%; color: $foreground; }
+DataTable:focus > .datatable--cursor { background: $secondary 45%; text-style: bold; }
 DataTable > .datatable--even-row { background: $surface; }
 
 Input { background: $surface; }

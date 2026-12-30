@@ -20,6 +20,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Changed
 
+- Forms with line items now say at the bottom that Tab goes to the lines and Enter opens one for editing.
 - The README installs the program from [PyPI](https://pypi.org/project/zoho-terminal/).
 
 ### Removed
@@ -28,6 +29,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Fixed
 
+- The marked row of a table is now bright only while the table has the keyboard. Before, a line item looked the same whether Enter would open it or not, and Tab seemed not to reach it.
 - An invoice with a number of your own is now announced to Zoho as such. According to Zoho's documentation it was refused before if Zoho numbers the invoices automatically.
 - "Save PDF" in the F9 menu appeared in German when the program was set to English.
 - In the demo, an invoice without an account on its lines no longer breaks the bank accounts and transfers.

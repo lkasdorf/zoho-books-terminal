@@ -2047,7 +2047,14 @@ async def test_a_credit_for_an_invoice_in_two_steps(writing, zoho):
     await ui.keys(*["down"] * titles.index("Gutschrift dazu erfassen"), "enter")
     assert isinstance(ui.screen, FormScreen) and "Gutschrift erfassen" in ui.top()
     assert invoice["invoice_number"] in ui.shown("#line-title") and len(ui.rows("#lines")) == 2
-    ui.screen.query_one("#lines").focus()
+    assert "Enter öffnet eine" in ui.message()
+    lines, fields = ui.screen.query_one("#lines", DataTable), ui.screen.inputs()
+    pale = lines.get_component_styles("datatable--cursor").background
+    await ui.keys(*["tab"] * len(fields))
+    assert ui.screen.focused is lines and lines.get_component_styles("datatable--cursor").background != pale
+    await ui.keys("tab")
+    assert ui.screen.focused is fields[0]  # no stop in between where nothing is to be seen
+    lines.focus()
     await ui.keys("ctrl+home", "f8", "f2")  # only the fee is given back
     assert isinstance(ui.screen, PreviewScreen) and "zweiter Schritt" in ui.shown("#warnings"), ui.message()
     await ui.type("muster", "enter")
