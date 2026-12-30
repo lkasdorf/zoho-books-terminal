@@ -519,15 +519,27 @@ def test_a_quote_is_a_draft_counted_by_zoho(writer, zoho):
     assert new["project"]["project_id"] == "PR1" and new["expiry_date"] == "2026-06-30"
 
 
-def test_a_number_of_ones_own_is_announced(writer, zoho):
-    values, lines = CASES["estimate"]
-    made = plan(writer, "estimate", {**values, "estimate_number": "KV 7"}, lines)
+@pytest.mark.parametrize("form, key", [("estimate", "estimate_number"), ("invoice", "invoice_number")])
+def test_a_number_of_ones_own_is_announced(writer, zoho, form, key):
+    values, lines = CASES[form]
+    assert plan(writer, form, values, lines).request.params == {}
+    made = plan(writer, form, {**values, key: "KV 7"}, lines)
     assert made.request.params == {"ignore_auto_number_generation": "true"}
     outcome = book(writer, made)
-    assert outcome.status == BOOKED and outcome.record["estimate_number"] == "KV 7" and not outcome.differences
+    assert outcome.status == BOOKED and outcome.record[key] == "KV 7" and not outcome.differences
     # the same number once more is noticed, for a customer with the same number written another way as well
-    again = plan(writer, "estimate", {**values, "estimate_number": "kv-7", "date": "2.6.26"}, lines)
+    again = plan(writer, form, {**values, key: "kv-7", "date": "2.6.26"}, lines)
     assert ["KV 7" in text for text in writer.gate.review(again).duplicates] == [True]
+    # a change that leaves the number alone announces nothing
+    head, rows = load(FORMS[form], outcome.record, writer.masters)
+    assert build(FORMS[form], head, rows, writer.masters, writer.company, outcome.record).request.params == {}
+
+
+def test_a_line_without_an_account_goes_to_the_sales(writer, zoho):
+    values, lines = CASES["invoice"]
+    outcome = book(writer, plan(writer, "invoice", values, [{**line, "account": ""} for line in lines]))
+    assert outcome.status == BOOKED and not outcome.differences
+    assert {line["account_id"] for line in outcome.record["line_items"]} == {"A4000"}
 
 
 def test_a_quote_without_an_end(writer, zoho):

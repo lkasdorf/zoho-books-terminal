@@ -313,6 +313,13 @@ async def test_a_transfer_in_english(english, zoho):
     assert "booked" in ui.rows()[0] and left_over(ui.screen) == []
 
 
+async def test_the_actions_of_an_invoice_in_english(english):
+    ui = english
+    await ui.go("1.1")
+    await ui.keys("f9")
+    assert "Save PDF" in [text for _, text in ui.screen.actions] and left_over(ui.screen) == []
+
+
 @pytest.mark.parametrize("way", ["f2", "8.6"])
 async def test_the_switch_is_kept(english, companies, zoho, way):
     ui = english

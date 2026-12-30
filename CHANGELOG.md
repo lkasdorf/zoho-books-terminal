@@ -24,6 +24,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Fixed
 
+- An invoice with a number of your own is now announced to Zoho as such. According to Zoho's documentation it was refused before if Zoho numbers the invoices automatically.
+- "Save PDF" in the F9 menu appeared in German when the program was set to English.
+- In the demo, an invoice without an account on its lines no longer breaks the bank accounts and transfers.
 - Editing an invoice with a discount, shipping charge or adjustment showed a total without them in the preview. Now the preview names them, shows the sum of the lines and says that Zoho works out the total.
 
 ## [0.2.0] - 2026-12-30
