@@ -119,7 +119,7 @@ chafa -f symbols --symbols half -s 48x24 logo.png > muster.ans
 
 The alternatives are for terminals that need a function key for themselves. Windows Terminal, for example, uses F11 for full screen.
 
-**Codes in front of the rows:** `2` edit, `3` copy, `4` delete, `5` show, `6` account overview (customers and vendors only), `7` send email (invoices, quotes and credit notes only), `8` receipts, `9` remind (open invoices only), `E` refund (open credits only), `N` enter for the next month (journals only), `R` convert to invoice (quotes only), `V` apply credit (open credits only), `Z` match (open statement lines only), `X` mark. You can fill in several rows, and Enter works through them from the top. Totals and export take only the marked rows if there are any. Voided documents do not count in the totals.
+**Codes in front of the rows:** `2` edit, `3` copy, `4` delete, `5` show, `6` account overview (customers and vendors only), `7` send email (invoices, quotes and credit notes only), `8` receipts, `9` remind (open invoices only), `B` put into a report (employee expenses only), `E` refund (open credits only), `N` enter for the next month (journals only), `R` convert to invoice (quotes only), `V` apply credit (open credits only), `Z` match (open statement lines only), `X` mark. You can fill in several rows, and Enter works through them from the top. Totals and export take only the marked rows if there are any. Voided documents do not count in the totals.
 
 **Input:** dates as `t` (today), `y` (yesterday), `+7`, `-3`, `25`, `2512` or `25.12.26`. Amounts as `1,234.56` or `1.234,56`, also as a calculation (`700*0.95`). `1.234` is refused because it has two meanings.
 
@@ -148,7 +148,8 @@ Input works the same in both languages. In `05/06/26` the day always comes first
 | Payments received and payments made | yes | yes | yes, contact and currency stay | yes |
 | Transfers, drawings and other money in | yes | yes | yes | yes |
 | Statement lines of the bank | yes | match, book, exclude | undo the match | no, in Zoho itself |
-| Employee expenses in Zoho Expense | yes | yes, only into a draft report | yes, until the report is submitted | no, in Zoho itself |
+| Employee expenses in Zoho Expense | yes | yes, into a report that is not submitted | yes, until the report is submitted | no, in Zoho itself |
+| Expense reports in Zoho Expense | yes | yes, also submit and recall | yes, until the report is submitted | yes, until the report is submitted |
 | Hours in the timesheet | yes | yes | yes, until they are invoiced | yes, until they are invoiced |
 | Users | yes | no, in Zoho itself | activate and deactivate only | no, in Zoho itself |
 | Everything else in the menu | yes | no | no | no |
@@ -201,6 +202,16 @@ F9 shows what is possible with each record. This includes status changes (for ex
 **Changing and deleting transfers (codes `2` and `4` in list 3.2, or F9):** works for transfers, payments of a credit card, owner drawings and other money in, such as interest or owner contributions. Expenses, payments and journals also stand in this list, but are changed in their own one, and the program names it. Delete works only if no statement line is behind the booking. If there is one, take it out with F9 first. If you change amount or account of a booking with a statement line, the preview asks you to check Bank matching afterwards, because Zoho does not document what becomes of the line.
 
 **Changing an employee expense (code `2` in list 7.1, or F9):** works until its report is submitted. Reimbursable, billable, customer, project, attendees and other custom fields stay as they are. Trips by distance are entered and changed in Zoho itself.
+
+**Expense reports (list 7.2):** F6 enters a new report with its name, its period and the expenses in it. Your expenses from these days that are in no report yet are already filled in and follow the period, until you change a line. F6 adds others, F8 takes one out. The new report is a draft and gets its number from Zoho. Code `2` changes name, period and purpose, the expenses stay in it.
+
+- **Add expenses:** F9 on a report, or code `B` in front of the expenses in list 7.1. `B` asks once which report it should be, or starts a new one, and puts all of them in with one booking.
+- **Take one out:** F9 on the report or on the expense. The expense stays in Zoho and can go into another report.
+- **Submit:** F9 “Submit” asks who approves the report and who gets a copy. Your usual approver is filled in, and if the field is empty, Zoho decides. The preview lists the expenses and names what Zoho finds against the policy of your company, for example a missing receipt. After that the report and its expenses are locked.
+- **Recall:** F9 “Recall” takes a report back as long as nobody has approved the report. Then it can be changed and submitted again.
+- **Delete:** code `4` removes only the report, its expenses stay.
+
+Expenses from other days than those of the report are pointed out but not refused. Zoho documents some of these steps only for drafts, so for a report that was recalled or rejected the preview says when Zoho may refuse. Approving, rejecting and reimbursing reports is done in Zoho itself.
 
 A new bill starts with the lines of the vendor's last bill. You only enter the prices, and the line above the items names the source. The due date comes from the payment terms. The field “Receipt” takes the path of the file, which is attached after the booking in a second step.
 
@@ -255,7 +266,7 @@ The main menu shows the balance of bank and cash at the end of each of the last 
 
 While the company selection is open, the program already loads connection and chart for all released companies, 14 requests per company. For a locked company it asks nothing. What was loaded is valid for ten minutes and only for the first opening.
 
-Submitting expense reports, reconciling the closing balance of a bank statement and unattended runs are not planned.
+Reconciling the closing balance of a bank statement and unattended runs are not planned.
 
 ## Booking
 
@@ -290,7 +301,7 @@ The access token is in `%LOCALAPPDATA%\zoho-terminal\zoho_token.json` or `~/.loc
 
 ## Limits of this version
 
-Everything is tested against the simulated server. With the real Zoho, sign-in and reading are in daily use, and the guided setup has been run successfully for Zoho Books, so far only in the region `zoho.com`. Writing was tried there once in Zoho Books, on 2026-12-30 with one small booking of each kind: contacts, bills, expenses, receipts, quotes, invoices, credits, payments, a journal and a transfer, including sending quotes and invoices by email, applying and refunding credits, changing payments and a transfer, and deleting. Recurring invoices, bills and expenses were entered and deleted, a recurring bill also changed, stopped and resumed. Bank matching (3.6) was tried with a separate account and an imported statement: matching, booking from a line, excluding, opening again and undoing. Not tried there yet are the timesheet, changing and stopping recurring invoices and expenses, owner drawings and payments made that are booked straight from a statement line, changing employee expenses, voiding, reminders, emailing credit notes, managing users, booking in Zoho Expense, the guided setup with Zoho Expense and the other regions. The least certain part is uploading receipts to Zoho Expense.
+Everything is tested against the simulated server. With the real Zoho, sign-in and reading are in daily use, and the guided setup has been run successfully for Zoho Books, so far only in the region `zoho.com`. Writing was tried there once in Zoho Books, on 2026-12-30 with one small booking of each kind: contacts, bills, expenses, receipts, quotes, invoices, credits, payments, a journal and a transfer, including sending quotes and invoices by email, applying and refunding credits, changing payments and a transfer, and deleting. Recurring invoices, bills and expenses were entered and deleted, a recurring bill also changed, stopped and resumed. Bank matching (3.6) was tried with a separate account and an imported statement: matching, booking from a line, excluding, opening again and undoing. Not tried there yet are the timesheet, changing and stopping recurring invoices and expenses, owner drawings and payments made that are booked straight from a statement line, changing employee expenses, voiding, reminders, emailing credit notes, managing users, booking in Zoho Expense including its reports, the guided setup with Zoho Expense and the other regions. The least certain part is uploading receipts to Zoho Expense.
 
 If you book with it, check the result in Zoho itself. The program comes without any warranty, see the [license](https://github.com/lkasdorf/zoho-books-terminal/blob/main/LICENSE).
 

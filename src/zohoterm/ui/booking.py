@@ -14,6 +14,7 @@ from textual.message import Message
 from textual.widget import AwaitMount
 from textual.widgets import DataTable, Input, Label, Static
 
+from ..expense_reports import ADD, SUBMIT, about, add_plan, in_period, mine, own, rows_of, submit_plan
 from ..forms import (
     FORMS,
     OFFSETS,
@@ -30,6 +31,7 @@ from ..forms import (
     spread,
     target_of,
     template,
+    worth,
     write_field,
 )
 from ..i18n import many, t
@@ -57,6 +59,8 @@ LOOKUPS = {
     "merchants": "Händler",
     "categories": "Kategorien",
     "draft_reports": "Berichte im Entwurf",
+    "open_expenses": "Auslagen ohne Bericht",
+    "approvers": "Wer genehmigen kann",
     "open_bills": "Offene Eingangsrechnungen",
     "open_invoices": "Offene Rechnungen",
 }
@@ -101,7 +105,7 @@ class FieldSet:
     def __init__(self, form: FormSpec, fields: tuple[FormField, ...], values: dict, masters, outer: dict | None = None):
         self.form, self.fields, self.values, self.masters = form, fields, dict(values), masters
         self.outer = outer  # the head of the form, for lookups that depend on it
-        # due date and payment terms filled in here, they may move with the date or the contact
+        # filled in here, they may move with what they come from: the date, the contact, the first day of a report
         self.by_terms: dict[str, object] = {}
 
     def text(self, spec: FormField) -> str:
@@ -130,13 +134,18 @@ class FieldSet:
 
     def follow(self, key: str) -> None:
         """Fill in what this field decides."""
-        for name, movers in (("due_date", ("vendor", "customer", "date")), ("payment_terms", ("vendor", "customer"))):
+        moving = {
+            "due_date": ("vendor", "customer", "date"),
+            "payment_terms": ("vendor", "customer"),
+            "end_date": ("start_date",),
+        }
+        for name, movers in moving.items():
             if key in movers and self.values.get(name) == self.by_terms.get(name):
                 self.values.pop(name, None)
         for name, filled in follow_up(self.form, key, self.values, self.masters).items():
             if any(f.key == name for f in self.fields):
                 self.values[name] = filled
-                if name in ("due_date", "payment_terms"):
+                if name in moving:
                     self.by_terms[name] = filled
 
 
@@ -387,6 +396,7 @@ class FormScreen(FieldsMixin, BaseScreen):
         self.set_ = FieldSet(self.form, self.form.fields, values, self.session.masters)
         if not self.old:
             self.set_.follow("date")
+            self.set_.follow("start_date")
         fields = self.query_one("#fields", VerticalScroll).mount_all(self.rows())
         self.show_lines()
         self.working = True
@@ -541,6 +551,8 @@ class FormScreen(FieldsMixin, BaseScreen):
             return t("Soll {}   Haben {}   ", show_amount(debit), show_amount(credit)) + (
                 t("Differenz {}", show_amount(rest)) if rest else t("geht auf")
             )
+        if any(f.key == "expense" for f in self.form.lines):
+            return f"{self.form.line_title}: {worth([ln['expense'].data for ln in self.lines if ln.get('expense')])}"
         total = sum(
             (
                 (
@@ -765,6 +777,95 @@ class RefundScreen(FormScreen):
     def make_plan(self, values: dict, lines: list[dict]) -> Plan:
         session = self.session
         return refund_plan(self.module, self.record, values, session.masters, session.company, self.old)
+
+
+class ExpenseReportScreen(FormScreen):
+    """A new report of Zoho Expense. One's own expenses from its days that are in none yet are already in it."""
+
+    def __init__(self, values: dict | None = None, lines: list[dict] | None = None):
+        super().__init__("ze_report", values, lines)
+        self.free: list[Choice] | None = None  # one's own expenses in no report
+        self.proposed: list[dict] | None = None if lines else []  # None: the person has chosen them in the list
+
+    async def begin(self, fields: AwaitMount) -> None:
+        await super().begin(fields)
+        if self.is_attached and self.proposed is not None:
+            masters = self.session.masters
+            self.job(lambda: mine(masters), self.loaded, t("Auslagen ohne Bericht werden gesucht ..."))
+
+    def loaded(self, free: list[Choice]) -> None:
+        self.free, untouched = free, self.state() == self.at_start
+        self.propose()
+        if untouched:
+            self.at_start = self.state()
+        self.note("")
+
+    def refresh_inputs(self) -> None:
+        super().refresh_inputs()
+        self.propose()
+
+    def propose(self) -> None:
+        """The lines follow the period, until the person changes one of them."""
+        values = self.set_.values
+        start, end = values.get("start_date"), values.get("end_date")
+        if self.free is None or self.lines != self.proposed or not start or not end:
+            return
+        lines = [{"expense": c} for c in in_period(self.free, start.isoformat(), end.isoformat())]
+        if lines != self.lines:
+            self.lines, self.proposed = lines, [dict(line) for line in lines]
+            self.show_lines()
+
+    def edit_line(self, index: int | None) -> None:
+        if self.working:
+            self.say(t("Bitte warten, es läuft noch eine Abfrage"), "warn")
+        else:
+            super().edit_line(index)
+
+
+def form_screen(form: str, *args, **kwargs) -> FormScreen:
+    """The screen for a form of this name."""
+    return ExpenseReportScreen(*args) if form == "ze_report" else FormScreen(form, *args, **kwargs)
+
+
+def about_report(report: dict) -> Static:
+    facts = [text for _, text in about(report)]
+    return Static(escape(", ".join([*facts, t("im Bericht: {}", worth(rows_of(report)))])), id="facts")
+
+
+class AddExpensesScreen(FormScreen):
+    """Expenses that go into a report. Those of the same person from its days are already there."""
+
+    def __init__(self, report: dict, free: list[Choice]):
+        self.report = report
+        days = [str(report.get(key) or "")[:10] for key in ("start_date", "end_date")]
+        found = in_period(own(free, report.get("submitter_name") or ""), *days)
+        super().__init__(ADD, {}, [{"expense": c} for c in found])
+
+    def headline(self) -> str:
+        return t("{}: Auslagen hinzufügen", show(self.report.get("report_name")))
+
+    def body(self) -> list:
+        return [about_report(self.report), *super().body()]
+
+    def make_plan(self, values: dict, lines: list[dict]) -> Plan:
+        return add_plan(self.report, lines, self.session.company)
+
+
+class SubmitScreen(FormScreen):
+    """Who gets the report, and who gets a copy."""
+
+    def __init__(self, report: dict, values: dict):
+        super().__init__(SUBMIT, values)
+        self.report = report
+
+    def headline(self) -> str:
+        return t("{} einreichen", show(self.report.get("report_name")))
+
+    def body(self) -> list:
+        return [about_report(self.report), *super().body()]
+
+    def make_plan(self, values: dict, lines: list[dict]) -> Plan:
+        return submit_plan(self.report, values, self.session.client, self.session.company)
 
 
 class PreviewScreen(BaseScreen):

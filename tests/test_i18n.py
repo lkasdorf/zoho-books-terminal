@@ -17,7 +17,7 @@ from textual.widgets._footer import FooterKey
 from test_ui import LISTS, Driver, cash
 from test_writes import bill, book, record_of
 from zohoterm import __main__ as cli
-from zohoterm import bank, cashflow, i18n, modules, reports, times, values, writes
+from zohoterm import bank, cashflow, expense_reports, i18n, modules, reports, times, values, writes
 from zohoterm.config import ConfigError, Settings, load_settings, save_language, save_settings, settings_file
 from zohoterm.english import ENGLISH, MANY
 from zohoterm.export import save
@@ -65,6 +65,7 @@ def declared() -> set[str]:
                 walk(value)
 
     described = (MODULES_AND_LISTS, MENU, FORMS, OFFSETS, REFUNDS, bank.OUT, bank.IN, LETTERS, reports.REPORTS)
+    described += (expense_reports.ADD, expense_reports.SUBMIT)
     for thing in (*described, screens.LogScreen, lists.SearchScreen, bank_screens.MatchScreen):
         walk(getattr(thing, "COLUMNS", thing))
     found.update(title for title, _ in MENU)
@@ -291,7 +292,7 @@ async def test_no_screen_shows_german(english, group):
 
 async def test_no_form_shows_german(english):
     ui = english
-    for number in ("1.1+", "1.4+", "1.6+", "2.1+", "2.2+", "2.3+", "2.4+", "2.5+", "3.3", "4.1+", "7.1+"):
+    for number in ("1.1+", "1.4+", "1.6+", "2.1+", "2.2+", "2.3+", "2.4+", "2.5+", "3.3", "4.1+", "7.1+", "7.2+"):
         await ui.go(number)
         assert isinstance(ui.screen, FormScreen) and left_over(ui.screen) == [], number
         await ui.keys("f2")
