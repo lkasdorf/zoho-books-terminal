@@ -1,96 +1,97 @@
 # Changelog
 
-Alle erwähnenswerten Änderungen an diesem Projekt stehen in dieser Datei.
+All notable changes to this project are documented in this file.
 
-Das Format folgt [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/), die Versionsnummern folgen [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
 ### Added
 
-- `zoho-terminal einrichten` ohne Datei führt durch den eigenen Zoho-Zugang: Region, Self Client, Code, Firma und Freigabe zum Lesen. Der Zugang liegt danach im Passwortspeicher des Rechners, Proton Pass ist nicht mehr nötig.
-- Bücher aus allen Regionen von Zoho lassen sich öffnen, nicht nur aus `zoho.com` (`region` in der Einstellungsdatei).
-- Das Programm steht unter der MIT-Lizenz.
-- `zoho-terminal einrichten <datei>` übernimmt Firmen aus einer Datei. Die Vorlage dafür ist `firmen.beispiel.toml`.
-- Jede Firma kann ein Logo haben (`logo` in der Einstellungsdatei). Es erscheint beim Start und im Hauptmenü, wenn das Fenster groß genug ist.
-- Die Lieferantenmaske hat Felder für TIN, VRN, Zahlungsziel und Bankverbindung. TIN und VRN landen in den gleichnamigen Zusatzfeldern in Zoho. Die Bankverbindung wird nach dem Lieferanten als zweiter Schritt gebucht, mit eigener Vorschau und Bestätigung.
-- Auch die Kundenmaske hat Felder für TIN und VRN.
-- Kunden- und Lieferantenmaske haben ein Feld für das Zusatzfeld „Tax Number“, in freier Form für Steuernummern aus dem Ausland.
-- Eine neue Eingangsrechnung übernimmt Konten, Texte, Mengen, Steuer und Währung aus der letzten Rechnung des Lieferanten. Die Preise bleiben leer.
-- Bei Eingangsrechnungen kommt die Fälligkeit aus dem Zahlungsziel des Lieferanten und wandert mit dem Datum mit.
-- Die Eingangsrechnung hat ein Feld für den Beleg. Er wird nach der Rechnung als zweiter Schritt angehängt, mit eigener Vorschau und Bestätigung.
-- Das Hauptmenü zeigt den Cashflow der letzten 12 Monate als Grafik, wenn das Fenster groß genug ist. F5 lädt sie neu.
-- Zahlungseingänge und Zahlungsausgänge zeigen in der Liste die Währung.
-- Die Liste 2.9 Geldausgänge zeigt Ausgaben und Zahlungsausgänge zusammen, nach Datum. Anzeigen, Ändern, Löschen, Belege, Suche, Zeitraum und Export gehen dort wie in den einzelnen Listen.
-- Die Liste 3.4 Fälligkeiten zeigt alle offenen Eingangsrechnungen und Rechnungen nach Fälligkeit, mit Summen je Währung für überfällig, die nächsten 7 Tage und später. Mit F9 lässt sich die Zahlung gleich erfassen.
-- Die Liste 2.10 Fehlende Belege zeigt alle Ausgaben und Eingangsrechnungen ohne Beleg, zuerst die der letzten 12 Monate. F10 oder der Code 8 hängt den Beleg gleich an, danach verschwindet die Zeile.
-- Der Bericht 6.8 GuV nach Monaten zeigt Gewinn und Verlust mit einer Spalte je Monat und der Summe, zuerst die letzten 12 Monate. Links und Rechts blättern, wenn nicht alle Monate ins Fenster passen. Die Summe der Monate wird mit dem Bericht über den ganzen Zeitraum verglichen.
-- Der Kontoauszug (3.5, oder Enter in der Liste der Bankkonten) zeigt alle Bewegungen eines Bankkontos mit Anfangsbestand, laufendem Saldo und Endbestand, in der Währung des Kontos. Enter öffnet die Buchung. Der Anfangsbestand wird mit der Bilanz des Vortags verglichen.
-- Die Kontoübersicht (1.7 für Kunden, 2.11 für Lieferanten, oder Code 6 in den Listen der Kunden und Lieferanten) zeigt Rechnungen, Gutschriften und Zahlungen eines Kontakts mit laufendem Saldo, offenen Beträgen und Fälligkeit. Direkt bezahlte Ausgaben stehen in einer eigenen Spalte. Der Saldo wird mit dem offenen Betrag in Zoho verglichen. Ausbuchungen bei Kunden stehen einzeln mit Datum da, was Zoho nicht nennt, steht in einer eigenen Zeile.
-- Alle Listen und Berichte lassen sich nach jeder Spalte sortieren, mit der Taste S oder einem Klick auf die Überschrift. Dieselbe Spalte noch einmal dreht die Reihenfolge um. Summen bleiben an ihrem Platz, in Berichten mit Abschnitten werden die Konten innerhalb ihres Abschnitts sortiert.
-- Der Bericht 1.8 Zahlungsverhalten zeigt für jeden Kunden, wie viele Tage er im Durchschnitt zum Zahlen braucht, wie weit er über der Fälligkeit liegt, welcher Anteil pünktlich kommt und was offen und überfällig ist. Enter zeigt die einzelnen Rechnungen des Kunden.
-- Rechnungen lassen sich per Mail versenden, mit dem Code 7 in der Liste 1.1 oder mit F9. Empfänger, Kopie, Betreff und die Belege im Anhang sind wählbar, der Text kommt aus der Vorlage in Zoho. Vor dem Versand kommt eine Vorschau der ganzen Mail, bestätigt wird mit einem eigenen Wort (`MUSTER SENDEN`). Die Ansicht einer Rechnung zeigt, ob sie per Mail versendet ist.
-- Zahlungserinnerungen lassen sich per Mail versenden, mit dem Code 9 in den Listen 3.4 und 1.1 oder mit F9. Die Vorschau zeigt die ganze Mail, den offenen Betrag und die bisherigen Erinnerungen und warnt, wenn die letzte noch keine Woche her ist oder Zoho von selbst wieder erinnert. Die Liste 3.4 und die Ansicht einer Rechnung nennen den Tag der letzten Erinnerung.
-- Eine neue Rechnung übernimmt Positionen, Währung, Betreff, Notiz, Bedingungen, PDF-Vorlage und gleichbleibende Zusatzfelder aus der letzten Rechnung des Kunden. Preise bleiben leer. Die Vorschau nennt, was nicht mitkam und was noch zu ändern sein könnte.
-- Bei Rechnungen kommt die Fälligkeit aus dem Zahlungsziel und wandert mit dem Datum mit.
-- Journale lassen sich für den nächsten Monat anlegen, mit dem Code N in der Liste 4.1 oder mit F9. Mehrere gehen nacheinander, jedes mit eigener Vorschau. Datum und Monat in den Texten rücken mit, die Beträge bleiben und lassen sich ändern. Die Vorschau nennt, was noch wie im alten Journal ist.
-- Die Vorschau eines Journals zeigt Tags und Kontakt der Zeilen, wenn es welche gibt.
-- Die Rechnungsmaske hat Felder für das Projekt je Zeile und für die Bedingungen.
-- F4 öffnet bei Notiz, Bedingungen und Zeilentexten ein Feld mit mehreren Zeilen.
-- Die Oberfläche gibt es auf Englisch und Deutsch. F2 in der Firmenauswahl oder im Hauptmenü und der Menüpunkt 8.6 stellen um, die Wahl wird gespeichert. Beträge, Daten, Bestätigungswörter und CSV-Dateien folgen der Sprache.
-- `setup`, `release` und die Stufen `locked`, `read` und `write` gelten neben den deutschen Befehlen.
-- Beim Datum gelten auch `y` und `yesterday` für gestern und `today` für heute.
-- Benutzer lassen sich in der Liste 5.3 mit F9 aktivieren und deaktivieren, mit Vorschau und Bestätigung. Der Benutzer, mit dem das Programm selbst arbeitet, lässt sich nicht deaktivieren.
-- Die Benutzerliste lässt sich nach Status filtern.
-- Kunden und Lieferanten zeigen in der Anzeige ihre Zusatzfelder, Lieferanten auch die Bankverbindung.
-- Der Ort des Token-Caches ist einstellbar (`[token]`, `cache`), damit sich andere Programme mit demselben Zoho-Zugang das Token teilen können.
+- `zoho-terminal setup` without a file guides you through your own Zoho login: region, Self Client, code, company and the release for reading. The login is then kept in the password store of the computer, Proton Pass is no longer required.
+- Books from all Zoho regions can be opened, not only from `zoho.com` (`region` in the settings file).
+- The program is under the MIT license.
+- `zoho-terminal setup <file>` takes companies from a file. The template is `firmen.beispiel.toml`.
+- Every company can have a logo (`logo` in the settings file). It appears at the start and in the main menu if the window is large enough.
+- The vendor form has fields for TIN, VRN, payment terms and bank details. TIN and VRN go to the custom fields of the same name in Zoho. The bank details are booked after the vendor as a second step, with their own preview and confirmation.
+- The customer form has fields for TIN and VRN too.
+- The customer and vendor forms have a field for the custom field “Tax Number”, in free form for tax numbers from abroad.
+- A new bill takes accounts, texts, quantities, tax and currency from the vendor's last bill. The prices stay empty.
+- For bills, the due date comes from the vendor's payment terms and moves along with the date.
+- The bill form has a field for the receipt. It is attached after the bill as a second step, with its own preview and confirmation.
+- The main menu shows the cash flow of the last 12 months as a chart if the window is large enough. F5 reloads it.
+- Payments received and payments made show the currency in the list.
+- List 2.9 Money out shows expenses and payments made together, by date. Show, edit, delete, receipts, search, period and export work there as in the single lists.
+- List 3.4 Due dates shows all open bills and invoices by due date, with totals per currency for overdue, the next 7 days and later. F9 enters the payment right away.
+- List 2.10 Missing receipts shows all expenses and bills without a receipt, at first those of the last 12 months. F10 or code 8 attaches the receipt right away, then the row disappears.
+- Report 6.8 P&L by month shows profit and loss with one column per month and the total, at first the last 12 months. Left and Right page through them if not all months fit into the window. The sum of the months is compared with the report for the whole period.
+- The statement (3.5, or Enter in the list of bank accounts) shows all movements of a bank account with opening balance, running balance and closing balance, in the currency of the account. Enter opens the booking. The opening balance is compared with the balance sheet of the day before.
+- The account overview (1.7 for customers, 2.11 for vendors, or code 6 in the lists of customers and vendors) shows invoices, credits and payments of a contact with running balance, open amounts and due dates. Expenses paid directly stand in a column of their own. The balance is compared with the open amount in Zoho. Write-offs for customers are listed one by one with their date, and whatever Zoho does not name stands in a line of its own.
+- All lists and reports can be sorted by any column, with the key S or a click on the heading. Choosing the same column again reverses the order. Totals keep their place, and in reports with sections the accounts are sorted within their section.
+- Report 1.8 Payment behaviour shows for each customer how many days they take to pay on average, how far that is past the due date, which share is on time and what is open and overdue. Enter shows the single invoices of the customer.
+- Invoices can be sent by email, with code 7 in list 1.1 or with F9. Recipients, copy, subject and the attached receipts can be chosen, the text comes from the template in Zoho. A preview of the whole email comes before sending, and the confirmation has words of its own (`MUSTER SEND`). The view of an invoice shows whether it was sent by email.
+- Payment reminders can be sent by email, with code 9 in lists 3.4 and 1.1 or with F9. The preview shows the whole email, the open amount and the reminders so far, and warns if the last one is less than a week old or Zoho is going to remind by itself. List 3.4 and the view of an invoice name the day of the last reminder.
+- A new invoice takes items, currency, subject, note, terms, PDF template and unchanged custom fields from the customer's last invoice. Prices stay empty. The preview names what was not taken over and what may still need a change.
+- For invoices, the due date comes from the payment terms and moves along with the date.
+- Journals can be entered for the next month, with code N in list 4.1 or with F9. Several are handled one after the other, each with its own preview. The date and the month in the texts move along, the amounts stay and can be changed. The preview names what is still as in the old journal.
+- The preview of a journal shows tags and contact of the lines if there are any.
+- The invoice form has fields for the project per line and for the terms.
+- F4 opens a field with several lines for note, terms and line texts.
+- The interface is available in English and German. F2 in the company selection or in the main menu and menu entry 8.6 switch between them, and the choice is saved. Amounts, dates, confirmation words and CSV files follow the language.
+- `setup`, `release` and the levels `locked`, `read` and `write` work next to the German commands.
+- Dates also accept `y` and `yesterday` for yesterday and `today` for today.
+- Users can be activated and deactivated in list 5.3 with F9, with preview and confirmation. The user with whom the program itself works cannot be deactivated.
+- The list of users can be filtered by status.
+- Customers and vendors show their custom fields, vendors also the bank details.
+- The place of the token cache can be set (`[token]`, `cache`), so that other programs with the same Zoho login can share the token.
 
 ### Changed
 
-- Die Vorschau zeigt lange Texte vollständig über mehrere Zeilen, die Liste der Positionen kürzt sie. Der Preis bleibt so im Bild.
-- Das Programm startet auf Englisch, solange niemand Deutsch gewählt hat.
-- Bei Zahlungsausgängen heißen die bezahlten Belege jetzt „Eingangsrechnungen“ statt „Rechnungen“.
-- Firmen stehen in der lokalen Einstellungsdatei und nicht mehr im Code. Jeder Rechner braucht deshalb einmal `zoho-terminal einrichten`, erst danach lässt sich eine Firma freigeben.
-- Ohne eigene Angabe liegt der Token-Cache jetzt im Ordner `zoho-terminal`.
-- Die Vorführung mit `--demo` zeigt erfundene Firmen.
-- Das Hauptmenü erscheint sofort. Zugangsdaten und Verbindung zu Zoho kommen im Hintergrund, die Zeile unten zeigt den Stand. Klappt die Verbindung nicht, versucht F5 es noch einmal.
-- Während der Firmenauswahl lädt das Programm schon Verbindung und Cashflow-Grafik aller freigegebenen Firmen. Wer mit einer Firma startet (`zoho-terminal muster`), lädt nur diese.
-- Die Zugangsdaten kommen mit einem Aufruf von `pass-cli` statt mit dreien.
-- Die Cashflow-Grafik fragt vier Monate gleichzeitig ab und ist dadurch schneller da.
+- README and changelog are in English. The German manual is [README.de.md](README.de.md).
+- The preview shows long texts in full over several lines, the list of items shortens them. The price stays visible that way.
+- The program starts in English as long as nobody has chosen German.
+- For payments made, the paid documents are now called “bills” instead of “invoices”.
+- Companies are in the local settings file and no longer in the code. Every computer therefore needs `zoho-terminal setup` once, and only then can a company be released.
+- Unless set otherwise, the token cache is now in the folder `zoho-terminal`.
+- The demo with `--demo` shows invented companies.
+- The main menu appears at once. Login and connection to Zoho follow in the background, and the line at the bottom shows the state. If the connection fails, F5 tries again.
+- During the company selection the program already loads connection and cash flow chart of all released companies. If you start with a company (`zoho-terminal muster`), it loads only that one.
+- The login is read with one call of `pass-cli` instead of three.
+- The cash flow chart asks for four months at the same time and is there sooner.
 
 ### Fixed
 
-- Umsatz nach Kunden (6.6) zeigte Beträge in der Währung der Bücher, schrieb aber die Währung des Kunden daneben. Jetzt steht die richtige Währung da, und am Ende kommt eine Summe.
-- Stornierte Rechnungen zählten in den Listen als offen, weil Zoho ihren vollen Betrag weiter als offen nennt. Jetzt steht bei ihnen in der Spalte „Offen“ 0,00, auch in der Einzelansicht und im Export, und sie fehlen in den Summen „Gesamt“ und „Offen“. Dasselbe gilt für stornierte Eingangsrechnungen und Gutschriften.
-- Wer das Datum änderte und sofort F2 drückte, behielt die alte Fälligkeit. Sie wandert jetzt auch dann mit.
-- Auf einem ausgelasteten Rechner konnte das Programm beim Öffnen einer Maske abbrechen.
-- Die Saldenliste zeigte nur die Bewegungen seit Jahresbeginn statt der Salden. Jetzt zeigt sie die Salden zum Stichtag, und das Programm vergleicht sie vorher mit der Bilanz.
-- Auf Windows-Rechnern mit wenigen Prozessorkernen blieben Abfragen an Zoho hängen.
-- Der Hinweis zur Freigabe steht nur noch da, wenn eine Firma gesperrt ist.
-- Unter WSL zeigt das Programm im Windows Terminal alle Farben statt nur 256.
-- Unter WSL lassen sich Belege auch mit einem Windows-Pfad wie `C:\Belege\a.pdf` anhängen.
+- Sales by customer (6.6) showed amounts in the currency of the books, but wrote the customer's currency next to them. Now the right currency is shown, and there is a total at the end.
+- Voided invoices counted as open in the lists because Zoho still names their full amount as open. Now the column “Open” shows 0.00 for them, also in the single view and in the export, and they are left out of the totals “Total” and “Open”. The same applies to voided bills and credits.
+- Changing the date and pressing F2 right away kept the old due date. Now it moves along in that case too.
+- On a busy computer the program could crash when opening a form.
+- The trial balance only showed the movements since the start of the year instead of the balances. Now it shows the balances on the day, and the program compares them with the balance sheet first.
+- On Windows computers with few processor cores, requests to Zoho got stuck.
+- The hint about the release is only shown if a company is locked.
+- Under WSL the program shows all colours in Windows Terminal instead of only 256.
+- Under WSL, receipts can also be attached with a Windows path such as `C:\Receipts\a.pdf`.
 
 ### Security
 
-- Zeigt eine freigegebene Firma nach `einrichten` auf andere Bücher oder einen anderen Zugang, ist sie wieder gesperrt.
-- Kürzel und Organisationsnummer dürfen nicht doppelt vorkommen, damit eine Bestätigung nie in den falschen Büchern landet.
+- If a released company points to other books or another login after `setup`, it is locked again.
+- Short word and organization ID must not occur twice, so that a confirmation never ends up in the wrong books.
 
 ## 0.1.0 - 2026-12-28
 
 ### Added
 
-- Terminal-Oberfläche für Zoho Books und Zoho Expense unter Windows und Linux, mit Menünummern, Funktionstasten und Auswahlcodes vor den Zeilen.
-- Listen und Datensätze für Verkauf, Einkauf, Bank, Buchhaltung, Stammdaten und Expense, mit Filter, Sortierung und Suche über alle Bereiche.
-- Erfassen, Ändern und Löschen von Rechnungen, Eingangsrechnungen, Ausgaben, Journalen, Kunden und Lieferanten. Erfassen von Zahlungen, Umbuchungen und Auslagen.
-- Belege ansehen, speichern und anhängen.
-- Berichte: Gewinn und Verlust, Bilanz, Saldenliste, Kapitalfluss, Kontoblatt, Umsatz nach Kunden, Steuerübersicht.
-- Export nach Excel und CSV.
-- Vorführung mit erfundenen Daten: `zoho-terminal --demo`.
+- Terminal interface for Zoho Books and Zoho Expense on Windows and Linux, with menu numbers, function keys and option codes in front of the rows.
+- Lists and records for sales, purchases, bank, accounting, master data and Expense, with filter, sorting and a search across all areas.
+- Entering, editing and deleting invoices, bills, expenses, journals, customers and vendors. Entering payments, transfers and employee expenses.
+- Viewing, saving and attaching receipts.
+- Reports: profit and loss, balance sheet, trial balance, cash flow statement, account transactions, sales by customer, tax summary.
+- Export to Excel and CSV.
+- Demo with invented data: `zoho-terminal --demo`.
 
 ### Security
 
-- Jede Firma ist auf jedem Rechner zuerst gesperrt und wird von Hand freigegeben: `zoho-terminal freigabe`.
-- Start im Lesemodus. Vor jeder Buchung kommen Vorschau, Suche nach Dubletten und eine eingetippte Bestätigung. Gesendet wird genau einmal, danach wird zurückgelesen und alles protokolliert.
-- Zugangsdaten kommen nur aus Proton Pass und werden nie gespeichert.
+- Every company is locked on every computer at first and is released by hand: `zoho-terminal release`.
+- Start in read mode. Every booking is preceded by a preview, a search for duplicates and a typed confirmation. It is sent exactly once, then read back, and everything is logged.
+- Logins come from Proton Pass only and are never stored.
 
 [Unreleased]: https://github.com/lkasdorf/zoho-books-terminal/commits/main

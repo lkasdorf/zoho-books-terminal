@@ -1,26 +1,28 @@
-# Vorlage für Firmen, deren Zugang in Proton Pass liegt. Einfacher geht es ohne Datei:
-#   zoho-terminal einrichten
-# Mit Datei: kopieren, ausfüllen, dann
-#   zoho-terminal einrichten meine-firmen.toml
-# Geheimnisse gehören nicht hierher. Sie stehen in Proton Pass in den Feldern
-# "Client ID", "Secret" und "Refresh Token" des genannten Eintrags.
+# Template for companies whose login is in Proton Pass. Without a file it is easier:
+#   zoho-terminal setup
+# With a file: copy it, fill it in, then
+#   zoho-terminal setup my-companies.toml
+# Secrets do not belong here. They are in Proton Pass, in the fields
+# "Client ID", "Secret" and "Refresh Token" of the item named below.
+# The keywords of this file are German in either language.
 
 [firmen.muster]
 name = "Muster GmbH"
-kuerzel = "MUSTER"              # wird zum Bestätigen einer Buchung eingetippt
-organisation = "1234567890"     # Zoho: Einstellungen, Organisationsprofil
-waehrung = "EUR"                # Basiswährung der Bücher
-tresor = "Buchhaltung"          # Tresor in Proton Pass
-eintrag = "Zoho API"            # Eintrag in diesem Tresor
-expense = false                 # true, wenn die Firma Zoho Expense nutzt
-# region = "eu"                 # com (ohne Angabe), eu, in, au, jp, ca, sa oder uk
-# logo = "muster.ans"           # Bild aus farbigem Text für den Start, siehe README
+kuerzel = "MUSTER"              # short word, typed to confirm a booking
+organisation = "1234567890"     # Zoho: Settings, Organization Profile
+waehrung = "EUR"                # base currency of the books
+tresor = "Buchhaltung"          # vault in Proton Pass
+eintrag = "Zoho API"            # item in this vault
+expense = false                 # true if the company uses Zoho Expense
+# region = "eu"                 # com (if left out), eu, in, au, jp, ca, sa or uk
+# logo = "muster.ans"           # picture made of coloured text for the start, see README
 
-# Nur nötig, wenn andere Programme dasselbe Token benutzen. Ein relativer Pfad zählt
-# ab %LOCALAPPDATA% (Windows) oder ~/.local/share (Linux).
+# Only needed if other programs use the same token. A relative path counts
+# from %LOCALAPPDATA% (Windows) or ~/.local/share (Linux).
 # [token]
 # cache = "zoho-terminal/zoho_token.json"
 
+# Folders for the export and for the booking log
 # [ordner]
 # export = ""
 # protokoll = ""

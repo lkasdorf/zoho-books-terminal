@@ -1,54 +1,56 @@
 # zoho-terminal
 
-Terminal-Oberfläche für Zoho Books und Zoho Expense, für eine oder mehrere Firmen. Bedient wird sie mit Menünummern, Funktionstasten und Auswahlcodes vor den Zeilen, nach dem Vorbild von [odoo-terminal](https://github.com/mgielissen/odoo-terminal). Sie läuft unter Windows und Linux.
+[Deutsch](README.de.md)
 
-![Hauptmenü](docs/bilder/menue.png)
+A terminal interface for Zoho Books and Zoho Expense, for one or several companies. You drive it with menu numbers, function keys and option codes in front of the rows, modelled on [odoo-terminal](https://github.com/mgielissen/odoo-terminal). It runs on Windows and Linux.
 
-Ein privates Projekt, das nicht zu Zoho gehört und von Zoho weder geprüft noch unterstützt wird. Zoho, Zoho Books und Zoho Expense sind Marken der Zoho Corporation.
+![Main menu](docs/bilder/menu.png)
 
-## Installieren
+This is a private project. It does not belong to Zoho and is neither reviewed nor supported by Zoho. Zoho, Zoho Books and Zoho Expense are trademarks of Zoho Corporation.
 
-Am einfachsten geht es mit [uv](https://docs.astral.sh/uv/getting-started/installation/), das auch ein passendes Python mitbringt:
+## Install
+
+The easiest way is [uv](https://docs.astral.sh/uv/getting-started/installation/), which also brings a matching Python:
 
 ```
 uv tool install https://github.com/lkasdorf/zoho-books-terminal/archive/refs/heads/main.zip
 ```
 
-Mit einem eigenen Python ab 3.11 geht es genauso mit `pipx install` und derselben Adresse. Eine neue Fassung holt derselbe Befehl mit `--force` am Ende.
+With your own Python 3.11 or later, `pipx install` works with the same address. To get a newer version, run the same command with `--force` at the end.
 
-## Ausprobieren ohne echte Bücher
+## Try it without real books
 
 ```
 zoho-terminal --demo
 ```
 
-Das startet einen nachgebauten Zoho-Server auf dem eigenen Rechner mit erfundenen Daten. Alles lässt sich gefahrlos ausprobieren, auch das Buchen. Ein Zoho-Konto ist dafür nicht nötig.
+This starts a simulated Zoho server on your own computer with invented data. You can try everything safely, including bookings. No Zoho account is needed.
 
-Das Programm startet auf Englisch. F2 in der Firmenauswahl oder im Hauptmenü stellt es auf Deutsch um. Texte und Bilder in dieser Anleitung zeigen die deutsche Oberfläche.
+The program starts in English. F2 in the company selection or in the main menu switches to German.
 
-## Mit den eigenen Büchern verbinden
+## Connect your own books
 
-Dafür braucht es ein Konto bei Zoho Books und einen eigenen API-Zugang. Den Zugang gibt Zoho kostenlos, das Einrichten dauert ein paar Minuten:
+You need a Zoho Books account and an API login of your own. Zoho gives you the login for free, and setting it up takes a few minutes:
 
 ```
 zoho-terminal setup
 ```
 
-Der Befehl führt durch alle Schritte und sagt jeweils, was einzugeben ist:
+The command guides you through all steps and tells you what to enter:
 
-1. **Region:** die Endung der Adresse, unter der Zoho Books im Browser läuft, zum Beispiel `zoho.eu`.
-2. **API-Zugang anlegen:** in der [API Console von Zoho](https://api-console.zoho.com) einen „Self Client“ erstellen. Unter „Client Secret“ stehen Client ID und Client Secret, beides kommt ins Terminal.
-3. **Code erzeugen:** im selben Self Client unter „Generate Code“ den Scope einfügen, den das Programm nennt, und den Code ins Terminal kopieren. Der Scope lautet `ZohoBooks.fullaccess.all`, mit Zoho Expense zusätzlich `ZohoExpense.fullaccess.ALL`. Der Code gilt nur wenige Minuten.
-4. **Firma wählen:** Name, Organisationsnummer und Währung holt das Programm selbst. Das Kürzel, zum Beispiel `MUSTER`, wird später zum Bestätigen jeder Buchung eingetippt.
-5. **Lesen freigeben:** das Kürzel einmal eintippen. Danach öffnet `zoho-terminal` die eigenen Bücher.
+1. **Region:** the ending of the address at which Zoho Books runs in your browser, for example `zoho.eu`.
+2. **Create the API login:** create a “Self Client” in the [Zoho API Console](https://api-console.zoho.com). The tab “Client Secret” shows Client ID and Client Secret. Copy both into the terminal.
+3. **Generate a code:** in the same Self Client, open “Generate Code”, paste the scope that the program names, and copy the code into the terminal. The scope is `ZohoBooks.fullaccess.all`, with Zoho Expense also `ZohoExpense.fullaccess.ALL`. The code is valid for a few minutes only.
+4. **Choose the company:** the program fetches name, organization ID and currency itself. You type the short word, for example `MUSTER`, later to confirm each booking.
+5. **Allow reading:** type the short word once. After that, `zoho-terminal` opens your own books.
 
-Der Zugang landet im Passwortspeicher des Rechners: Anmeldeinformationsverwaltung unter Windows, Secret Service (GNOME-Schlüsselbund, KWallet) unter Linux. Gibt es keinen, etwa in WSL oder auf einem Server, fragt das Programm, ob es ihn unverschlüsselt in eine Datei legen darf, die nur der eigene Benutzer lesen kann. Verschickt wird er nur an Zoho.
+The login is kept in the password store of your computer: Credential Manager on Windows, Secret Service (GNOME Keyring, KWallet) on Linux. If there is none, for example in WSL or on a server, the program asks whether it may keep the login unencrypted in a file that only your own user can read. It is sent to Zoho and nowhere else.
 
-Wer den Zugang wieder loswerden will, löscht den Self Client in der API Console.
+To get rid of the login, delete the Self Client in the API Console.
 
-### Freigabe je Rechner
+### Release per computer
 
-Jede Firma ist zuerst gesperrt. Solange sie es ist, liest das Programm weder den Zugang noch fragt es Zoho.
+Every company is locked at first. While it is locked, the program neither reads the login nor asks Zoho.
 
 ```
 zoho-terminal release muster read
@@ -57,185 +59,185 @@ zoho-terminal release muster locked
 zoho-terminal release
 ```
 
-Die letzte Zeile zeigt den Stand. Zum Freigeben ist das Firmenkürzel einzutippen. Dieselben Befehle gibt es auf Deutsch: `einrichten`, `freigabe` und die Stufen `gesperrt`, `lesen` und `schreiben`. Beide Schreibweisen gelten in jeder Sprache.
+The last line shows the current state. To release a company you type its short word. The same commands exist in German: `einrichten`, `freigabe` and the levels `gesperrt`, `lesen` and `schreiben`. Both spellings work in either language.
 
-### Zugang aus Proton Pass
+### Login from Proton Pass
 
-Statt im Passwortspeicher kann der Zugang auch in [Proton Pass](https://proton.me/pass) liegen, zum Beispiel für mehrere Personen mit einem gemeinsamen Tresor. Das Programm liest ihn dann bei jedem Start über `pass-cli` und speichert ihn nicht.
+Instead of the password store, the login can also live in [Proton Pass](https://proton.me/pass), for example for several people with a shared vault. The program then reads it through `pass-cli` at every start and does not store it.
 
-1. `pass-cli` installieren und einmal mit `pass-cli login` anmelden. Auf einem Linux-Rechner ohne Schlüsselbund hilft `PROTON_PASS_KEY_PROVIDER=fs`.
-2. Je Firma einen Eintrag mit den Feldern `Client ID`, `Secret` und `Refresh Token` anlegen.
-3. [firmen.beispiel.toml](firmen.beispiel.toml) kopieren, Organisationsnummer, Kürzel, Region, Tresor und Eintrag ausfüllen und übernehmen:
+1. Install `pass-cli` and sign in once with `pass-cli login`. On a Linux machine without a keyring, `PROTON_PASS_KEY_PROVIDER=fs` helps.
+2. Create one item per company with the fields `Client ID`, `Secret` and `Refresh Token`.
+3. Copy [firmen.beispiel.toml](firmen.beispiel.toml), fill in organization ID, short word, region, vault and item, and import it:
 
    ```
-   zoho-terminal setup meine-firmen.toml
+   zoho-terminal setup my-companies.toml
    ```
 
-Geheimnisse gehören nicht in diese Datei. Dieser Befehl gibt nie eine Firma frei. Zeigt eine schon freigegebene Firma danach auf andere Bücher oder einen anderen Zugang, ist sie wieder gesperrt.
+Secrets do not belong in this file. This command never releases a company. If a company that is already released points to other books or another login afterwards, it is locked again.
 
 ### Logo
 
-Mit `logo = "muster.ans"` in dieser Datei oder bei der Firma in `config.toml` zeigt das Programm beim Start und im Hauptmenü ein Logo, wenn das Fenster groß genug dafür ist. Die Bilddatei enthält Text mit ANSI-Farben. In der Vorlage zählt ihr Pfad ab der Vorlage, in `config.toml` steht er vollständig. [chafa](https://hpjansson.org/chafa/) macht sie aus einem Bild:
+With `logo = "muster.ans"` in that file, or in the company's section of `config.toml`, the program shows a logo at the start and in the main menu if the window is large enough. The file holds text with ANSI colours. In the template its path counts from the template, in `config.toml` it is written in full. [chafa](https://hpjansson.org/chafa/) makes such a file from an image:
 
 ```
 chafa -f symbols --symbols half -s 48x24 logo.png > muster.ans
 ```
 
-## Bedienung
+## Usage
 
-| Eingabe im Menü | Wirkung |
+| Input in the menu | Effect |
 |---|---|
-| `2.1` | öffnet Eingangsrechnungen |
-| `2.1 Hafen` | öffnet sie mit dem Suchwort |
-| `2.1+` | erfasst eine neue |
-| `Kontenplan` | öffnet den passenden Menüpunkt |
-| anderes Wort | sucht in allen wichtigen Bereichen |
+| `2.1` | opens the bills |
+| `2.1 Hafen` | opens them with that search word |
+| `2.1+` | enters a new one |
+| `chart` | opens the matching menu entry, here the chart of accounts |
+| any other word | searches all important areas |
 
-| Taste | Ersatz | Wirkung |
+| Key | Alternative | Effect |
 |---|---|---|
-| F1 | | Hilfe |
-| F2 | Strg+S | Vorschau, Übernehmen, Ändern |
-| F3 | | Menü |
-| F4 | | Auswahl zum Feld |
-| F5 | Strg+R | neu laden |
-| F6 | | neuer Datensatz, neue Zeile, Beleg anhängen |
-| F7 | Strg+F | suchen, filtern, sortieren, Zeitraum |
-| S | | nach einer Spalte sortieren, in Listen und Berichten |
-| F8 | Strg+B | weitere Zeilen laden, Zeile entfernen |
-| F9 | Strg+A | Aktionen zum Datensatz |
-| F10 | Strg+T | Belege |
-| F11 | Strg+W | alle Felder, technische Ansicht |
-| F12 | Esc | zurück |
-| Strg+G | | Suche überall |
-| Strg+E | | Export nach Excel oder CSV |
-| Strg+Q | | Ende |
+| F1 | | help |
+| F2 | Ctrl+S | preview, apply, edit |
+| F3 | | menu |
+| F4 | | choices for the field |
+| F5 | Ctrl+R | reload |
+| F6 | | new record, new line, attach a receipt |
+| F7 | Ctrl+F | search, filter, sort, period |
+| S | | sort by a column, in lists and reports |
+| F8 | Ctrl+B | load more rows, remove a line |
+| F9 | Ctrl+A | actions for the record |
+| F10 | Ctrl+T | receipts |
+| F11 | Ctrl+W | all fields, technical view |
+| F12 | Esc | back |
+| Ctrl+G | | search everywhere |
+| Ctrl+E | | export to Excel or CSV |
+| Ctrl+Q | | quit |
 
-Die Ersatztasten sind für Terminals gedacht, die eine Funktionstaste selbst brauchen. Windows Terminal schaltet zum Beispiel mit F11 auf Vollbild.
+The alternatives are for terminals that need a function key for themselves. Windows Terminal, for example, uses F11 for full screen.
 
-**Codes vor den Zeilen:** `2` Ändern, `3` Kopieren, `4` Löschen, `5` Anzeigen, `6` Kontoübersicht (nur bei Kunden und Lieferanten), `7` Mail senden (nur bei Rechnungen), `8` Belege, `9` Erinnern (nur bei offenen Rechnungen), `N` für den nächsten Monat anlegen (nur bei Journalen), `X` Markieren. Mehrere Zeilen lassen sich vorbelegen, Enter arbeitet sie von oben ab. Summen und Export nehmen nur die markierten Zeilen, wenn es welche gibt. Stornierte Belege zählen in den Summen nicht mit.
+**Codes in front of the rows:** `2` edit, `3` copy, `4` delete, `5` show, `6` account overview (customers and vendors only), `7` send email (invoices only), `8` receipts, `9` remind (open invoices only), `N` enter for the next month (journals only), `X` mark. You can fill in several rows, and Enter works through them from the top. Totals and export take only the marked rows if there are any. Voided documents do not count in the totals.
 
-**Eingaben:** Datum als `h` (heute), `g` (gestern), `+7`, `-3`, `25`, `2512` oder `25.12.26`. Beträge als `1.234,56` oder `1234.56`, auch als Rechnung (`700*0,95`). `1.234` wird abgelehnt, weil es zwei Bedeutungen hat.
+**Input:** dates as `t` (today), `y` (yesterday), `+7`, `-3`, `25`, `2512` or `25.12.26`. Amounts as `1,234.56` or `1.234,56`, also as a calculation (`700*0.95`). `1.234` is refused because it has two meanings.
 
-### Sprache
+### Language
 
-F2 in der Firmenauswahl oder im Hauptmenü wechselt zwischen Englisch und Deutsch, ebenso der Menüpunkt 8.6. Die Wahl wird gespeichert (`sprache = "de"` oder `"en"` in `config.toml`). Ohne Angabe ist es Englisch.
+F2 in the company selection or in the main menu switches between English and German, as does menu entry 8.6. The choice is saved (`sprache = "de"` or `"en"` in `config.toml`). Without a choice it is English.
 
-| | Englisch | Deutsch |
+| | English | German |
 |---|---|---|
-| Datum | `2026-12-25` | `25.12.2026` |
-| Betrag | `1,234.56` | `1.234,56` |
-| Löschen bestätigen | `MUSTER DELETE` | `MUSTER LÖSCHEN` |
-| Trotz Dublette buchen | `MUSTER DUPLICATE` | `MUSTER DOPPELT` |
-| Mail senden | `MUSTER SEND` | `MUSTER SENDEN` |
-| CSV | Komma, Dezimalpunkt | Strichpunkt, Dezimalkomma |
+| Date | `2026-12-25` | `25.12.2026` |
+| Amount | `1,234.56` | `1.234,56` |
+| Confirm deleting | `MUSTER DELETE` | `MUSTER LÖSCHEN` |
+| Book despite a duplicate | `MUSTER DUPLICATE` | `MUSTER DOPPELT` |
+| Send an email | `MUSTER SEND` | `MUSTER SENDEN` |
+| CSV | comma, decimal point | semicolon, decimal comma |
 
-Eingaben gehen in beiden Sprachen gleich, bei `05/06/26` steht immer der Tag vorn. Für heute und gestern gelten auch `t` und `y`. Namen und Texte aus Zoho bleiben, wie sie dort stehen, ebenso die Schlüsselwörter in der Einstellungsdatei und im Buchungsprotokoll.
+Input works the same in both languages. In `05/06/26` the day always comes first. Names and texts from Zoho stay as they are there, and so do the keywords in the settings file and in the booking log, which are German.
 
-## Was geht und was nicht
+## What works and what does not
 
-| Bereich | Ansehen | Erfassen | Ändern | Löschen |
+| Area | View | Enter | Edit | Delete |
 |---|---|---|---|---|
-| Rechnungen, Eingangsrechnungen, Ausgaben, Journale | ja | ja | ja | ja |
-| Kunden, Lieferanten | ja | ja | ja | ja |
-| Zahlungseingänge und Zahlungsausgänge | ja | ja | nein, löschen und neu erfassen | ja |
-| Umbuchungen zwischen Geldkonten | ja | ja | nein, in Zoho selbst | nein, in Zoho selbst |
-| Auslagen in Zoho Expense | ja | ja, nur in einen Bericht im Entwurf | nein, in Zoho selbst | nein, in Zoho selbst |
-| Benutzer | ja | nein, in Zoho selbst | nur aktivieren und deaktivieren | nein, in Zoho selbst |
-| Alles andere im Menü | ja | nein | nein | nein |
+| Invoices, bills, expenses, journals | yes | yes | yes | yes |
+| Customers, vendors | yes | yes | yes | yes |
+| Payments received and payments made | yes | yes | no, delete and enter again | yes |
+| Transfers between money accounts | yes | yes | no, in Zoho itself | no, in Zoho itself |
+| Employee expenses in Zoho Expense | yes | yes, only into a draft report | no, in Zoho itself | no, in Zoho itself |
+| Users | yes | no, in Zoho itself | activate and deactivate only | no, in Zoho itself |
+| Everything else in the menu | yes | no | no | no |
 
-**Sortieren:** `S` zeigt die Spalten zur Auswahl, ein Klick auf die Überschrift geht auch. Das gilt für alle Listen und Berichte, auch für Suche, Belege und Protokoll. Beträge und Daten beginnen mit dem größten und neuesten, Texte mit A. Dieselbe Spalte noch einmal dreht die Reihenfolge um, der Pfeil in der Überschrift zeigt sie an. Leere Felder stehen unten, Summen, Anfangs- und Endbestand bleiben an ihrem Platz. Der Export hat dieselbe Reihenfolge.
+**Sorting:** `S` shows the columns to choose from, a click on the heading works too. This applies to all lists and reports, also to search, receipts and log. Amounts and dates start with the largest and newest, texts with A. Choosing the same column again reverses the order, and the arrow in the heading shows it. Empty fields go to the bottom. Totals, opening and closing balance keep their place. The export has the same order.
 
-- In Berichten mit Abschnitten, zum Beispiel Gewinn und Verlust oder Bilanz, werden die Konten innerhalb ihres Abschnitts sortiert.
-- Im Kontoauszug und in der Kontoübersicht ist der Saldo auch nach dem Sortieren der Stand nach der jeweiligen Buchung.
-- „Ursprüngliche Reihenfolge“ am Ende der Auswahl stellt einen Bericht wieder her.
-- Hat eine Liste weitere Zeilen (F8), sortiert Zoho nach Datum, Name oder Betrag. Für alle anderen Spalten, auch „Offen“, lädt das Programm erst die fehlenden Zeilen, das dauert bei langen Listen etwas.
+- In reports with sections, such as profit and loss or the balance sheet, accounts are sorted within their section.
+- In the statement and the account overview, the balance remains the balance after the respective booking, even when sorted.
+- “Original order” at the end of the choices restores a report.
+- If a list has more rows (F8), Zoho sorts by date, name or amount. For all other columns, including “Open”, the program first loads the missing rows, which takes a moment for long lists.
 
-**Fälligkeiten (3.4):** alle offenen Eingangsrechnungen („Zu zahlen“) und Rechnungen („Zu erhalten“) nach Fälligkeit, Entwürfe nicht. F9 erfasst die Zahlung, der Code `9` erinnert den Kunden, F7 wählt eine Seite oder einen Zeitraum der Fälligkeit. Die Spalte „Erinnert“ nennt den Tag der letzten Erinnerung. Die Liste lädt immer alle Belege beider Seiten, das ist je 200 Belege ein Zoho-Abruf.
+**Due dates (3.4):** all open bills (“To pay”) and invoices (“To receive”) by due date, without drafts. F9 enters the payment, code `9` reminds the customer, F7 selects one side or a period of the due date. The column “Reminded” names the day of the last reminder. The list always loads all documents of both sides, which is one Zoho request per 200 documents.
 
-**Kontoauszug (3.5):** alle Bewegungen eines Bankkontos, einer Kasse oder Kreditkarte mit laufendem Saldo, also auch Gehälter und Umbuchungen. Enter in der Liste der Bankkonten (3.1) öffnet ihn ebenso. Er beginnt mit dem Vormonat, F7 ändert den Zeitraum, F4 das Konto, Enter öffnet die Buchung. Zoho nennt nur den heutigen Stand, das Programm rechnet von dort zurück und vergleicht den Anfangsbestand mit der Bilanz des Vortags. Bei Konten in Fremdwährung geht dieser Vergleich nicht. Bei Kreditkarten heißt ein Minus Schulden. Kursanpassungen ohne Betrag stehen nicht im Auszug. Bankumsätze, die in Zoho noch nicht verbucht sind, fehlen ebenfalls, das Programm nennt ihre Zahl.
+**Statement (3.5):** all movements of a bank account, a cash account or a credit card with a running balance, including salaries and transfers. Enter in the list of bank accounts (3.1) opens it as well. It starts with the previous month. F7 changes the period, F4 the account, Enter opens the booking. Zoho only names today's balance. The program calculates back from there and compares the opening balance with the balance sheet of the day before. This comparison is not possible for accounts in a foreign currency. For credit cards, a minus means debt. Exchange rate adjustments without an amount are not in the statement. Bank transactions that are not yet booked in Zoho are missing too, and the program names their number.
 
-**Kontoübersicht (1.7 für einen Kunden, 2.11 für einen Lieferanten):** Rechnungen, Gutschriften und Zahlungen eines Kontakts nach Datum, mit dem Betrag, der nach jeder Buchung offen war. „Offen“ und „Fällig“ stehen bei Rechnungen, die heute noch nicht ganz bezahlt sind. In den Listen 1.6 und 2.4 öffnet der Code `6` die Übersicht, sonst F9. Sie beginnt mit den letzten 12 Monaten, F7 ändert den Zeitraum, F4 den Kontakt, Enter öffnet die Buchung. Ausgaben an einen Lieferanten sind sofort bezahlt und stehen in einer eigenen Spalte, sie ändern den Saldo nicht. Die Spalte „Ausgleich“ enthält alles, was eine Schuld mindert, die Zeile darunter nennt Zahlungen, Gutschriften und Ausbuchungen getrennt. Entwürfe und Stornos zählen nicht.
+**Account overview (1.7 for a customer, 2.11 for a vendor):** invoices, credits and payments of a contact by date, with the amount that was open after each booking. “Open” and “Due” are filled for invoices that are not fully paid today. In the lists 1.6 and 2.4, code `6` opens the overview, elsewhere F9. It starts with the last 12 months. F7 changes the period, F4 the contact, Enter opens the booking. Expenses with a vendor are paid at once and stand in a column of their own, they do not change the balance. The column “Settled” holds everything that reduces a debt, and the line below names payments, credits and write-offs separately. Drafts and voided documents do not count.
 
-Das Programm vergleicht den Saldo mit dem offenen Betrag in Zoho. Weicht er bei einem Kunden ab, sucht es die Ausbuchungen und zeigt jede mit Datum und Rechnungsnummer. Das Datum kommt vom Konto „Bad Debt“, der Betrag aus der Rechnung. Heißt das Konto anders, findet das Programm sie nicht. Erstattungen, Abzüge und Journale nennt Zoho in seinen Listen nicht: Was dann noch fehlt, steht in einer Zeile „Ohne Datum“ vor dem Endbestand, dazu eine Warnung. Die Übersicht kostet bei einem Kunden vier, bei einem Lieferanten fünf Zoho-Abrufe, bei mehr als 200 Belegen einer Art mehr. Die Suche nach Ausbuchungen kostet zwei weitere und einen je ausgebuchter Rechnung.
+The program compares the balance with the open amount in Zoho. If it differs for a customer, the program looks for the write-offs and shows each one with date and invoice number. The date comes from the account “Bad Debt”, the amount from the invoice. If the account has another name, the program does not find them. Zoho does not name refunds, deductions and journals in its lists: whatever is still missing stands in a line “Undated” before the closing balance, together with a warning. The overview costs four Zoho requests for a customer and five for a vendor, more if there are over 200 documents of one kind. The search for write-offs costs two more and one per invoice written off.
 
-**Zahlungsverhalten (1.8):** wie lange jeder Kunde zum Zahlen braucht, der langsamste oben. „Dauer“ zählt die Tage ab Rechnungsdatum, „Verzug“ die ab der Fälligkeit, beides im Durchschnitt; ein Minus heißt, dass er früher zahlt. „Letzte 3“ steht da, wenn es mehr als drei bezahlte Rechnungen gibt, und zeigt, ob es besser oder schlechter wird. „Höchster“ ist der längste Verzug, „Pünktlich %“ der Anteil, der bis zur Fälligkeit bezahlt war. Enter zeigt die einzelnen Rechnungen eines Kunden, noch einmal Enter öffnet die Rechnung.
+**Payment behaviour (1.8):** how long each customer takes to pay, the slowest on top. “Days” counts from the invoice date, “Late” from the due date, both on average. A minus means that the customer pays early. “Last 3” is filled if there are more than three paid invoices and shows whether things get better or worse. “Highest” is the longest delay, “On time %” the share that was paid by the due date. Enter shows the single invoices of a customer, Enter again opens the invoice.
 
-Es zählen die Rechnungen, deren letzte Zahlung im Zeitraum liegt, zuerst die letzten 12 Monate, F7 ändert ihn. Bei Teilzahlungen gilt also der Tag der letzten, ein ausgebuchter Rest ändert daran nichts. Offene Rechnungen gehen nicht in den Durchschnitt ein: Wer gar nicht zahlt, fällt nur in den Spalten „Offen“ und „Überfällig“ auf, und die gelten immer für heute. Der Bericht kostet je 200 Rechnungen einen Zoho-Abruf.
+Invoices count if their last payment lies in the period, at first the last 12 months, and F7 changes it. For partial payments the day of the last one counts, and a written-off rest does not change that. Open invoices are not part of the average: a customer who does not pay at all only stands out in the columns “Open” and “Overdue”, and those always apply to today. The report costs one Zoho request per 200 invoices.
 
-**Geldausgänge (2.9):** Ausgaben und Zahlungsausgänge in einer Liste, nach Datum. Beim Öffnen sind das zwei Zoho-Abrufe. Was nur als Journal oder direkt in der Bank gebucht ist, etwa Gehälter oder Umbuchungen, steht dort nicht.
+**Money out (2.9):** expenses and payments made in one list, by date. Opening it takes two Zoho requests. Whatever is booked only as a journal or directly in the bank, such as salaries or transfers, is not in this list.
 
-**Fehlende Belege (2.10):** alle Ausgaben und Eingangsrechnungen, an denen in Zoho keine Datei hängt, das Neueste oben. Stornierte Rechnungen fehlen. Die Liste beginnt mit den letzten 12 Monaten, F7 ändert den Zeitraum, wählt eine Seite oder sortiert nach Konto. F10 oder der Code `8` fragt gleich nach der Datei, danach verschwindet die Zeile. Ist inzwischen ein Beleg da, zeigt das Programm ihn, statt nach einem neuen zu fragen. Ob eine Buchung überhaupt einen Beleg braucht, etwa eine Bankgebühr, weiß das Programm nicht. Journale, Zahlungen und Auslagen aus Zoho Expense stehen nicht in der Liste. Sie kostet je 200 Buchungen des Zeitraums einen Zoho-Abruf.
+**Missing receipts (2.10):** all expenses and bills that have no file attached in Zoho, the newest on top, without voided bills. The list starts with the last 12 months. F7 changes the period, selects one side or sorts by account. F10 or code `8` asks for the file right away, then the row disappears. If a receipt has been added in the meantime, the program shows it instead of asking for a new one. The program does not know whether a booking needs a receipt at all, a bank charge for example. Journals, payments and employee expenses from Zoho Expense are not in the list. It costs one Zoho request per 200 bookings in the period.
 
-F9 zeigt zu jedem Datensatz, was mit ihm möglich ist. Dazu gehören Statuswechsel (zum Beispiel Stornieren oder ein Angebot als angenommen markieren), die Zahlung zu einer offenen Rechnung, Belege, das PDF einer Rechnung, ihr Versand per Mail und die Zahlungserinnerung.
+F9 shows what is possible with each record. This includes status changes (for example voiding, or marking a quote as accepted), the payment for an open invoice, receipts, the PDF of an invoice, sending it by email and the payment reminder.
 
-**Rechnung per Mail (Code `7` in der Liste 1.1, oder F9):** Zoho bereitet die Mail nach seiner Vorlage vor und versendet sie auch. Das Programm zeigt Empfänger, Kopie, Betreff und Text. Empfänger, Kopie und Betreff lassen sich ändern, F4 bietet die Ansprechpartner des Kunden an. Der Text kommt immer aus der Vorlage in Zoho. „Belege mitsenden“ schickt die Dateien mit, die an der Rechnung hängen, vorbelegt mit der Einstellung der Rechnung in Zoho. Die Vorschau nennt auch Absender und Anhänge, das Bestätigungswort ist `MUSTER SENDEN`. Im Lesemodus geht alles bis zur Vorschau. Ein Entwurf wird mit dem Versand gültig, die Vorschau warnt davor. Danach prüft das Programm, ob Zoho die Rechnung als versendet führt. Ging sie schon früher per Mail hinaus, beweist das nichts, dann zählt nur die Antwort von Zoho.
+**Invoice by email (code `7` in list 1.1, or F9):** Zoho prepares the email from its template and also sends it. The program shows recipients, copy, subject and text. Recipients, copy and subject can be changed, and F4 offers the contact persons of the customer. The text always comes from the template in Zoho. “Send receipts along” sends the files attached to the invoice, preset with the setting of the invoice in Zoho. The preview also names sender and attachments, and the confirmation is `MUSTER SEND`. In read mode everything works up to the preview. Sending turns a draft into a valid invoice, and the preview warns about it. Afterwards the program checks whether Zoho lists the invoice as sent. If it had already been emailed before, that proves nothing, and then only the answer from Zoho counts.
 
-**Zahlungserinnerung (Code `9` in den Listen 3.4 und 1.1, oder F9):** geht nur bei offenen Rechnungen und läuft wie der Versand einer Rechnung, mit eigener Vorlage in Zoho, Vorschau und dem Wort `MUSTER SENDEN`. Mehrere Rechnungen lassen sich mit `9` vorbelegen, jede bekommt ihre eigene Vorschau. Die Vorschau nennt den offenen Betrag, die Tage seit der Fälligkeit und wie oft schon erinnert wurde. Sie warnt, wenn die Rechnung noch nicht überfällig ist, wenn die letzte Erinnerung weniger als eine Woche her ist und wenn Zoho von selbst wieder erinnern wird. Danach prüft das Programm, ob Zoho eine Erinnerung mehr zählt.
+**Payment reminder (code `9` in lists 3.4 and 1.1, or F9):** works for open invoices only and runs like sending an invoice, with its own template in Zoho, a preview and the words `MUSTER SEND`. You can put `9` in front of several invoices, and each gets its own preview. The preview names the open amount, the days since the due date and how many reminders were sent. It warns if the invoice is not overdue yet, if the last reminder is less than a week old and if Zoho is going to remind by itself. Afterwards the program checks whether Zoho counts one more reminder.
 
-Eine neue Eingangsrechnung beginnt mit den Zeilen der letzten Rechnung des Lieferanten. Nur die Preise sind einzutragen, die Zeile über den Positionen nennt die Vorlage. Die Fälligkeit kommt aus dem Zahlungsziel. Im Feld „Beleg“ steht der Pfad der Datei, angehängt wird sie nach der Buchung in einem zweiten Schritt.
+A new bill starts with the lines of the vendor's last bill. You only enter the prices, and the line above the items names the source. The due date comes from the payment terms. The field “Receipt” takes the path of the file, which is attached after the booking in a second step.
 
-Eine neue Rechnung beginnt genauso mit der letzten des Kunden: Positionen mit Projekt und Tags, Währung, Betreff, Notiz, Bedingungen und PDF-Vorlage. Preise und Kurs der alten Rechnung bleiben weg. Zusatzfelder kommen nur mit, wenn sie auf den letzten beiden Rechnungen gleich waren, eine Prüfnummer also nicht. Die Vorschau nennt, was nicht übernommen wurde, und auch, was noch wie in der letzten Rechnung dasteht, obwohl es dort neu war, etwa der Monat im Betreff. Erfasste Zeiten rechnet nur Zoho selbst ab.
+A new invoice starts the same way with the customer's last one: items with project and tags, currency, subject, note, terms and PDF template. Prices and exchange rate of the old invoice are left out. Custom fields are only taken over if they were the same on the last two invoices, so a verification number is not. The preview names what was not taken over, and also what still reads as in the last invoice although it was new there, such as the month in the subject. Logged time can only be billed in Zoho itself.
 
-**Journale für den nächsten Monat (Code `N` in der Liste 4.1, oder F9):** `N` vor alle Journale setzen, die im neuen Monat wieder gebucht werden, dann Enter. Das Programm fragt einmal nach dem Monat und öffnet danach jedes Journal ausgefüllt, mit eigener Vorschau und Bestätigung. F12 lässt eines aus und geht zum nächsten. Das Monatsende bleibt Monatsende, sonst bleibt der Tag. In Referenz, Notiz und Zeilentexten rückt der Monat mit, etwa `November 26`, `11/2026` oder `2026-11`. Volle Daten und andere Monate bleiben stehen, die Vorschau nennt die Felder, in denen noch einer vorkommt.
+**Journals for the next month (code `N` in list 4.1, or F9):** put `N` in front of all journals that are booked again in the new month, then press Enter. The program asks for the month once and then opens each journal filled in, with its own preview and confirmation. F12 skips one and goes on to the next. The end of a month stays the end of a month, otherwise the day stays. In reference, note and line texts the month moves along, for example `November 26`, `11/2026` or `2026-11`. Full dates and other months stay as they are, and the preview names the fields that still contain one.
 
-Anders als bei Rechnungen bleiben die Beträge stehen. Die Vorschau sagt, welche Zeilen noch den alten Betrag haben. Kontakt, Projekt und Tags der Zeilen kommen mit. Zusatzfelder, Steuer und Belege kommen nicht mit, bei Fremdwährung gilt der heutige Kurs aus Zoho. Gibt es im neuen Monat schon ein Journal mit derselben Referenz, meldet das Programm eine Dublette.
+Unlike invoices, the amounts stay. The preview says which lines still have the old amount. Contact, project and tags of the lines are taken over. Custom fields, tax and receipts are not, and for a foreign currency today's rate from Zoho applies. If the new month already has a journal with the same reference, the program reports a duplicate.
 
-Notiz, Bedingungen und die Texte der Zeilen können mehrere Zeilen haben. In der Maske steht `↵` für eine neue Zeile, F4 öffnet ein größeres Feld.
+Note, terms and the texts of the lines can have several lines. In the form, `↵` stands for a new line, and F4 opens a larger field.
 
-Ein Lieferant bekommt TIN, VRN, Tax Number, Zahlungsziel und Bankverbindung in derselben Maske, ein Kunde TIN, VRN und Tax Number. Jede Nummer braucht in Zoho ein Zusatzfeld, dessen Name `TIN`, `VRN` oder `Tax Number` enthält, bei Kunden und Lieferanten je ein eigenes. Eine neue TIN oder VRN muss das tansanische Format haben, Tax Number nimmt jede Form. Vorhandene Nummern bleiben beim Ändern anderer Felder, wie sie sind. Die Bankverbindung führt Zoho getrennt vom Lieferanten, deshalb folgt sie als zweiter Schritt mit eigener Vorschau. Löschen lässt sie sich nur in Zoho selbst.
+A vendor gets TIN, VRN, Tax Number, payment terms and bank details in the same form, a customer TIN, VRN and Tax Number. In Zoho, each number needs a custom field whose name contains `TIN`, `VRN` or `Tax Number`, one for customers and one for vendors. A new TIN or VRN must have the Tanzanian format, Tax Number takes any form. Existing numbers stay as they are when other fields are edited. Zoho keeps bank details apart from the vendor, so they follow as a second step with a preview of their own. They can only be deleted in Zoho itself.
 
-Berichte: Gewinn und Verlust, Bilanz, Saldenliste, Kapitalfluss, Kontoblatt, Umsatz nach Kunden, Steuerübersicht, Gewinn und Verlust nach Monaten. Nennt Zoho einen anderen Zeitraum als den verlangten, zeigt das Programm den Bericht nicht. Die Saldenliste erscheint nur, wenn ihre Konten mit der Bilanz desselben Tages übereinstimmen. Umsatz nach Kunden steht in der Währung der Bücher, auch bei Kunden mit Fremdwährung.
+Reports: profit and loss, balance sheet, trial balance, cash flow statement, account transactions, sales by customer, tax summary, P&L by month. If Zoho names another period than the one asked for, the program does not show the report. The trial balance only appears if its accounts match the balance sheet of the same day. Sales by customer is in the currency of the books, also for customers with a foreign currency.
 
-Gewinn und Verlust nach Monaten (6.8) beginnt mit den letzten 12 Monaten, möglich sind 24. Zu sehen sind immer ganze Monate und die Summe, Links und Rechts blättern. Der Bericht ist auf ganze Beträge gerundet, im Export stehen die Cent. Er kostet einen Zoho-Abruf je Monat und einen für den ganzen Zeitraum: Ergeben die Monate zusammen etwas anderes, steht unten eine Warnung.
+P&L by month (6.8) starts with the last 12 months, up to 24 are possible. You always see whole months and the total, and Left and Right page through them. The report is rounded to whole amounts, the export has the cents. It costs one Zoho request per month and one for the whole period: if the months add up to something else, a warning stands below.
 
-Das Hauptmenü zeigt den Bestand von Bank und Kasse an jedem Monatsende der letzten 12 Monate als Grafik. Sie braucht ein Fenster mit etwa 120 mal 40 Zeichen und kostet 13 Zoho-Abrufe. F5 lädt sie neu.
+The main menu shows the balance of bank and cash at the end of each of the last 12 months as a chart. It needs a window of about 120 by 40 characters and costs 13 Zoho requests. F5 reloads it.
 
-Solange die Firmenauswahl offen ist, lädt das Programm Verbindung und Grafik schon für alle freigegebenen Firmen, je Firma 14 Abrufe. Für eine gesperrte Firma fragt es nichts. Geladenes gilt zehn Minuten und nur für das erste Öffnen.
+While the company selection is open, the program already loads connection and chart for all released companies, 14 requests per company. For a locked company it asks nothing. What was loaded is valid for ten minutes and only for the first opening.
 
-Nicht vorgesehen sind das Einreichen von Expense-Berichten, die Bankabstimmung und unbeaufsichtigte Läufe.
+Submitting expense reports, bank reconciliation and unattended runs are not planned.
 
-## Buchen
+## Booking
 
-![Vorschau](docs/bilder/vorschau.png)
+![Preview](docs/bilder/preview.png)
 
-1. Das Programm startet immer im Lesemodus. `8.2` schaltet den Schreibmodus ein, die Kopfzeile wird rot. Er endet mit dem Wechsel der Firma und mit dem Programm.
-2. Vor jeder Buchung kommt eine Vorschau. Dabei sucht das Programm in Zoho und im eigenen Protokoll nach Dubletten.
-3. Gebucht wird erst, wenn das Firmenkürzel eingetippt ist, zum Beispiel `MUSTER`. Bei einer möglichen Dublette lautet das Wort `MUSTER DOPPELT`, beim Löschen `MUSTER LÖSCHEN`, bei einer Mail `MUSTER SENDEN`.
-4. Der Aufruf geht genau einmal hinaus und wird nie wiederholt.
-5. Danach liest das Programm den Datensatz zurück und nennt jede Abweichung.
+1. The program always starts in read mode. `8.2` turns on write mode, and the header turns red. It ends when you change the company or quit.
+2. Every booking has a preview first. Meanwhile the program looks for duplicates in Zoho and in its own log.
+3. Nothing is booked until you type the short word of the company, for example `MUSTER`. For a possible duplicate the words are `MUSTER DUPLICATE`, for deleting `MUSTER DELETE`, for an email `MUSTER SEND`.
+4. The request goes out exactly once and is never repeated.
+5. Afterwards the program reads the record back and names every difference.
 
-| Ergebnis | Bedeutung |
+| Result | Meaning |
 |---|---|
-| gebucht | Zoho hat bestätigt |
-| abgelehnt | Zoho hat verneint oder es ging nichts hinaus, die Bücher sind unverändert |
-| **unklar** | gesendet, aber ohne lesbare Antwort. **Erst in Zoho nachsehen, nicht noch einmal buchen** |
+| booked | Zoho has confirmed |
+| refused | Zoho has said no or nothing was sent, the books are unchanged |
+| **unclear** | sent, but without a readable answer. **Check in Zoho first, do not book again** |
 
-In Zoho erscheint jede Buchung unter dem Benutzer, dem der API-Zugang gehört. Wer am Rechner saß, steht nur im Protokoll dieses Programms.
+In Zoho, every booking appears under the user who owns the API login. Who sat at the computer is only in the log of this program.
 
-## Wo was liegt
+## Where things are
 
-| Was | Windows | Linux |
+| What | Windows | Linux |
 |---|---|---|
-| Firmen, Freigaben, Sprache und Ordner | `%APPDATA%\zoho-terminal\config.toml` | `~/.config/zoho-terminal/config.toml` |
-| Zugang, nur ohne Passwortspeicher | `%APPDATA%\zoho-terminal\zugang.json` | `~/.config/zoho-terminal/zugang.json` |
-| Buchungsprotokoll | `%LOCALAPPDATA%\zoho-terminal\protokoll` | `~/.local/state/zoho-terminal/protokoll` |
-| Export und Belege | `Downloads` | `~/Downloads` |
+| Companies, releases, language and folders | `%APPDATA%\zoho-terminal\config.toml` | `~/.config/zoho-terminal/config.toml` |
+| Login, only without a password store | `%APPDATA%\zoho-terminal\zugang.json` | `~/.config/zoho-terminal/zugang.json` |
+| Booking log | `%LOCALAPPDATA%\zoho-terminal\protokoll` | `~/.local/state/zoho-terminal/protokoll` |
+| Export and receipts | `Downloads` | `~/Downloads` |
 
-Export- und Protokollordner lassen sich in `config.toml` unter `[ordner]` mit `export` und `protokoll` ändern. Das Protokoll enthält Buchungsdaten, aber nie Token oder Zugangsdaten.
+You can change the folders for export and log in `config.toml` under `[ordner]` with `export` and `protokoll`. The log contains booking data, but never tokens or logins.
 
-Das Zugriffstoken liegt in `%LOCALAPPDATA%\zoho-terminal\zoho_token.json` oder `~/.local/share/zoho-terminal/zoho_token.json`. Benutzen noch andere Programme denselben API-Zugang, können sie sich die Datei teilen (`[token]`, `cache`). So bleiben alle zusammen unter der Grenze von Zoho für Token-Anfragen.
+The access token is in `%LOCALAPPDATA%\zoho-terminal\zoho_token.json` or `~/.local/share/zoho-terminal/zoho_token.json`. If other programs use the same API login, they can share the file (`[token]`, `cache`). That way all of them together stay below Zoho's limit for token requests.
 
-## Grenzen dieses Stands
+## Limits of this version
 
-Geprüft ist alles gegen den nachgebauten Server. Am echten Zoho laufen Anmeldung und Lesen im Alltag, bisher nur in der Region `zoho.com`. Das Schreiben ist dort noch nicht geprüft, ebenso wenig die geführte Einrichtung und die anderen Regionen. Am unsichersten sind das Hochladen von Belegen zu Zoho Expense und die Bankverbindung von Lieferanten.
+Everything is tested against the simulated server. With the real Zoho, sign-in and reading are in daily use, and the guided setup has been run successfully for Zoho Books, so far only in the region `zoho.com`. Writing has not been verified there yet, and neither have the guided setup with Zoho Expense and the other regions. The least certain parts are uploading receipts to Zoho Expense and the bank details of vendors.
 
-Wer damit bucht, prüft das Ergebnis in Zoho selbst nach. Das Programm kommt ohne Gewähr, siehe [Lizenz](LICENSE).
+If you book with it, check the result in Zoho itself. The program comes without any warranty, see the [license](LICENSE).
 
-Zoho begrenzt die Abrufe je Tag nach Tarif, im kostenlosen sind es 1.000. Unter 300 verbleibenden Abrufen hört das Programm auf, damit andere Programme am selben Zugang weiterlaufen.
+Zoho limits the requests per day depending on the plan, the free one has 1,000. The program stops when fewer than 300 requests are left, so that other programs on the same login keep running.
 
-Der Aufbau und die Gründe stehen in [docs/entwurf.md](docs/entwurf.md), die Änderungen je Version im [Changelog](CHANGELOG.md).
+Structure and reasons are described in [docs/entwurf.md](docs/entwurf.md) (in German), the changes per version in the [changelog](CHANGELOG.md).
 
-## Entwickeln
+## Development
 
 ```
 git clone https://github.com/lkasdorf/zoho-books-terminal.git
@@ -246,10 +248,10 @@ python -m venv .venv
 .venv/bin/python -m ruff check src tests
 ```
 
-Unter Windows heißt der Pfad `.venv\Scripts\python`.
+On Windows the path is `.venv\Scripts\python`.
 
-Die Tests laufen nur gegen den nachgebauten Server. Verbindungen zu anderen Rechnern sind dabei gesperrt.
+The tests run against the simulated server only. Connections to other computers are blocked while they run.
 
-## Lizenz
+## License
 
 [MIT](LICENSE)

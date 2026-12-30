@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "zoho-terminal"
 version = "0.1.0"
-description = "Terminal-Oberfläche für Zoho Books und Zoho Expense"
+description = "Terminal interface for Zoho Books and Zoho Expense"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]

@@ -1,6 +1,6 @@
 # zoho-terminal
 
-Terminal-Oberfläche für Zoho Books und Zoho Expense. Bedienung: `README.md`, Aufbau und Gründe: `docs/entwurf.md`.
+Terminal-Oberfläche für Zoho Books und Zoho Expense. Bedienung: `README.md` (englisch) und `README.de.md` (deutsch), Aufbau und Gründe: `docs/entwurf.md`.
 
 ## Regeln
 
@@ -9,7 +9,7 @@ Terminal-Oberfläche für Zoho Books und Zoho Expense. Bedienung: `README.md`, A
 - Geschrieben wird ausschließlich über `Gate` in `writes.py`. Kein zweiter Weg, keine Wiederholung eines Schreibaufrufs, kein Abschalten von Protokoll, Bestätigung oder Zurücklesen.
 - Den Token-Cache können andere Programme mitbenutzen. Format, Sperrdatei und Grenzwerte in `token.py` nicht einseitig ändern.
 - Zugangsdaten kommen aus dem Passwortspeicher des Rechners oder über `pass-cli` aus Proton Pass. Geschrieben werden sie nur in `secrets.py`, nach der geführten Einrichtung. Nie ausgeben, protokollieren oder in die Einstellungsdatei schreiben.
-- Oberfläche in Deutsch und Englisch, Standard Englisch: deutscher Text im Code mit `t("…")` oder als Feld vom Typ `Text`, der englische dazu in `english.py`. Nie übersetzen: Anfragen an Zoho, die Wörter der Einstellungsdatei, Schritte und Ergebnisse im Protokoll. Doku deutsch, Code-Kommentare englisch.
+- Oberfläche in Deutsch und Englisch, Standard Englisch: deutscher Text im Code mit `t("…")` oder als Feld vom Typ `Text`, der englische dazu in `english.py`. Nie übersetzen: Anfragen an Zoho, die Wörter der Einstellungsdatei, Schritte und Ergebnisse im Protokoll. README, Changelog und Code-Kommentare englisch. `README.de.md` ist die deutsche Anleitung und ändert sich im selben Commit wie `README.md`. `docs/entwurf.md` und diese Datei sind deutsch.
 - Jede Änderung, die ein Nutzer merkt, kommt im selben Commit nach `CHANGELOG.md` unter `Unreleased` ([Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/)). Mit einer neuen Version wird daraus ein Abschnitt mit Nummer und Datum, gleiche Nummer in `pyproject.toml` und `src/zohoterm/__init__.py`.
 
 ## Arbeiten

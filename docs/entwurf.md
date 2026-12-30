@@ -6,7 +6,7 @@ Stand 30.12.2026.
 
 Eine Terminal-Oberfläche für Zoho Books und Zoho Expense, bedient wie [odoo-terminal](https://github.com/mgielissen/odoo-terminal): Menü mit Nummern, Funktionstasten, Auswahlcodes vor den Zeilen, globale Suche, Export, Berichte. Sie läuft unter Windows und Linux.
 
-Nicht Ziel: unbeaufsichtigte Läufe, Versand von Rechnungen, Einreichen von Expense-Berichten, Bankabstimmung.
+Nicht Ziel: unbeaufsichtigte Läufe, Einreichen von Expense-Berichten, Bankabstimmung.
 
 ## Wege, die geprüft wurden
 
