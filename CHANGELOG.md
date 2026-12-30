@@ -20,6 +20,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 ### Fixed
 
 - The first expense in a new report could not have a Control Number, because the program looked for the field only in that report. It now also looks at the latest expenses.
+
+## [0.7.2] - 2026-12-31
+
+### Fixed
+
 - After a line of a bill, an invoice or a journal was entered or changed, the table of the lines could show its columns cut off, for example `170,0` for `170,000.00`. Only the display was wrong, the preview and the booking had the full values.
 
 ## [0.7.1] - 2026-12-30
@@ -235,7 +240,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - Start in read mode. Every booking is preceded by a preview, a search for duplicates and a typed confirmation. It is sent exactly once, then read back, and everything is logged.
 - Logins come from Proton Pass only and are never stored.
 
-[Unreleased]: https://github.com/lkasdorf/zoho-books-terminal/compare/v0.7.1...HEAD
+[Unreleased]: https://github.com/lkasdorf/zoho-books-terminal/compare/v0.7.2...HEAD
+[0.7.2]: https://github.com/lkasdorf/zoho-books-terminal/compare/v0.7.1...v0.7.2
 [0.7.1]: https://github.com/lkasdorf/zoho-books-terminal/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/lkasdorf/zoho-books-terminal/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/lkasdorf/zoho-books-terminal/compare/v0.5.0...v0.6.0
