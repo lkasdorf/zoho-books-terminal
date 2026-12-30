@@ -1,10 +1,15 @@
-# zoho-terminal
+# zoho-terminal: Terminal-Oberfläche für Zoho Books und Zoho Expense
 
 [English](README.md)
 
-Terminal-Oberfläche für Zoho Books und Zoho Expense, für eine oder mehrere Firmen. Bedient wird sie mit Menünummern, Funktionstasten und Auswahlcodes vor den Zeilen, nach dem Vorbild von [odoo-terminal](https://github.com/mgielissen/odoo-terminal). Sie läuft unter Windows und Linux.
+[![PyPI](https://img.shields.io/pypi/v/zoho-terminal)](https://pypi.org/project/zoho-terminal/)
+[![Tests](https://github.com/lkasdorf/zoho-books-terminal/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/lkasdorf/zoho-books-terminal/actions/workflows/tests.yml)
 
-![Hauptmenü](docs/bilder/menue.de.png)
+zoho-terminal ist eine Terminal-Oberfläche (TUI) für die Buchhaltung in Zoho Books und die Mitarbeiterauslagen in Zoho Expense, für eine oder mehrere Firmen und ganz mit der Tastatur bedienbar. Damit lassen sich Rechnungen, Angebote, Eingangsrechnungen, Ausgaben, Zahlungen und Journale erfassen und ändern, Bankumsätze zuordnen und Berichte wie Gewinn und Verlust, Bilanz und Kapitalfluss lesen. Ohne Vorschau und Bestätigung wird nichts gebucht.
+
+Bedient wird sie mit Menünummern, Funktionstasten und Auswahlcodes vor den Zeilen, nach dem Vorbild von [odoo-terminal](https://github.com/mgielissen/odoo-terminal). Sie ist in Python mit [Textual](https://textual.textualize.io/) geschrieben, nutzt die offizielle API von Zoho, läuft unter Windows und Linux und spricht Deutsch und Englisch. Sie ist ein Programm für Menschen an der Tastatur, kein Befehlszeilenwerkzeug (CLI) für Skripte. Eine [Demo mit erfundenen Daten](#demo-ohne-zoho-konto-ausprobieren) läuft ohne Zoho-Konto.
+
+![Hauptmenü von zoho-terminal, einer Terminal-Oberfläche für Zoho Books, mit Verlauf von Bank und Kasse](docs/bilder/menue.de.png)
 
 Ein privates Projekt, das nicht zu Zoho gehört und von Zoho weder geprüft noch unterstützt wird. Zoho, Zoho Books und Zoho Expense sind Marken der Zoho Corporation.
 
@@ -18,7 +23,7 @@ uv tool install zoho-terminal
 
 Mit einem eigenen Python ab 3.11 geht es auch mit `pipx install zoho-terminal`. Eine neuere Version holt `uv tool upgrade zoho-terminal` oder `pipx upgrade zoho-terminal`. Was sich geändert hat, steht unter [Releases](https://github.com/lkasdorf/zoho-books-terminal/releases).
 
-## Ausprobieren ohne echte Bücher
+## Demo ohne Zoho-Konto ausprobieren
 
 ```
 zoho-terminal --demo
@@ -28,7 +33,7 @@ Das startet einen nachgebauten Zoho-Server auf dem eigenen Rechner mit erfundene
 
 Das Programm startet auf Englisch. F2 in der Firmenauswahl oder im Hauptmenü stellt es auf Deutsch um. Texte und Bilder in dieser Anleitung zeigen die deutsche Oberfläche.
 
-## Mit den eigenen Büchern verbinden
+## Mit dem eigenen Zoho Books verbinden
 
 Dafür braucht es ein Konto bei Zoho Books und einen eigenen API-Zugang. Den Zugang gibt Zoho kostenlos, das Einrichten dauert ein paar Minuten:
 
@@ -235,7 +240,7 @@ Nicht vorgesehen sind das Einreichen von Expense-Berichten, das Abstimmen des En
 
 ## Buchen
 
-![Vorschau](docs/bilder/vorschau.de.png)
+![Vorschau einer Eingangsrechnung im Terminal, bevor sie in Zoho Books gebucht wird](docs/bilder/vorschau.de.png)
 
 1. Das Programm startet immer im Lesemodus. `8.2` schaltet den Schreibmodus ein, die Kopfzeile wird rot. Er endet mit dem Wechsel der Firma und mit dem Programm.
 2. Vor jeder Buchung kommt eine Vorschau. Dabei sucht das Programm in Zoho und im eigenen Protokoll nach Dubletten.

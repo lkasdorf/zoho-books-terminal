@@ -20,6 +20,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - For an open credit among the suggestions for a statement line (3.6), the program names the list in which its refund is entered.
 - For the refund of a credit in the list of bank transactions (3.2), the program names the list in which it can be edited.
 - F9 on a credit offers to undo applied credit only if it is applied to something.
+- The README and the page on PyPI say in the first lines what the program does, and PyPI finds it under more keywords, such as invoicing, bookkeeping and CLI.
 
 ## [0.5.0] - 2026-12-30
 
