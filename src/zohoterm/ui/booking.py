@@ -361,7 +361,7 @@ class FormScreen(FieldsMixin, BaseScreen):
                 masters.choices(name)
             values = dict(self.start)
             for spec in self.form.fields:
-                if spec.default and spec.key not in values:
+                if spec.default and spec.key not in values and not self.old:  # an old one keeps its gaps
                     values[spec.key] = read_field(spec, spec.default, masters)
             if (
                 not values.get("currency")

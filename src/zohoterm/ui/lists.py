@@ -12,7 +12,7 @@ from rich.text import Text
 from textual.containers import VerticalScroll
 from textual.widgets import DataTable, Static
 
-from ..bank import exclude_plan, is_excluded, is_linked, is_open, release_plan, restore_plan
+from ..bank import exclude_plan, is_excluded, is_open, release_plan, restore_plan
 from ..cashflow import spans
 from ..export import free_path, save
 from ..forms import (
@@ -23,9 +23,9 @@ from ..forms import (
     credit_for,
     delete_plan,
     for_month,
+    form_for,
     from_estimate,
     load,
-    no_change,
     payment_for,
     set_off_rows,
     status_plan,
@@ -39,7 +39,19 @@ from ..months import Month, spoken
 from ..session import Listing, Query, load_next, load_page, load_record, load_rest
 from ..tables import Table, falls, from_list, from_records
 from ..taccounts import of_record
-from ..values import InputError, days_until, dig, is_void, owed, show, show_amount, show_date, to_decimal, unpaid
+from ..values import (
+    InputError,
+    days_until,
+    dig,
+    is_linked,
+    is_void,
+    owed,
+    show,
+    show_amount,
+    show_date,
+    to_decimal,
+    unpaid,
+)
 from ..writes import Plan
 from .base import BaseScreen, TAccounts, append_rows, count, fill_table, key
 from .booking import FormScreen, MailScreen, PreviewScreen, SetOffScreen, attach
@@ -339,21 +351,16 @@ class RecordActions:
             attach(self, module, record, after)
 
     def start_code(self, module: Module, code: str, record: dict, after: Callable) -> None:
-        session = self.session
+        session, copy = self.session, code == "3"
         try:
             if code == "4":
                 self.app.push_screen(PreviewScreen(delete_plan(module, record, session.company), module), after)
                 return
-            form = FORMS.get(module.form)
-            if form is None:
-                raise InputError(t("{} lassen sich hier nicht erfassen", module.title))
-            if code == "2" and not form.editable:
-                raise InputError(no_change(form))
+            form = form_for(module, record, copy)
         except InputError as exc:
             self.say(str(exc), "error")
             after(None)
             return
-        copy = code == "3"
 
         def open_form(loaded: tuple[dict, list[dict]]) -> None:
             self.app.push_screen(FormScreen(form.key, *loaded, old=None if copy else record), after)
@@ -385,7 +392,6 @@ class RecordActions:
         )
 
     def action_list(self, module: Module, row: dict) -> list[tuple[str, str]]:
-        form = FORMS.get(module.form)
         out = [("statement", t("Kontoauszug"))] if module.key == "bankaccounts" else []
         if row.get("uncategorized_transactions"):
             out.append(("lines", t("Offene Bankumsätze")))
@@ -400,9 +406,9 @@ class RecordActions:
         out.append(("5", t("Anzeigen")))
         if module.key in ACCOUNTS:
             out.append(("6", t("Kontoübersicht")))
-        if form and form.editable:
+        if self.has_form(module, row):
             out.append(("2", t("Ändern")))
-        if form:
+        if self.has_form(module, row, copy=True):
             out.append(("3", t("Kopieren")))
         if module.key == "journals":
             out.append(("N", t("Für den nächsten Monat anlegen")))
@@ -426,9 +432,20 @@ class RecordActions:
             out.append(("R", t(CODES["R"])))
         if module.key == "invoices" and (unpaid(row) or not row):
             out.append(("9", t("Zahlungserinnerung senden")))
-        if module.deletable:
+        # among the bookings of the bank only what has a form here belongs to this list
+        if module.deletable and (module.key != "banktransactions" or self.has_form(module, row)):
             out.append(("4", t("Löschen")))
         return out
+
+    @staticmethod
+    def has_form(module: Module, row: dict, copy: bool = False) -> bool:
+        """Whether this row can be changed or copied. Without a row: what the list can do at all."""
+        if not row:
+            return module.form in FORMS
+        try:
+            return bool(form_for(module, row, copy))
+        except InputError:
+            return False
 
     def receipt_word(self) -> str:
         return t("Beleg anhängen") if self.module.key == "noreceipt" else t(CODES["8"])

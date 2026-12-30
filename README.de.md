@@ -139,10 +139,10 @@ Eingaben gehen in beiden Sprachen gleich, bei `05/06/26` steht immer der Tag vor
 |---|---|---|---|---|
 | Rechnungen, Angebote, Gutschriften, Eingangsrechnungen, Lieferantengutschriften, Ausgaben, Journale | ja | ja | ja | ja |
 | Kunden, Lieferanten | ja | ja | ja | ja |
-| Zahlungseingänge und Zahlungsausgänge | ja | ja | nein, löschen und neu erfassen | ja |
-| Umbuchungen zwischen Geldkonten | ja | ja | nein, in Zoho selbst | nein, in Zoho selbst |
+| Zahlungseingänge und Zahlungsausgänge | ja | ja | ja, Kontakt und Währung bleiben | ja |
+| Umbuchungen, Privatentnahmen und andere Einnahmen | ja | ja | ja | ja |
 | Bankumsätze | ja | zuordnen, verbuchen, ausschließen | Zuordnung lösen | nein, in Zoho selbst |
-| Auslagen in Zoho Expense | ja | ja, nur in einen Bericht im Entwurf | nein, in Zoho selbst | nein, in Zoho selbst |
+| Auslagen in Zoho Expense | ja | ja, nur in einen Bericht im Entwurf | ja, bis der Bericht eingereicht ist | nein, in Zoho selbst |
 | Benutzer | ja | nein, in Zoho selbst | nur aktivieren und deaktivieren | nein, in Zoho selbst |
 | Alles andere im Menü | ja | nein | nein | nein |
 
@@ -188,6 +188,12 @@ F9 zeigt zu jedem Datensatz, was mit ihm möglich ist. Dazu gehören Statuswechs
 **Gutschrift per Mail (Code `7` in der Liste 1.4, oder F9):** läuft wie der Versand einer Rechnung, aber ohne Belege. Zoho führt zu jeder Gutschrift eine Liste der versendeten Mails. Das Programm warnt, wenn schon eine hinausging, und sucht danach die neue in dieser Liste. Für Lieferantengutschriften kennt Zoho keine Mail.
 
 **Zahlungserinnerung (Code `9` in den Listen 3.4 und 1.1, oder F9):** geht nur bei offenen Rechnungen und läuft wie der Versand einer Rechnung, mit eigener Vorlage in Zoho, Vorschau und dem Wort `MUSTER SENDEN`. Mehrere Rechnungen lassen sich mit `9` vorbelegen, jede bekommt ihre eigene Vorschau. Die Vorschau nennt den offenen Betrag, die Tage seit der Fälligkeit und wie oft schon erinnert wurde. Sie warnt, wenn die Rechnung noch nicht überfällig ist, wenn die letzte Erinnerung weniger als eine Woche her ist und wenn Zoho von selbst wieder erinnern wird. Danach prüft das Programm, ob Zoho eine Erinnerung mehr zählt.
+
+**Zahlung ändern (Code `2` in den Listen 1.3 und 2.3, oder F9):** Die Maske öffnet sich mit den Rechnungen, die mit der Zahlung beglichen sind. Jeder Betrag lässt sich ändern, Rechnungen lassen sich herausnehmen und mit F6 andere dazunehmen. Was die Zahlung bisher beglichen hat, zählt in der Maske wieder als offen. Die Vorschau zeigt neben jeder Rechnung den bisherigen Betrag und nennt die, die nicht mehr bezahlt sind. Was übrig ist, bleibt als Guthaben des Kontakts stehen. Kontakt und Währung lassen sich nicht ändern, dafür die Zahlung löschen und neu erfassen. Ist ein Teil zurückgezahlt, muss mindestens so viel ohne Rechnung bleiben.
+
+**Umbuchung ändern und löschen (Codes `2` und `4` in der Liste 3.2, oder F9):** geht bei Umbuchungen, Zahlungen einer Kreditkarte, Privatentnahmen und anderen Einnahmen, etwa Zinsen oder Einlagen. Ausgaben, Zahlungen und Journale stehen auch in dieser Liste, werden aber in ihrer eigenen geändert, und das Programm nennt sie. Löschen geht nur, wenn hinter der Buchung kein Bankumsatz steht. Gibt es einen, zuerst mit F9 die Zuordnung lösen. Ändern sich Betrag oder Konto einer Buchung mit Bankumsatz, bittet die Vorschau darum, danach im Bankabgleich nachzusehen, denn Zoho dokumentiert nicht, was aus dem Umsatz wird.
+
+**Auslage ändern (Code `2` in der Liste 7.1, oder F9):** geht, bis der Bericht eingereicht ist. Erstattungsfähig, berechenbar, Kunde, Projekt, Teilnehmer und andere Zusatzfelder bleiben, wie sie sind. Fahrten nach Kilometern werden in Zoho selbst erfasst und geändert.
 
 Eine neue Eingangsrechnung beginnt mit den Zeilen der letzten Rechnung des Lieferanten. Nur die Preise sind einzutragen, die Zeile über den Positionen nennt die Vorlage. Die Fälligkeit kommt aus dem Zahlungsziel. Im Feld „Beleg“ steht der Pfad der Datei, angehängt wird sie nach der Buchung in einem zweiten Schritt.
 
@@ -258,7 +264,7 @@ Das Zugriffstoken liegt in `%LOCALAPPDATA%\zoho-terminal\zoho_token.json` oder `
 
 ## Grenzen dieses Stands
 
-Geprüft ist alles gegen den nachgebauten Server. Am echten Zoho laufen Anmeldung und Lesen im Alltag, und die geführte Einrichtung ist für Zoho Books einmal erfolgreich durchlaufen, bisher nur in der Region `zoho.com`. Das Schreiben ist dort in Zoho Books einmal ausprobiert, am 30.12.2026 mit je einer kleinen Buchung: Kontakte, Eingangsrechnungen, Ausgaben, Belege, Angebote, Rechnungen, Gutschriften, Zahlungen, ein Journal und eine Umbuchung, dazu der Mailversand von Angeboten und Rechnungen, das Verrechnen und das Löschen. Noch nicht ausprobiert sind dort der Bankabgleich (3.6), Stornieren, Erinnerungen, die Mail einer Gutschrift, das Verwalten von Benutzern, das Buchen in Zoho Expense, die geführte Einrichtung mit Zoho Expense und die anderen Regionen. Am unsichersten ist das Hochladen von Belegen zu Zoho Expense.
+Geprüft ist alles gegen den nachgebauten Server. Am echten Zoho laufen Anmeldung und Lesen im Alltag, und die geführte Einrichtung ist für Zoho Books einmal erfolgreich durchlaufen, bisher nur in der Region `zoho.com`. Das Schreiben ist dort in Zoho Books einmal ausprobiert, am 30.12.2026 mit je einer kleinen Buchung: Kontakte, Eingangsrechnungen, Ausgaben, Belege, Angebote, Rechnungen, Gutschriften, Zahlungen, ein Journal und eine Umbuchung, dazu der Mailversand von Angeboten und Rechnungen, das Verrechnen und das Löschen. Noch nicht ausprobiert sind dort der Bankabgleich (3.6), das Ändern von Zahlungen, Umbuchungen und Auslagen, das Löschen von Umbuchungen, Stornieren, Erinnerungen, die Mail einer Gutschrift, das Verwalten von Benutzern, das Buchen in Zoho Expense, die geführte Einrichtung mit Zoho Expense und die anderen Regionen. Am unsichersten ist das Hochladen von Belegen zu Zoho Expense.
 
 Wer damit bucht, prüft das Ergebnis in Zoho selbst nach. Das Programm kommt ohne Gewähr, siehe [Lizenz](LICENSE).
 

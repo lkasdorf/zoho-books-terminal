@@ -327,8 +327,13 @@ MODULES: dict[str, Module] = {m.key: m for m in (
             _c("payee", "Kontakt", 22), _c("description", "Beschreibung", 30), _c("reference_number", "Referenz", 16),
             _c("status", "Status", 16, "status"), _c("debit_or_credit", "S/H", 7), _c("currency_code", "Whg", 4),
             _c("amount", "Betrag", 16, "amount")),
+           head=(_c("date", "Datum", 0, "date"), _c("transaction_type", "Art", 0, "booking"), _c("account_name", "Konto", 0),
+                 _c("from_account_name", "Von Konto", 0), _c("to_account_name", "Nach Konto", 0), _c("payee", "Kontakt", 0),
+                 _c("description", "Beschreibung", 0), _c("reference_number", "Referenz", 0), _c("status", "Status", 0, "status"),
+                 _c("debit_or_credit", "S/H", 0), _c("currency_code", "Währung", 0), _c("exchange_rate", "Kurs", 0, "rate"),
+                 _c("amount", "Betrag", 0, "amount")),
            filters=_status("All", "Uncategorized", "Categorized", "ManuallyAdded", "Matched", "Excluded"), dates="date",
-           sorts=(("date", "Datum"),), order=("date", "D"), form="transfer"),
+           sorts=(("date", "Datum"),), order=("date", "D"), form="transfer", deletable=True),
     # --- accounting ---
     Module("journals", "Journale", "Journal", "journals", "journals", "journal", "journal_id", "entry_number",
            (_c("journal_date", "Datum", 10, "date"), _c("entry_number", "Nummer", 10), _c("reference_number", "Referenz", 34),
@@ -455,6 +460,13 @@ JOINED: dict[str, Module] = {
         detail=False, whole=True),
 }
 LISTS = {**MODULES, **JOINED}
+# the record behind a movement of an account has the same id, everything else opens as a booking of the bank
+SOURCES = {
+    "expense": "expenses",
+    "vendor_payment": "vendorpayments",
+    "customer_payment": "customerpayments",
+    "journal": "journals",
+}
 
 
 def parts_of(module: Module) -> list[Module]:

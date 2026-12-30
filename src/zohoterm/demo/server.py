@@ -12,11 +12,14 @@ It copies what is known about the real one:
   last_modified_time, its list has the last two; the mail of one comes as a list with one entry
 - a credit goes to invoices or bills by amount_applied only, and never more than is open on either side
 - the list of vendor credits takes no vendor_id, and they have neither mails nor files
+- the record of a movement on a bank account lacks last_modified_time
+- an expense in Zoho Expense changes only in the fields that are sent, and not at all once its report is submitted
 - a line of the bank that is not booked yet is missing from the list with all movements
 - requests about such a line are answered with a message only; its number then stands in the bookings behind it
 - uncategorize wants the number of the line, and it deletes the booking that was made from the line
 What Zoho does with a credit that is already set off when it is deleted or voided is a guess, and so are
-the choice of bookings it suggests for a line and what it says when they do not add up.
+the choice of bookings it suggests for a line and what it says when they do not add up. The same goes for a
+booking that has a line behind it and is changed: here the line stays with it.
 Faults can be switched on for the tests, see Fault.
 """
 
@@ -76,6 +79,7 @@ NUMBERS = {
     **dict.fromkeys(
         (
             "transfer_fund",
+            "card_payment",
             "deposit",
             "other_income",
             "interest_income",
@@ -117,6 +121,7 @@ DETAIL_ONLY = (
 # what the documentation of a single credit note leaves out
 UNNAMED = ("sub_total", "tax_total", "is_inclusive_tax", "is_emailed", "last_modified_time", "mailed")
 SALES = "A4000"  # for the lines of an invoice or a credit note that name no account
+CUSTOM = {"CF1": "Control Number"}  # custom fields of an expense in Zoho Expense
 # numbers that Zoho counts by itself here, so that one of its own has to be announced
 COUNTED = {
     "invoices": "Invoice",
@@ -206,6 +211,7 @@ class Books:
         self.base = COMPANIES[company].currency
         self.today = today
         self.next_id = 5000
+        self.next_entry = 0  # what a payment has given to one bill
         self.clock = 0
         self.files: dict[tuple[str, str], list[tuple[str, bytes]]] = {}
         self.mails: list[dict] = []
@@ -317,12 +323,16 @@ class Books:
         row = next((r for r in self.bank_rows() if r["transaction_id"] == record_id), None)
         if row is None:
             raise Refusal(404, 1002, "Resource does not exist.")
-        line = self.lines.get(row["imported_transaction_id"])
-        kept = ("date", "amount", "payee", "description", "reference_number", "account_id")
-        imported = [{"imported_transaction_id": line["transaction_id"], **{k: line[k] for k in kept}}] if line else []
-        stored = self.table("books", "banktransactions").get(record_id, {})  # in the currency it was entered in
+        stored = dict(self.table("books", "banktransactions").get(record_id, {}))  # in the currency it was entered in
+        stored.pop("last_modified_time", None)
         now = {key: row[key] for key in ("status", "imported_transaction_id")}
-        return {**row, **stored, **now, "imported_transactions": imported}
+        return {**row, **stored, **now, "imported_transactions": self.imported(row["imported_transaction_id"])}
+
+    def imported(self, number: str) -> list[dict]:
+        """How the record of a booking names the line behind it."""
+        line = self.lines.get(number)
+        kept = ("date", "amount", "payee", "description", "reference_number", "account_id")
+        return [{"imported_transaction_id": number, **{k: line[k] for k in kept}}] if line else []
 
     def suggestions(self, line: dict, everything: bool) -> list[dict]:
         numbers = {p["transaction_id"]: p["entry_number"] for p in self.postings()}
@@ -489,14 +499,8 @@ class Books:
         record = self.record(product, path, record_id)
         if path in ("bills", "invoices") and record["balance"] < record["total"] - 0.005:
             raise Refusal(400, 1040, "Payments are recorded for this transaction. It cannot be deleted.")
-        for doc in ("bill", "invoice"):
-            for part in record.get(doc + "s") or [] if path in ("vendorpayments", "customerpayments") else []:
-                paid = self.record("books", doc + "s", part[f"{doc}_id"])
-                paid["balance"] = round(paid["balance"] + part["amount_applied"], 2)
-                paid["status"] = "open"
-                paid["payments"] = [p for p in paid.get("payments", []) if p["payment_id"] != record_id]
-                self._last_payment(paid)
-                self._settle(doc + "s", paid)
+        if path in ("vendorpayments", "customerpayments"):
+            self._give_back(path, record, record_id)
         if path in OFFSETS:
             self._release(path, record)
         del self.table(product, path)[record_id]
@@ -504,6 +508,17 @@ class Books:
             number = self.booked.pop(link)
             if not self._links(number):
                 self.lines[number]["status"] = "uncategorized"
+
+    def _give_back(self, path: str, payment: dict, payment_id: str) -> None:
+        """What a payment has settled is open again."""
+        doc = "bill" if path == "vendorpayments" else "invoice"
+        for part in payment.get(doc + "s") or []:
+            paid = self.record("books", doc + "s", part[f"{doc}_id"])
+            paid["balance"] = round(paid["balance"] + part["amount_applied"], 2)
+            paid["status"] = "open"
+            paid["payments"] = [p for p in paid.get("payments", []) if p["payment_id"] != payment_id]
+            self._last_payment(paid)
+            self._settle(doc + "s", paid)
 
     def set_status(self, path: str, record_id: str, action: str) -> None:
         record = self.record("books", path, record_id)
@@ -995,22 +1010,39 @@ class Books:
         doc, party = ("invoice", "customer") if path == "customerpayments" else ("bill", "vendor")
         self._must(body, f"{party}_id", "date", "amount")
         self._known("contacts", body[f"{party}_id"], party.capitalize())
-        payment_id, amount, parts = str(self.next_id), _num(body["amount"]), []
+        payment_id = old[self.ids["books", path]] if old else str(self.next_id)
+        amount, parts, entries = _num(body["amount"]), [], {}
+        had: dict[str, float] = {}  # by a payment that is changed: open again before anything is counted
+        for part in (old or {}).get(doc + "s") or []:
+            had[part[f"{doc}_id"]] = had.get(part[f"{doc}_id"], 0.0) + part["amount_applied"]
+            entries[part.get("bill_payment_id")] = part[f"{doc}_id"]
         for part in body.get(doc + "s") or []:
             paid = self.record("books", doc + "s", str(part.get(f"{doc}_id")))
             # as the real one: any other name than amount_applied counts as nothing
-            applied = _num(part.get("amount_applied"))
-            if applied > paid["balance"] + 0.005:
+            applied, balance = _num(part.get("amount_applied")), paid["balance"] + had.get(paid[f"{doc}_id"], 0.0)
+            if applied > balance + 0.005:
                 raise Refusal(400, 24016, "The amount entered is more than the balance due.")
+            entry = {}
+            if doc == "bill":
+                self.next_entry += 1
+                entry = {"bill_payment_id": part.get("bill_payment_id") or f"E{self.next_entry}"}
+                if "bill_payment_id" in part and entries.get(part["bill_payment_id"]) != paid["bill_id"]:
+                    raise Refusal(400, 1002, "Bill payment does not exist.")
+                if "bill_payment_id" not in part and paid["bill_id"] in had and paid["balance"] <= 0:
+                    raise Refusal(400, 28011, "The bill has already been paid.")  # the code is the real one
             parts.append(
                 {
+                    **entry,
+                    **({"tax_amount_withheld": part["tax_amount_withheld"]} if "tax_amount_withheld" in part else {}),
                     f"{doc}_id": paid[f"{doc}_id"],
                     f"{doc}_number": paid[f"{doc}_number"],
                     "amount_applied": applied,
                     "total": paid["total"],
-                    "balance": round(paid["balance"] - applied, 2),
+                    "balance": round(balance - applied, 2),
                 }
             )
+        if old:
+            self._give_back(path, old, payment_id)
         for part in parts:
             paid = self.record("books", doc + "s", part[f"{doc}_id"])
             paid["balance"] = part["balance"]
@@ -1035,7 +1067,7 @@ class Books:
                 doc + "s": parts,
                 f"{doc}_numbers": ", ".join(p[f"{doc}_number"] for p in parts),
                 "amount": amount,
-                "payment_number": str(self._number(path)),
+                "payment_number": (old or {}).get("payment_number") or str(self._number(path)),
                 "balance": rest,
                 "unused_amount": rest,
             }
@@ -1068,7 +1100,17 @@ class Books:
         }
 
     def _ze_expense(self, body: dict, old: dict | None) -> dict:
+        if old:
+            if old["status"] in ("submitted", "approved", "reimbursed"):
+                raise Refusal(400, 3010, "This expense cannot be edited.")
+            self._must(body, "line_items")
+            body = {**old, **body}
         self._must(body, "date", "merchant_id", "line_items")
+        known = {f["customfield_id"]: f.get("label") for f in (old or {}).get("custom_fields") or []}
+        body["custom_fields"] = [
+            {**f, "label": f.get("label") or known.get(f["customfield_id"]) or CUSTOM.get(f["customfield_id"], "")}
+            for f in body.get("custom_fields") or []
+        ]
         report = self.table("expense", "expensereports").get(str(body.get("report_id") or ""), {})
         lines, total, tax_total = [], 0.0, 0.0
         for order, line in enumerate(body["line_items"], 1):
@@ -1730,6 +1772,9 @@ class _Handler(BaseHTTPRequestHandler):
             rows = [e for e in books.table("expense", "expenses").values() if e.get("report_id") == record["report_id"]]
             total = round(sum(e["total"] for e in rows), 2)
             return {**record, "expenses": rows, "total": total, "reimbursable_total": total}
+        if module.path == "vendorpayments":
+            number = books.booked.get((record["paid_through_account_id"], record["payment_id"]), "")
+            return {**record, "imported_transactions": books.imported(number)}
         if module.path == "estimates":  # only the list says it
             return {k: v for k, v in record.items() if k != "is_emailed"}
         if module.path == "creditnotes":

@@ -14,7 +14,7 @@ from decimal import Decimal
 
 from .api import ApiError, ZohoClient
 from .i18n import Text, t
-from .modules import MODULES, Column
+from .modules import MODULES, SOURCES, Column
 from .tables import Table, from_records
 from .values import round_half_up, show_amount, show_date, to_decimal, unpaid
 
@@ -37,13 +37,6 @@ AT_ONCE = 4  # Zoho allows five to ten calls at the same time, one stays free fo
 MOST_MONTHS = 24  # each is a call of its own
 CENT = Decimal("0.01")
 WAITING = ("uncategorized", "pending")  # fetched from the bank, but not in the books yet
-# the record behind a movement has the same id, everything else opens as a bank transaction
-SOURCES = {
-    "expense": "expenses",
-    "vendor_payment": "vendorpayments",
-    "customer_payment": "customerpayments",
-    "journal": "journals",
-}
 NOT_BOOKED = ("draft", "void", "pending_approval", "approved", "rejected")
 
 
