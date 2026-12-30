@@ -17,7 +17,7 @@ from textual.widgets._footer import FooterKey
 from test_ui import LISTS, Driver, cash
 from test_writes import bill, book, record_of
 from zohoterm import __main__ as cli
-from zohoterm import cashflow, i18n, modules, reports, values, writes
+from zohoterm import bank, cashflow, i18n, modules, reports, values, writes
 from zohoterm.config import ConfigError, Settings, load_settings, save_language, save_settings, settings_file
 from zohoterm.english import ENGLISH, MANY
 from zohoterm.export import save
@@ -27,6 +27,7 @@ from zohoterm.modules import LISTS as MODULES_AND_LISTS
 from zohoterm.modules import MENU, Column
 from zohoterm.tables import Table
 from zohoterm.ui import app as screens
+from zohoterm.ui import bank as bank_screens
 from zohoterm.ui import booking, lists
 from zohoterm.ui.app import CompanyScreen, MenuScreen, ZohoTerminal
 from zohoterm.ui.booking import FormScreen, PreviewScreen
@@ -63,13 +64,14 @@ def declared() -> set[str]:
             for value in thing:
                 walk(value)
 
-    screen_lists = (screens.LogScreen, lists.SearchScreen)
-    for thing in (MODULES_AND_LISTS, MENU, FORMS, OFFSETS, LETTERS, reports.REPORTS, *screen_lists):
+    described = (MODULES_AND_LISTS, MENU, FORMS, OFFSETS, bank.OUT, bank.IN, LETTERS, reports.REPORTS)
+    for thing in (*described, screens.LogScreen, lists.SearchScreen, bank_screens.MatchScreen):
         walk(getattr(thing, "COLUMNS", thing))
     found.update(title for title, _ in MENU)
     for texts in (writes.LABELS, values.BOOKING, booking.LOOKUPS, lists.CODES, CHARGES):
         found.update(texts.values())
     found.update(cashflow.MONTHS)
+    found.update(bank.COLUMNS)
     found.update((booking.UNSURE, booking.UNSENT, SET_OFF_NOTE, SETTLED_NOTE))
     return found - {""}
 
@@ -301,7 +303,7 @@ async def test_a_transfer_in_english(english, zoho):
     ui = english
     await ui.go("8.2")
     assert "WRITE" in ui.top()
-    await ui.go("3.2")
+    await ui.go("3.2 BAR")
     await ui.keys("3", "enter", "f2")
     assert isinstance(ui.screen, PreviewScreen) and left_over(ui.screen) == []
     await ui.type(ui.screen.review.word.lower(), "enter")

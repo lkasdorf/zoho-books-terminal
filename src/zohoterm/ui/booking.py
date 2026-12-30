@@ -274,7 +274,8 @@ class LineDialog(FieldsMixin, Dialog):
     def on_mount(self) -> None:
         fields = self.inputs()
         started = any(f.value and not f.spec.default for f in fields)
-        if started and any(f.spec.required and not f.value for f in fields):
+        missing = [f for f in fields if f.spec.required and not f.value]
+        if started and missing and missing[0] is not fields[0]:
             # a line from a template has everything but its price, only the text may differ
             next(f for f in fields if f.spec.key == "description").focus()
         else:

@@ -29,6 +29,7 @@ HELP = {
   N Für den nächsten Monat anlegen, nur bei Journalen
   R In Rechnung umwandeln, nur bei Angeboten
   V Mit Rechnungen verrechnen, nur bei offenen Gutschriften
+  Z Zuordnen, nur bei offenen Bankumsätzen (3.6). Dort markiert X die passenden Buchungen
   Mehrere Zeilen lassen sich vorbelegen, Enter arbeitet sie von oben ab.
   Export und Summen nehmen nur die markierten Zeilen, wenn es welche gibt.
 
@@ -73,6 +74,7 @@ HELP = {
   N Enter for the next month, only for journals
   R Convert to invoice, only for quotes
   V Apply to invoices or bills, only for open credits
+  Z Match, only for open statement lines (3.6). There X marks the bookings that belong to it
   Several rows can be given a code, Enter works through them from the top.
   Export and totals take only the marked rows if there are any.
 

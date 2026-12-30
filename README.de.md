@@ -114,7 +114,7 @@ chafa -f symbols --symbols half -s 48x24 logo.png > muster.ans
 
 Die Ersatztasten sind für Terminals gedacht, die eine Funktionstaste selbst brauchen. Windows Terminal schaltet zum Beispiel mit F11 auf Vollbild.
 
-**Codes vor den Zeilen:** `2` Ändern, `3` Kopieren, `4` Löschen, `5` Anzeigen, `6` Kontoübersicht (nur bei Kunden und Lieferanten), `7` Mail senden (nur bei Rechnungen, Angeboten und Gutschriften für Kunden), `8` Belege, `9` Erinnern (nur bei offenen Rechnungen), `N` für den nächsten Monat anlegen (nur bei Journalen), `R` in Rechnung umwandeln (nur bei Angeboten), `V` Verrechnen (nur bei offenen Gutschriften), `X` Markieren. Mehrere Zeilen lassen sich vorbelegen, Enter arbeitet sie von oben ab. Summen und Export nehmen nur die markierten Zeilen, wenn es welche gibt. Stornierte Belege zählen in den Summen nicht mit.
+**Codes vor den Zeilen:** `2` Ändern, `3` Kopieren, `4` Löschen, `5` Anzeigen, `6` Kontoübersicht (nur bei Kunden und Lieferanten), `7` Mail senden (nur bei Rechnungen, Angeboten und Gutschriften für Kunden), `8` Belege, `9` Erinnern (nur bei offenen Rechnungen), `N` für den nächsten Monat anlegen (nur bei Journalen), `R` in Rechnung umwandeln (nur bei Angeboten), `V` Verrechnen (nur bei offenen Gutschriften), `Z` Zuordnen (nur bei offenen Bankumsätzen), `X` Markieren. Mehrere Zeilen lassen sich vorbelegen, Enter arbeitet sie von oben ab. Summen und Export nehmen nur die markierten Zeilen, wenn es welche gibt. Stornierte Belege zählen in den Summen nicht mit.
 
 **Eingaben:** Datum als `h` (heute), `g` (gestern), `+7`, `-3`, `25`, `2512` oder `25.12.26`. Beträge als `1.234,56` oder `1234.56`, auch als Rechnung (`700*0,95`). `1.234` wird abgelehnt, weil es zwei Bedeutungen hat.
 
@@ -141,6 +141,7 @@ Eingaben gehen in beiden Sprachen gleich, bei `05/06/26` steht immer der Tag vor
 | Kunden, Lieferanten | ja | ja | ja | ja |
 | Zahlungseingänge und Zahlungsausgänge | ja | ja | nein, löschen und neu erfassen | ja |
 | Umbuchungen zwischen Geldkonten | ja | ja | nein, in Zoho selbst | nein, in Zoho selbst |
+| Bankumsätze | ja | zuordnen, verbuchen, ausschließen | Zuordnung lösen | nein, in Zoho selbst |
 | Auslagen in Zoho Expense | ja | ja, nur in einen Bericht im Entwurf | nein, in Zoho selbst | nein, in Zoho selbst |
 | Benutzer | ja | nein, in Zoho selbst | nur aktivieren und deaktivieren | nein, in Zoho selbst |
 | Alles andere im Menü | ja | nein | nein | nein |
@@ -154,7 +155,17 @@ Eingaben gehen in beiden Sprachen gleich, bei `05/06/26` steht immer der Tag vor
 
 **Fälligkeiten (3.4):** alle offenen Eingangsrechnungen („Zu zahlen“) und Rechnungen („Zu erhalten“) nach Fälligkeit, Entwürfe nicht. F9 erfasst die Zahlung, der Code `9` erinnert den Kunden, F7 wählt eine Seite oder einen Zeitraum der Fälligkeit. Die Spalte „Erinnert“ nennt den Tag der letzten Erinnerung. Die Liste lädt immer alle Belege beider Seiten, das ist je 200 Belege ein Zoho-Abruf.
 
-**Kontoauszug (3.5):** alle Bewegungen eines Bankkontos, einer Kasse oder Kreditkarte mit laufendem Saldo, also auch Gehälter und Umbuchungen. Enter in der Liste der Bankkonten (3.1) öffnet ihn ebenso. Er beginnt mit dem Vormonat, F7 ändert den Zeitraum, F4 das Konto, Enter öffnet die Buchung. Zoho nennt nur den heutigen Stand, das Programm rechnet von dort zurück und vergleicht den Anfangsbestand mit der Bilanz des Vortags. Bei Konten in Fremdwährung geht dieser Vergleich nicht. Bei Kreditkarten heißt ein Minus Schulden. Kursanpassungen ohne Betrag stehen nicht im Auszug. Bankumsätze, die in Zoho noch nicht verbucht sind, fehlen ebenfalls, das Programm nennt ihre Zahl.
+**Kontoauszug (3.5):** alle Bewegungen eines Bankkontos, einer Kasse oder Kreditkarte mit laufendem Saldo, also auch Gehälter und Umbuchungen. Enter in der Liste der Bankkonten (3.1) öffnet ihn ebenso. Er beginnt mit dem Vormonat, F7 ändert den Zeitraum, F4 das Konto, Enter öffnet die Buchung. Zoho nennt nur den heutigen Stand, das Programm rechnet von dort zurück und vergleicht den Anfangsbestand mit der Bilanz des Vortags. Bei Konten in Fremdwährung geht dieser Vergleich nicht. Bei Kreditkarten heißt ein Minus Schulden. Kursanpassungen ohne Betrag stehen nicht im Auszug. Bankumsätze, die in Zoho noch nicht verbucht sind, fehlen ebenfalls, das Programm nennt ihre Zahl. Die Liste 3.6 zeigt sie.
+
+**Bankabgleich (3.6):** was die Bank an Zoho gemeldet hat (über die Bankverbindung oder einen eingelesenen Kontoauszug) und noch niemand verbucht hat, aus allen Konten, das Älteste oben. F7 sucht, wählt einen Zeitraum und zeigt auch die ausgeschlossenen Umsätze. In der Liste 3.1 zeigt F9 „Offene Bankumsätze“ die eines Kontos. Das Öffnen kostet einen Zoho-Abruf für die Konten und einen je Konto mit offenen Umsätzen.
+
+- **Zuordnen:** Enter oder der Code `Z` zeigt die Buchungen, die Zoho zum Umsatz vorschlägt, mit dem Cursor auf der passenden. Enter ordnet sie zu. Gehört ein Umsatz zu mehreren Buchungen, markierst du sie mit `X`. Das Programm nimmt nur an, was zusammen den Umsatz ergibt. F8 zeigt statt der Vorschläge alle Buchungen des Kontos.
+- **Offene Rechnung:** Auch die schlägt Zoho vor, sie braucht aber erst eine Zahlung. Enter öffnet die Maske dafür, Rechnung, Datum, Betrag und Referenz sind ausgefüllt.
+- **Neue Buchung:** F6 fragt, was der Umsatz ist. Ein Ausgang wird Ausgabe, Zahlungsausgang, Umbuchung oder Privatentnahme, ein Eingang wird Zahlungseingang, Umbuchung oder andere Einnahme, zum Beispiel Zinsen. Konto, Datum, Betrag und Referenz kommen aus dem Umsatz. Eine Ausgabe lässt sich auf mehrere Positionen verteilen. Hat die Bank von einem Eingang Gebühren einbehalten, gehören sie in das Feld Bankgebühr.
+- **Ausschließen:** F9 nimmt einen Umsatz aus den offenen heraus, ohne etwas zu buchen, zum Beispiel wenn die Bank ihn doppelt gemeldet hat. F7 mit dem Status „ausgeschlossen“ zeigt ihn, F9 öffnet ihn wieder.
+- **Lösen:** F9 „Zuordnung zum Bankumsatz lösen“ in der Liste 3.2. Buchungen, die es vorher schon gab, bleiben stehen, und der Umsatz ist wieder offen. Eine Buchung, die aus dem Umsatz entstanden ist, löscht Zoho dabei, die Bestätigung lautet deshalb `MUSTER LÖSCHEN`.
+
+Eine neue Buchung muss genau das ergeben, was die Bank bewegt hat. Zahlt ein Konto in der Währung der Bücher eine Fremdwährung oder nimmt es sie ein, gibst du den Betrag in dieser Währung an, der Kurs ergibt sich aus dem Umsatz. Die Vorschau warnt, wenn er weit von dem in Zoho entfernt ist. Auf einem Konto in Fremdwährung gehen hier nur Buchungen in dessen Währung. Zoho beantwortet diese Aufrufe ohne Datensatz. Das Programm prüft deshalb unmittelbar vor dem Senden, ob der Umsatz noch offen ist, und sucht danach, was aus ihm geworden ist. Das Abstimmen des Endsaldos mit dem Kontoauszug bleibt in Zoho selbst.
 
 **Kontoübersicht (1.7 für einen Kunden, 2.11 für einen Lieferanten):** Rechnungen, Gutschriften und Zahlungen eines Kontakts nach Datum, mit dem Betrag, der nach jeder Buchung offen war. „Offen“ und „Fällig“ stehen bei Rechnungen, die heute noch nicht ganz bezahlt sind. In den Listen 1.6 und 2.4 öffnet der Code `6` die Übersicht, sonst F9. Sie beginnt mit den letzten 12 Monaten, F7 ändert den Zeitraum, F4 den Kontakt, Enter öffnet die Buchung. Ausgaben an einen Lieferanten sind sofort bezahlt und stehen in einer eigenen Spalte, sie ändern den Saldo nicht. Die Spalte „Ausgleich“ enthält alles, was eine Schuld mindert, die Zeile darunter nennt Zahlungen, Gutschriften und Ausbuchungen getrennt. Entwürfe und Stornos zählen nicht.
 
@@ -212,7 +223,7 @@ Das Hauptmenü zeigt den Bestand von Bank und Kasse an jedem Monatsende der letz
 
 Solange die Firmenauswahl offen ist, lädt das Programm Verbindung und Grafik schon für alle freigegebenen Firmen, je Firma 14 Abrufe. Für eine gesperrte Firma fragt es nichts. Geladenes gilt zehn Minuten und nur für das erste Öffnen.
 
-Nicht vorgesehen sind das Einreichen von Expense-Berichten, die Bankabstimmung und unbeaufsichtigte Läufe.
+Nicht vorgesehen sind das Einreichen von Expense-Berichten, das Abstimmen des Endsaldos mit dem Kontoauszug und unbeaufsichtigte Läufe.
 
 ## Buchen
 
@@ -247,7 +258,7 @@ Das Zugriffstoken liegt in `%LOCALAPPDATA%\zoho-terminal\zoho_token.json` oder `
 
 ## Grenzen dieses Stands
 
-Geprüft ist alles gegen den nachgebauten Server. Am echten Zoho laufen Anmeldung und Lesen im Alltag, und die geführte Einrichtung ist für Zoho Books einmal erfolgreich durchlaufen, bisher nur in der Region `zoho.com`. Das Schreiben ist dort in Zoho Books einmal ausprobiert, am 30.12.2026 mit je einer kleinen Buchung: Kontakte, Eingangsrechnungen, Ausgaben, Belege, Angebote, Rechnungen, Gutschriften, Zahlungen, ein Journal und eine Umbuchung, dazu der Mailversand von Angeboten und Rechnungen, das Verrechnen und das Löschen. Noch nicht ausprobiert sind dort Stornieren, Erinnerungen, die Mail einer Gutschrift, das Verwalten von Benutzern, das Buchen in Zoho Expense, die geführte Einrichtung mit Zoho Expense und die anderen Regionen. Am unsichersten ist das Hochladen von Belegen zu Zoho Expense.
+Geprüft ist alles gegen den nachgebauten Server. Am echten Zoho laufen Anmeldung und Lesen im Alltag, und die geführte Einrichtung ist für Zoho Books einmal erfolgreich durchlaufen, bisher nur in der Region `zoho.com`. Das Schreiben ist dort in Zoho Books einmal ausprobiert, am 30.12.2026 mit je einer kleinen Buchung: Kontakte, Eingangsrechnungen, Ausgaben, Belege, Angebote, Rechnungen, Gutschriften, Zahlungen, ein Journal und eine Umbuchung, dazu der Mailversand von Angeboten und Rechnungen, das Verrechnen und das Löschen. Noch nicht ausprobiert sind dort der Bankabgleich (3.6), Stornieren, Erinnerungen, die Mail einer Gutschrift, das Verwalten von Benutzern, das Buchen in Zoho Expense, die geführte Einrichtung mit Zoho Expense und die anderen Regionen. Am unsichersten ist das Hochladen von Belegen zu Zoho Expense.
 
 Wer damit bucht, prüft das Ergebnis in Zoho selbst nach. Das Programm kommt ohne Gewähr, siehe [Lizenz](LICENSE).
 

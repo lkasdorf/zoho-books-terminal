@@ -29,6 +29,7 @@ from ..session import DemoWorld, Query, Session, open_company
 from ..tables import Table
 from ..values import show_date
 from ..writes import GateError
+from .bank import MatchScreen, choose_way
 from .base import BaseScreen, count, fill_table, key, width_of
 from .booking import FormScreen
 from .cashchart import HEIGHT, WIDTH, CashChart
@@ -697,6 +698,13 @@ class ZohoTerminal(App):
 
     def open_statement(self, account: Choice, report: str = "statement", after: Callable | None = None) -> None:
         self.push_screen(ReportScreen(report, account=account), after)
+
+    def open_line(self, line: dict, after: Callable, new: bool = False) -> None:
+        """A line of the bank: what could belong to it, or right away the form for a new booking."""
+        if new:
+            choose_way(self.screen, line, after)
+        else:
+            self.push_screen(MatchScreen(line), after)
 
     def action_language(self) -> None:
         """The other language, from now on and for the next start."""

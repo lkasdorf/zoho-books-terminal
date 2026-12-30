@@ -73,7 +73,7 @@ class Module:
     detail: bool = True                 # False: the list row is all there is
     parts: tuple[str, ...] = ()         # a joined list: the modules its rows come from
     labels: tuple[str, ...] = Text((), each)    # what the rows of each part are called there
-    whole: bool = False                 # joined list that is fetched completely, chosen from and sorted here
+    whole: bool = False                 # fetched completely, chosen from and sorted here
     months: int = 0                     # opens with this many months up to today, 0 is everything
 
     def record_path(self) -> str:
@@ -323,7 +323,7 @@ MODULES: dict[str, Module] = {m.key: m for m in (
             _c("uncategorized_transactions", "Offen", 7)), params=ALL, search="", detail=False),
     Module("banktransactions", "Bankbuchungen", "Bankbuchung", "banktransactions", "banktransactions", "banktransaction",
            "transaction_id", "reference_number",
-           (_c("date", "Datum", 10, "date"), _c("account_name", "Konto", 28), _c("transaction_type", "Art", 18),
+           (_c("date", "Datum", 10, "date"), _c("account_name", "Konto", 28), _c("transaction_type", "Art", 20, "booking"),
             _c("payee", "Kontakt", 22), _c("description", "Beschreibung", 30), _c("reference_number", "Referenz", 16),
             _c("status", "Status", 16, "status"), _c("debit_or_credit", "S/H", 7), _c("currency_code", "Whg", 4),
             _c("amount", "Betrag", 16, "amount")),
@@ -414,7 +414,7 @@ MODULES: dict[str, Module] = {m.key: m for m in (
             _c("end_date", "Bis", 10, "date"), _c("status", "Status", 12, "status")), product="expense", search=""),
 )}
 
-# lists Zoho does not have: rows of several modules by date. "a|b" is a when it is there, else b
+# lists Zoho does not have, most of them rows of several modules by date. "a|b" is a when it is there, else b
 JOINED: dict[str, Module] = {
     "moneyout": Module(
         "moneyout", "Geldausgänge", "Geldausgang", "", "", "", "", "",
@@ -443,6 +443,16 @@ JOINED: dict[str, Module] = {
         where=without_receipt, dates="date", search="",
         sorts=(("date", "Datum"), ("account_name", "Konto"), ("vendor_name|merchant_name", "Empfänger")),
         order=("date", "D"), parts=("expenses", "bills"), whole=True, months=12),
+    # what the bank reports, before it is booked: rows of banktransactions, asked for account by account
+    "banklines": Module(
+        "banklines", "Bankabgleich", "Bankumsatz", "banktransactions", "banktransactions", "banktransaction",
+        "transaction_id", "reference_number",
+        (_c("date", "Datum", 10, "date"), _c("account_name", "Konto", 24), _c("payee", "Kontakt", 24),
+         _c("description", "Beschreibung", 40), _c("reference_number", "Referenz", 18), _c("currency_code", "Whg", 4),
+         _c("in", "Eingang", 16, "amount"), _c("out", "Ausgang", 16, "amount")),
+        filters=(("Offen", {"filter_by": "Status.Uncategorized"}), ("Ausgeschlossen", {"filter_by": "Status.Excluded"})),
+        dates="date", search="", sorts=(("date", "Datum"), ("account_name", "Konto")), order=("date", "A"),
+        detail=False, whole=True),
 }
 LISTS = {**MODULES, **JOINED}
 
@@ -488,7 +498,7 @@ MENU: tuple[tuple[str, tuple[Entry, ...]], ...] = (
                                       "recurringbills", "recurringexpenses", "moneyout", "noreceipt")
                             + [("Kontoübersicht", "report:vendoraccount")])),
     ("3 Bank", _numbered(3, [*_lists("bankaccounts", "banktransactions"), ("Umbuchung erfassen", "form:transfer"),
-                              *_lists("due"), ("Kontoauszug", "report:statement")])),
+                              *_lists("due"), ("Kontoauszug", "report:statement"), *_lists("banklines")])),
     ("4 Buchhaltung", _numbered(4, _lists("journals", "chartofaccounts", "fixedassets", "taxes", "currencies"))),
     ("5 Stammdaten", _numbered(5, _lists("projects", "items", "users"))),
     ("6 Berichte", _numbered(6, [

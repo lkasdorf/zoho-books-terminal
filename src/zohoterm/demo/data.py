@@ -218,6 +218,42 @@ def _credits(base: str, other: str, unit: float, rate: float, vat: str, today: d
     return customers, vendors
 
 
+def bank_lines(company: str, today: date) -> list[dict]:
+    """What the banks report and nobody has booked yet.
+
+    "of" names the bookings behind a line by their references, "open" the invoice or bill it pays.
+    """
+    unit = 100_000 if company == "muster" else 40
+    old, late = f"RE-{today.year}-010", f"RE-{today.year}-011"
+    toner = ("Savanne Bürobedarf Ltd", "Kartenzahlung Toner", "POS 5501")
+    rows = [
+        # account, days ago, in or out, what it is about, payee, text, reference
+        ("A1001", 13, "out", {"of": ["Q-9028"]}, *toner),
+        ("A1001", 34, "out", {"of": ["Q-9022", "Q-9025"]}, "", "Sammelbuchung Karte", "POS 5480"),
+        ("A1001", 9, "out", {"open": "HI/4111"}, "Hafenblick Immobilien", "Überweisung HI/4111", "TT 7004"),
+        ("A1001", 6, "in", {"open": late}, "Kilima Handels Ltd", late, "TT 7011"),
+        ("A1001", 5, "out", {"amount": unit * 1.5}, "", "Barabhebung am Automaten", "ATM 118"),
+        ("A1001", 2, "in", {"amount": unit * 0.034}, "", "Habenzinsen", ""),
+        ("A1001", 1, "out", {"amount": unit * 0.125}, "", "Kontoführung", ""),
+        ("A1002", 4, "in", {"open": old, "less": 25.0}, "Nordlicht Beratung GmbH", old, "SWIFT 88"),
+        ("A1004", 6, "out", {"of": ["Q-9029"]}, "", "Taxi", "4471"),
+        ("A1001", 13, "out", {"of": ["Q-9028"], "status": "excluded"}, *toner),
+    ]
+    return [
+        {
+            "account_id": account,
+            "date": (today - timedelta(days=back)).isoformat(),
+            "debit_or_credit": "debit" if way == "in" else "credit",
+            "payee": payee,
+            "description": text,
+            "reference_number": reference,
+            **about,
+        }
+        for account, back, way, about, payee, text, reference in rows
+        if company == "muster" or account != "A1002"  # there the customer pays in another currency
+    ]
+
+
 def books(company: str, today: date) -> dict[str, list[dict]]:
     """Raw documents per API path, as a person would have entered them."""
     base = "TZS" if company == "muster" else "USD"

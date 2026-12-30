@@ -120,6 +120,23 @@ class Source:
 
 
 @dataclass(frozen=True)
+class Traced:
+    """What Zoho shows of a request whose answer names no record."""
+
+    done: bool
+    text: str
+    record_id: str = ""  # of the record it left behind
+
+
+@dataclass(frozen=True)
+class Trace:
+    """For requests that Zoho answers with a message only, such as those about a line of the bank."""
+
+    ready: Callable[[ZohoClient], str]  # asked right before sending: what speaks against it, or ""
+    look: Callable[[ZohoClient], Traced]  # asked afterwards
+
+
+@dataclass(frozen=True)
 class Plan:
     company: str  # key of the company the plan was made for
     action: str  # "Bill anlegen"
@@ -139,6 +156,7 @@ class Plan:
     then: Callable[[dict], Plan] | None = None
     source: Source | None = None  # what the new record is made from
     entries: tuple[Entry, ...] = ()  # of a journal, shown as T accounts
+    trace: Trace | None = None
 
     @property
     def digest(self) -> str:
@@ -167,7 +185,7 @@ class Outcome:
     record: dict | None = None
     differences: list[str] = field(default_factory=list)
     check: str = ""  # what the read-back found
-    gone: bool = False  # deleted, and Zoho no longer has it
+    gone: bool = False  # deleted, or no longer in the list it was opened from
     number: str = ""  # number of the booking in the log
     next_plan: Plan | None = None  # what plan.then made of the record
 
@@ -368,6 +386,8 @@ class Gate:
             now = self._fetch(source.target, source.record_id)
             if any(now.get(key) != source.before.get(key) for key in ("status", "last_modified_time")):
                 raise GateError(t("{} wurde in Zoho inzwischen geändert. Bitte neu laden.", source.name))
+        if plan.trace and (problem := plan.trace.ready(self.client)):
+            raise GateError(problem)
 
     def _fetch(self, target: Target, record_id: str) -> dict:
         body = self.client.get(target.path.format(id=record_id), product=target.product, essential=True)
@@ -378,7 +398,9 @@ class Gate:
             outcome.check = t("nichts gebucht")
             return
         try:
-            if plan.target and outcome.record_id and (plan.expect or not plan.sends):
+            if plan.trace:
+                self._read_trace(plan, outcome)
+            elif plan.target and outcome.record_id and (plan.expect or not plan.sends):
                 self._read_record(plan, outcome)
             elif plan.search:
                 fresh = [
@@ -396,6 +418,18 @@ class Gate:
                 self._read_source(plan.source, outcome)
         except Exception as exc:  # the request is out: whatever Zoho answers now must not hide its result
             outcome.check = t("Zurücklesen fehlgeschlagen: {}", exc or type(exc).__name__)
+
+    def _read_trace(self, plan: Plan, outcome: Outcome) -> None:
+        """The same check without an id in the answer: the lists of Zoho say what has become of the request."""
+        traced = plan.trace.look(self.client)
+        outcome.check, outcome.gone = traced.text, traced.done
+        if not traced.done:
+            if outcome.status == BOOKED:
+                outcome.differences, outcome.check = [traced.text], t("weicht ab")
+        elif traced.record_id and plan.target:
+            outcome.record_id = traced.record_id
+            self._read_record(plan, outcome)
+            outcome.check = f"{traced.text}, {outcome.check}"
 
     def _read_record(self, plan: Plan, outcome: Outcome) -> None:
         try:

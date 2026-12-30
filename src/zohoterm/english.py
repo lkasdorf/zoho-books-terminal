@@ -466,6 +466,10 @@ ENGLISH: dict[str, str] = {
     "Zinsen": "Interest",
     "Einzahlung": "Deposit",
     "Privatentnahme": "Owner drawing",
+    "Zahlung Kreditkarte": "Card payment",
+    "Verkauf ohne Rechnung": "Sale without invoice",
+    "Rückgabe": "Sales return",
+    "Währungsanpassung": "Currency adjustment",
     "Einlage": "Owner contribution",
     "Eröffnung": "Opening balance",
     # what one can do with a row
@@ -809,6 +813,92 @@ ENGLISH: dict[str, str] = {
     "Mail vom {} an {}: {}": "Email of {} to {}: {}",
     "in Zoho noch nicht verzeichnet, bitte dort nachsehen, bevor noch einmal gesendet wird": "not listed in Zoho yet, "
     "please look there before sending again",
+    # lines of the bank
+    "Bankabgleich": "Bank matching",
+    "Bankumsatz": "Statement line",
+    "Offene Bankumsätze": "Open statement lines",
+    "Andere Einnahme": "Other money in",
+    "Zuordnen": "Match",
+    "Ausschließen": "Exclude",
+    "Wieder öffnen": "Open again",
+    "Neue Buchung": "New booking",
+    "Neue Buchung dazu": "New booking for it",
+    "Alle Buchungen": "All bookings",
+    "Vorschlag": "suggestion",
+    "Vorschläge": "suggestions",
+    "Eingang {}": "In {}",
+    "Ausgang {}": "Out {}",
+    "Enter ordnet zu, F6 bucht neu": "Enter matches, F6 books anew",
+    "Zuordnen lassen sich nur offene Bankumsätze": "Only open statement lines can be matched",
+    "Bankumsatz zuordnen": "Match statement line",
+    "Bankumsatz ausschließen": "Exclude statement line",
+    "Bankumsatz wieder öffnen": "Open statement line again",
+    "Zuordnung zum Bankumsatz lösen": "Unmatch the statement line",
+    "Buchung zum Bankumsatz löschen": "Delete the booking made from the statement line",
+    "Was ist dieser Bankumsatz?": "What is this statement line?",
+    "{} zum Bankumsatz": "{} from a statement line",
+    "{} zum Bankumsatz anlegen": "Create from a statement line: {}",
+    "leer: der ganze Bankumsatz": "empty: the whole statement line",
+    "X markiert, Enter oder F2 ordnet zu. Auf einer offenen Rechnung erfasst Enter die Zahlung": "X marks, Enter or "
+    "F2 matches. On an open invoice or bill Enter enters its payment",
+    "Vorschlag gefunden, Enter ordnet ihn zu": "Found a suggestion, Enter matches it",
+    "{}, F8 zeigt alle": "{}, F8 shows all",
+    "Zoho schlägt nichts vor. F6 legt eine Buchung an, F8 zeigt alle": "Zoho suggests nothing. F6 makes a booking, "
+    "F8 shows all",
+    "Bankumsatz {}   Markiert {}   {}": "Statement line {}   Marked {}   {}",
+    "Es ist keine Buchung markiert": "No booking is marked",
+    "Eine offene Rechnung braucht erst ihre Zahlung. Enter auf der Rechnung erfasst sie": "An open invoice or bill "
+    "needs its payment first. Enter on it enters one",
+    "Die Auszahlung einer Gutschrift bitte in Zoho selbst erfassen": "Please enter the refund of a credit in Zoho "
+    "itself",
+    "Markiert sind {}, der Bankumsatz ist {}. Es muss aufgehen": "Marked are {}, the statement line is {}. They "
+    "have to be the same",
+    "Die Buchung ergibt {}, der Bankumsatz ist {}": "The booking comes to {}, the statement line is {}",
+    "{} (dann besser zuordnen)": "{} (then better match it)",
+    "Zoho zählt ihn dann nicht mehr als offen. F7 mit Status Ausgeschlossen zeigt ihn wieder.": "Zoho then no "
+    "longer counts it as open. F7 with status Excluded shows it again.",
+    "Zoho löscht dabei die Buchung, die aus dem Bankumsatz entstanden ist, ohne Weg zurück.": "Zoho deletes the "
+    "booking that was made from the statement line, with no way back.",
+    "Die Buchungen bleiben stehen, nur der Bankumsatz ist danach wieder offen.": "The bookings stay, only the "
+    "statement line is open again afterwards.",
+    "Achtung: In Zoho ist diese Buchung schon mit dem Kontoauszug abgestimmt.": "Attention: in Zoho this booking is "
+    "already reconciled with the bank statement.",
+    "Hinter dieser Buchung steht kein Bankumsatz": "There is no statement line behind this booking",
+    "Bankumsatz ist zugeordnet": "statement line is matched",
+    "Bankumsatz ist verbucht": "statement line is booked",
+    "Bankumsatz ist ausgeschlossen": "statement line is excluded",
+    "Bankumsatz ist wieder offen": "statement line is open again",
+    "Der Bankumsatz ist in Zoho noch offen": "the statement line is still open in Zoho",
+    "Der Bankumsatz ist noch zugeordnet": "the statement line is still matched",
+    "Der Bankumsatz hat seinen Status in Zoho nicht gewechselt": "the statement line has not changed its status in "
+    "Zoho",
+    "Der Bankumsatz ist nicht mehr offen, aber {} von {} Buchungen fehlen": "the statement line is no longer open, "
+    "but {} of {} bookings are missing",
+    "Der Bankumsatz ist nicht mehr offen, aber die Buchung dazu ist nicht zu finden": "the statement line is no "
+    "longer open, but its booking cannot be found",
+    "Die Zuordnung ist gelöst, aber der Bankumsatz steht nicht unter den offenen": "unmatched, but the statement "
+    "line is not among the open ones",
+    "Der Bankumsatz ist in Zoho nicht mehr offen. Bitte neu laden.": "The statement line is no longer open in Zoho. "
+    "Please reload.",
+    "Der Bankumsatz ist in Zoho nicht mehr ausgeschlossen. Bitte neu laden.": "The statement line is no longer "
+    "excluded in Zoho. Please reload.",
+    "Der Bankumsatz wurde in Zoho inzwischen geändert. Bitte neu laden.": "The statement line has been changed in "
+    "Zoho meanwhile. Please reload.",
+    "Die Zuordnung hat sich in Zoho geändert. Bitte neu laden.": "The match has changed in Zoho. Please reload.",
+    "Das andere Konto läuft in {}. Bitte dessen Währung und Betrag angeben": "The other account is kept in {}. "
+    "Please enter its currency and amount",
+    "Zwischen {} und {} bitte in Zoho selbst umbuchen": "Please transfer between {} and {} in Zoho itself",
+    "Das Bankkonto läuft in {}, dort geht eine Buchung in {} nur in Zoho selbst": "The bank account is kept in {}, "
+    "a booking in {} there is possible only in Zoho itself",
+    "Bitte den Betrag in {} angeben, der Kurs ergibt sich dann von selbst": "Please enter the amount in {}, the "
+    "rate then follows by itself",
+    "Achtung: Zoho hat dazu schon eine passende Buchung, dann besser zuordnen: {}": "Attention: Zoho already has a "
+    "booking that fits, then better match it: {}",
+    "Kurs {} ergibt sich aus Betrag und Bankumsatz.": "Rate {} follows from the amount and the statement line.",
+    "Achtung: In Zoho steht für {} der Kurs {}. Stimmt der Betrag?": "Attention: Zoho has for {} the rate {}. Is the "
+    "amount right?",
+    "{} wird in {} geführt, die Zahlung geht nur in dieser Währung": "{} is kept in {}, the payment is possible "
+    "only in that currency",
     # booking and reading back
     " LÖSCHEN": " DELETE",
     " DOPPELT": " DUPLICATE",
