@@ -21,7 +21,7 @@ from zohoterm import cashflow, i18n, modules, reports, values, writes
 from zohoterm.config import ConfigError, Settings, load_settings, save_language, save_settings, settings_file
 from zohoterm.english import ENGLISH, MANY
 from zohoterm.export import save
-from zohoterm.forms import FORMS, delete_plan
+from zohoterm.forms import CHARGES, FORMS, delete_plan
 from zohoterm.mail import LETTERS
 from zohoterm.modules import LISTS as MODULES_AND_LISTS
 from zohoterm.modules import MENU, Column
@@ -66,7 +66,7 @@ def declared() -> set[str]:
     for thing in (MODULES_AND_LISTS, MENU, FORMS, LETTERS, reports.REPORTS, screens.LogScreen, lists.SearchScreen):
         walk(getattr(thing, "COLUMNS", thing))
     found.update(title for title, _ in MENU)
-    for texts in (writes.LABELS, values.BOOKING, booking.LOOKUPS, lists.CODES):
+    for texts in (writes.LABELS, values.BOOKING, booking.LOOKUPS, lists.CODES, CHARGES):
         found.update(texts.values())
     found.update(cashflow.MONTHS)
     found.update((booking.UNSURE, booking.UNSENT))

@@ -94,6 +94,66 @@ def _files(name: str) -> list[dict]:
     return [{"document_id": "D1", "file_name": name, "file_size_formatted": "21 B"}]
 
 
+def _estimates(base: str, other: str, unit: float, rate: float, vat: str, today: date) -> list[dict]:
+    """Quotes in every state, with the accepted ones waiting to be invoiced."""
+
+    def day(back: int) -> str:
+        return (today - timedelta(days=back)).isoformat()
+
+    def line(name: str, text: str, price: float, quantity: float, item: str = "", **more) -> dict:
+        return {"item_id": item, "name": name, "description": text, "rate": price, "quantity": quantity} | more
+
+    tagged = {"tags": [dict(TAG)], "unit": "h"}
+    rows = [
+        ("K002", base, 120, "invoiced", [line("Beratung", "Einführung der Kasse", unit * 1.5, 10, "I1", tax_id=vat)]),
+        ("K003", other, 75, "sent", [line("Schulungstag", "Zwei Tage in Musterstadt", 900.0, 2, "I2")]),
+        (
+            "K001",
+            other,
+            26,
+            "accepted",
+            [
+                line("Beratung", "Umbau der Lagerverwaltung", 120.0, 24, "I1", **tagged),
+                line("Reisekosten", "Pauschal", 350.0, 1),
+            ],
+        ),
+        ("K002", base, 19, "declined", [line("Schulungstag", "Kassenschulung", unit * 9, 1, "I2", tax_id=vat)]),
+        (
+            "K002",
+            base,
+            9,
+            "accepted",
+            [
+                line("Beratung", "Wartung je Quartal", unit * 1.5, 12, "I1", tax_id=vat),
+                line("Ersatzteile", "Belegdrucker mit Kabel", unit * 4.8, 1, tax_id=vat),
+            ],
+        ),
+        ("K001", other, 5, "sent", [line("Beratung", "Zweiter Standort", 120.0, 16, "I1", **tagged)]),
+        ("K003", other, 2, "draft", [line("Schulungstag", "Sechs Tage", 900.0, 6, "I2")]),
+    ]
+    return [
+        {
+            "customer_id": customer,
+            "estimate_number": f"AN-{today.year}-{n:03}",
+            "date": day(back),
+            "expiry_date": day(back - 30),
+            "currency_id": f"C-{currency}",
+            "exchange_rate": 1 if currency == base else rate,
+            "is_inclusive_tax": False,
+            "reference_number": f"Anfrage {300 + n}" if n % 2 else "",
+            "subject_content": lines[0]["description"],
+            "project_id": "PR1" if customer == "K001" else "",
+            "notes": "Wir freuen uns auf Ihren Auftrag.",
+            "terms": "Preise ohne Reisekosten.",
+            "template_id": "V2",
+            "status": status,
+            "is_emailed": status != "draft",
+            "line_items": lines,
+        }
+        for n, (customer, currency, back, status, lines) in enumerate(rows, 1)
+    ]
+
+
 def books(company: str, today: date) -> dict[str, list[dict]]:
     """Raw documents per API path, as a person would have entered them."""
     base = "TZS" if company == "muster" else "USD"
@@ -457,30 +517,7 @@ def books(company: str, today: date) -> dict[str, list[dict]]:
                 "depreciation_method": "straight_line",
             }
         ],
-        "estimates": [
-            {
-                "estimate_id": "E1",
-                "estimate_number": "AN-001",
-                "customer_id": "K003",
-                "customer_name": "Uferwind AG",
-                "date": day(12),
-                "expiry_date": day(-18),
-                "status": "draft",
-                "currency_code": other,
-                "total": 5400.0,
-                "reference_number": "",
-                "line_items": [
-                    {
-                        "name": "Schulungstag",
-                        "description": "Sechs Tage",
-                        "quantity": 6,
-                        "rate": 900.0,
-                        "item_total": 5400.0,
-                    }
-                ],
-                "last_modified_time": STAMP,
-            }
-        ],
+        "estimates": _estimates(base, other, unit, rate, vat, today),
     }
 
 

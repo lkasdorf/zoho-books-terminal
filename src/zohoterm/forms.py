@@ -8,7 +8,7 @@ from __future__ import annotations
 import calendar
 import re
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -33,7 +33,7 @@ from .values import (
     show_rate,
     to_decimal,
 )
-from .writes import Plan, Search, Target, same_text
+from .writes import Plan, Search, Source, Target, same_text
 
 ZERO = Decimal(0)
 
@@ -216,6 +216,34 @@ FORMS: dict[str, FormSpec] = {
                 FormField("rate", "Preis", "number", True),
                 FormField("account", "Konto", "lookup", lookup="accounts"),
                 FormField("project", "Projekt", "lookup", lookup="projects"),
+                FormField("tax", "Steuer", "lookup", lookup="taxes"),
+            ),
+            "Positionen",
+        ),
+        FormSpec(
+            "estimate",
+            "Angebot",
+            "estimates",
+            (
+                FormField("customer", "Kunde", "lookup", True, "customers"),
+                FormField("estimate_number", "Nummer", hint="leer: Zoho vergibt sie"),
+                FormField("date", "Datum", "date", True, default="h"),
+                FormField("expiry_date", "Gültig bis", "date", hint="leer: ohne Frist"),
+                CURRENCY,
+                RATE,
+                TAX_MODE,
+                FormField("reference_number", "Referenz"),
+                FormField("subject_content", "Betreff"),
+                FormField("project", "Projekt", "lookup", lookup="projects"),
+                FormField("notes", "Notiz"),
+                FormField("terms", "Bedingungen"),
+            ),
+            (
+                FormField("item", "Artikel", "lookup", lookup="items"),
+                FormField("name", "Bezeichnung"),
+                FormField("description", "Text"),
+                FormField("quantity", "Menge", "number", True, default="1"),
+                FormField("rate", "Preis", "number", True),
                 FormField("tax", "Steuer", "lookup", lookup="taxes"),
             ),
             "Positionen",
@@ -497,15 +525,18 @@ def load(form: FormSpec, record: dict, masters: Masters, copy: bool = False) -> 
             "money", record.get("paid_through_account_id"), record.get("paid_through_account_name") or ""
         )
         values["payment_mode"] = record.get("payment_mode") or None
+        if form.key == "estimate":
+            values["project"] = _project(record, masters)
+        in_lines = {f.key for f in form.lines}
         for r in rows:
             line = {
                 "account": look("accounts", r.get("account_id"), r.get("account_name") or ""),
                 "tax": look("taxes", r.get("tax_id"), r.get("tax_name") or ""),
                 "name": r.get("name") or "",
-                "item": look("items", r.get("item_id"), r.get("name") or "") if form.key == "invoice" else None,
+                "item": look("items", r.get("item_id"), r.get("name") or "") if "item" in in_lines else None,
                 **(
                     {"project": look("projects", r.get("project_id"), r.get("project_name") or "")}
-                    if form.key == "invoice"
+                    if "project" in in_lines
                     else {}
                 ),
                 "description": r.get("description") or "",
@@ -520,16 +551,23 @@ def load(form: FormSpec, record: dict, masters: Masters, copy: bool = False) -> 
     if copy:
         for line in lines:
             old = line.pop("_line", None) or {}
-            if form.key == "invoice" and (kept := {k: old[k] for k in ("tags", "unit") if old.get(k)}):
+            if form.key in ("invoice", "estimate") and (kept := {k: old[k] for k in ("tags", "unit") if old.get(k)}):
                 line["_line"] = kept  # Zoho can demand tags; hours and expenses were billed with the old one
-        numbers = ("bill_number", "invoice_number", "reference_number", "control_number")
+        numbers = ("bill_number", "invoice_number", "estimate_number", "reference_number", "control_number")
         for key in (*numbers, *OWN_FIELDS, *BANK_KEYS):
             values.pop(key, None)
         if "date" in values:
             values["date"] = date.today()
-        values.pop("due_date", None)
+        for key in ("due_date", "expiry_date"):
+            values.pop(key, None)
     known = {f.key for f in form.fields}
     return {k: v for k, v in values.items() if k in known and v not in (None, "")}, lines
+
+
+def _project(estimate: dict, masters: Masters) -> Choice | None:
+    """A quote has one project for all of its lines."""
+    project = estimate.get("project") or estimate
+    return masters.by_id("projects", project.get("project_id"), project.get("project_name") or "")
 
 
 # --- from a form to a plan ------------------------------------------------------
@@ -547,6 +585,54 @@ def template(form: FormSpec, records: list[dict], masters: Masters) -> tuple[dic
         head |= {k: values[k] for k in TEXTS if k in values}
         head |= {"_terms": to_decimal(records[0].get("payment_terms")), "_standing": _standing(records)}
     return head, [{k: v for k, v in line.items() if k in known} for line in lines]
+
+
+def from_estimate(record: dict, invoices: list[dict], masters: Masters) -> tuple[dict, list[dict]]:
+    """An invoice for this quote. What was offered comes from the quote, everything else from the last invoices.
+
+    So note and terms are those of an invoice. Only a customer without one gets the texts of the quote.
+    """
+    number = str(record.get("estimate_number") or "")
+    if record.get("status") == "invoiced":
+        raise InputError(t("Angebot {} ist schon abgerechnet", number))
+    form = FORMS["invoice"]
+    values, lines = load(form, record, masters)
+    project = _project(record, masters)
+    for line in lines:
+        old = line["_line"]
+        line["_line"] = {k: old[k] for k in ("tags", "unit", "discount", "header_name") if old.get(k)}
+        line["project"] = line.get("project") or project
+    values["date"] = date.today()
+    if values.pop("exchange_rate", None):  # that was the rate of its day
+        rate = to_decimal(values["currency"].data.get("exchange_rate"))
+        values |= {"exchange_rate": rate} if rate else {}
+    values["reference_number"] = record.get("reference_number") or number
+    if invoices:
+        head, _ = template(form, invoices, masters)
+        for key in ("notes", "terms"):
+            values.pop(key, None)
+        values |= {k: head[k] for k in ("notes", "terms", "_terms") if head.get(k) is not None}
+        # subject and lines are those of the quote, so nothing in them is left from an invoice
+        texts = {k: v for k, v in head["_standing"]["texts"].items() if k != "subject_content"}
+        values["_standing"] = head["_standing"] | {
+            "texts": texts,
+            "descriptions": set(),
+            "quantities": set(),
+            "hours": False,
+        }
+    values["_estimate"] = {
+        "record": record,
+        "worth": _worth(values, lines),
+        "texts": {} if invoices else {k: values[k] for k in ("notes", "terms") if k in values},
+    }
+    return values, lines
+
+
+def _worth(values: dict, lines: list[dict]) -> tuple:
+    """What the total of an invoice depends on."""
+    parts = [(ln.get("quantity"), ln.get("rate"), ln["tax"].id if ln.get("tax") else "") for ln in lines]
+    currency = values.get("currency")
+    return currency.id if currency else "", values.get("tax_mode") if any(p[2] for p in parts) else "", parts
 
 
 def for_month(record: dict, month: Month, masters: Masters, code: str) -> tuple[dict, list[dict]]:
@@ -792,6 +878,51 @@ def _keep_line(line: dict, *keys: str) -> dict:
     return out
 
 
+# what Zoho works into the total by itself; the form shows it nowhere else
+CHARGES = {"discount": "Rabatt", "shipping_charge": "Versandkosten", "adjustment": "Anpassung"}
+TOGETHER = (*CHARGES, "discount_type", "is_discount_before_tax", "adjustment_description")
+
+
+def _counts(value) -> bool:
+    """Whether a charge is more than nothing. A discount may be a percentage such as "10.00%"."""
+    number = to_decimal(str(value or 0).strip(" %"))
+    return number is None or number != 0
+
+
+def _charges(body: dict, lines: list[dict]) -> list[tuple[str, str]]:
+    """Discounts and the like, as the preview shows them."""
+
+    def text(value) -> str:
+        return str(value) if "%" in str(value) else show_amount(value)
+
+    out = [(t(label), text(body[key])) for key, label in CHARGES.items() if _counts(body.get(key))]
+    for number, line in enumerate(lines, 1):
+        if _counts(discount := (line.get("_line") or {}).get("discount")):
+            out.append((t("Rabatt in Zeile {}", number), text(discount)))
+    return out
+
+
+def _sales_line(line: dict, *kept: str) -> dict:
+    """A line of a quote or an invoice."""
+    return {
+        **_keep_line(line, "line_item_id", "unit", "discount", "header_name", *kept),
+        "item_id": line["item"].id if line.get("item") else None,
+        "name": line.get("name") or "",
+        "description": line.get("description") or "",
+        "rate": _num(line["rate"]),
+        "quantity": _num(line["quantity"]),
+        "tax_id": line["tax"].id if line.get("tax") else "",
+        "account_id": line["account"].id if line.get("account") else None,
+    }
+
+
+def _sales_amounts(lines: list[dict]) -> list[Decimal]:
+    amounts = _line_amounts(lines)
+    if any(not (line.get("name") or line.get("description") or line.get("item")) for line in lines):
+        raise InputError(t("Jede Position braucht Artikel, Bezeichnung oder Text"))
+    return amounts
+
+
 def _preview(form: FormSpec, values: dict, extra: list[tuple[str, str]]) -> tuple[tuple[str, str], ...]:
     shown = [(f.label, write_field(f, values.get(f.key))) for f in form.fields if values.get(f.key) not in (None, "")]
     return tuple(shown + extra)
@@ -804,7 +935,7 @@ def _table(form: FormSpec, lines: list[dict]) -> tuple[tuple[str, ...], ...]:
     head = tuple(f.label for f in used)
     rows = [tuple(write_field(f, line.get(f.key)) for f in used) for line in lines]
     hidden = {}  # what a line carries along without a field for it
-    if form.key in ("invoice", "journal"):
+    if form.key in ("invoice", "estimate", "journal"):
         hidden[t("Tags")] = [_tag_text(line) for line in lines]
     if form.key == "journal":
         hidden[t("Kontakt")] = [str((line.get("_line") or {}).get("customer_name") or "") for line in lines]
@@ -828,6 +959,8 @@ class _Draft:
     extra: list[tuple[str, str]]
     search: Search | None = None
     notes: tuple[str, ...] = ()
+    params: dict = field(default_factory=dict)
+    source: Source | None = None
 
 
 def _near(day: date, days: int) -> dict:
@@ -1085,6 +1218,15 @@ def _sums(net: Decimal, tax: Decimal, total: Decimal, currency: Choice, rate: De
     return out
 
 
+def _sums_with(charges: list[tuple[str, str]], *sums) -> tuple[list[tuple[str, str]], list[str]]:
+    """The sums for the preview and a note. With a discount only the sum of the lines is known here."""
+    if not charges:
+        return _sums(*sums), []
+    _net, _tax, total, currency = sums[:4]
+    shown = [(t("Summe der Zeilen"), f"{show_amount(total)} {currency.label}"), *charges]
+    return shown, [t("Die Endsumme rechnet Zoho, hier fehlt noch: {}", ", ".join(label for label, _ in charges))]
+
+
 def _line_amounts(lines: list[dict]) -> list[Decimal]:
     if not lines:
         raise InputError(t("Mindestens eine Position erfassen"))
@@ -1174,28 +1316,148 @@ def _bill(form: FormSpec, values: dict, lines: list[dict], masters: Masters, old
     )
 
 
-def _invoice(form: FormSpec, values: dict, lines: list[dict], masters: Masters, old: dict | None) -> _Draft:
+def _same_document(module: str, customer: Choice, number: str | None, day: date, total: Decimal, dead: str) -> Search:
+    """Quotes or invoices of this customer with the same number, or with the same total on the same day."""
+    name = MODULES[module].name_field
+
+    def same(row: dict) -> bool:
+        if row.get("status") == dead:
+            return False
+        return same_text(row.get(name), number) or (_within(row, day, 0) and _same_amount(row, "total", total))
+
+    return Search(
+        module,
+        module,
+        {"customer_id": customer.id},
+        same,
+        lambda r: t(
+            "{} vom {} über {} {} ({})",
+            r.get(name),
+            show_date(r.get("date")),
+            show_amount(r.get("total")),
+            r.get("currency_code"),
+            show(r.get("status"), "status"),
+        ),
+    )
+
+
+def _estimate(form: FormSpec, values: dict, lines: list[dict], masters: Masters, old: dict | None) -> _Draft:
     currency, rate = _money(values, masters)
-    amounts = _line_amounts(lines)
-    if any(not (line.get("name") or line.get("description") or line.get("item")) for line in lines):
-        raise InputError(t("Jede Position braucht Artikel, Bezeichnung oder Text"))
+    amounts = _sales_amounts(lines)
     gross, net, tax, total = _taxes(values, lines, amounts)
-    customer, number, day, due = values["customer"], values.get("invoice_number"), values["date"], _due(values)
-    standing, standing_back, shown, notes = ({}, {}, [], []) if old else _from_last(form, values, lines)
+    customer, number, day = values["customer"], values.get("estimate_number"), values["date"]
+    until, project = values.get("expiry_date"), values.get("project")
+    if until and until < day:
+        raise InputError(t("Gültig bis liegt vor dem Datum"))
+    persons = [
+        {k: p[k] for k in ("contact_person_id", "communication_preference") if p.get(k)}
+        for p in (old or {}).get("contact_persons_associated") or []
+    ]
+    empty = "" if old else None
     body = {
-        **standing,
         **_keep(
             old,
             "template_id",
             "contact_persons",
             "salesperson_id",
-            "discount",
-            "discount_type",
-            "is_discount_before_tax",
-            "shipping_charge",
-            "adjustment",
-            "adjustment_description",
+            "salesperson_name",
+            "location_id",
+            "accept_retainer",
+            "retainer_percentage",
+            *TOGETHER,
         ),
+        "contact_persons_associated": persons or None,
+        "tags": _tags(old or {}),
+        "customer_id": customer.id,
+        "estimate_number": number or None,
+        "date": day.isoformat(),
+        "expiry_date": until.isoformat() if until else empty,
+        "currency_id": currency.id,
+        "exchange_rate": _num(rate),
+        "is_inclusive_tax": gross,
+        "reference_number": values.get("reference_number") or "",
+        "subject_content": values.get("subject_content") or empty,
+        "project_id": project.id if project else empty,
+        "notes": values.get("notes") or "",
+        "terms": values.get("terms") or empty,
+        "line_items": [_clean(_sales_line(line, "project_id")) for line in lines],
+    }
+    charges = _charges(body, lines)
+    shown, notes = _sums_with(charges, net, tax, total, currency, rate, masters)
+    expect = {
+        "customer_id": customer.id,
+        "estimate_number": number,
+        "date": day.isoformat(),
+        "expiry_date": until.isoformat() if until else empty,
+        "currency_id": currency.id,
+        "line_items": [{"rate": line["rate"], "quantity": line["quantity"]} for line in lines],
+        **{k: values[k] for k in ("subject_content", "terms") if values.get(k)},
+        **({} if charges else _expected_sum(gross, tax, net, total)),
+    }
+    if not old:
+        notes.append(t("Das Angebot wird als Entwurf angelegt und nicht verschickt."))
+    elif old.get("status") not in ("draft", None):
+        notes.append(t("Der Kunde kennt vielleicht den bisherigen Stand: {}", show(old["status"], "status")))
+    # a number of one's own is refused while Zoho counts, unless this is said
+    own_number = number and number != (old or {}).get("estimate_number")
+    return _Draft(
+        _clean(body),
+        _clean(expect),
+        shown,
+        _same_document("estimates", customer, number, day, total, "declined"),
+        tuple(notes),
+        {"ignore_auto_number_generation": "true"} if own_number else {},
+    )
+
+
+def _behind(values: dict, lines: list[dict]) -> tuple[dict, dict, list[tuple[str, str]], list[str], Source | None]:
+    """Of the quote behind an invoice: what goes along, what must be read back, preview, notes and what to watch."""
+    quote = values.get("_estimate")
+    if not quote:
+        return {}, {}, [], [], None
+    record, customer = quote["record"], values["customer"]
+    number, status = str(record.get("estimate_number") or ""), show(record.get("status"), "status")
+    if customer.id != str(record.get("customer_id")):
+        raise InputError(t("Angebot {} gehört zu {}, der Kunde muss bleiben", number, record.get("customer_name")))
+    body = {k: record[k] for k in (*TOGETHER, "salesperson_id", "salesperson_name") if record.get(k) not in (None, "")}
+    body["invoiced_estimate_id"] = str(record["estimate_id"])
+    worth, notes = f"{show_amount(record.get('total'))} {record.get('currency_code') or ''}".strip(), []
+    if record.get("status") != "accepted":
+        notes.append(t("Angebot {} ist nicht als angenommen markiert, sein Status: {}", number, status))
+    same = _worth(values, lines) == quote["worth"]
+    if not same:
+        notes.append(t("Die Positionen weichen von Angebot {} über {} ab", number, worth))
+    texts = [
+        f.label for f in FORMS["invoice"].fields if values.get(f.key) and values[f.key] == quote["texts"].get(f.key)
+    ]
+    if texts:
+        notes.append(t("Steht noch wie in {}: {}", number, ", ".join(texts)))
+    if left := [str(f.get("label") or "") for f in record.get("custom_fields") or [] if f.get("value")]:
+        notes.append(t("Nicht übernommen: {}", ", ".join(left)))
+
+    def invoiced(found) -> str:
+        return (
+            ""
+            if found == "invoiced"
+            else t("{} erwartet, {} gefunden", show("invoiced", "status"), show(found, "status") or t("leer"))
+        )
+
+    source = Source(target_of(MODULES["estimates"]), record, {"status": invoiced}, t("Angebot {}", number))
+    expect = {"total": to_decimal(record.get("total"))} if same and record.get("total") is not None else {}
+    return body, expect, [(t("Angebot"), f"{number}, {worth}, {status}")], notes, source
+
+
+def _invoice(form: FormSpec, values: dict, lines: list[dict], masters: Masters, old: dict | None) -> _Draft:
+    currency, rate = _money(values, masters)
+    amounts = _sales_amounts(lines)
+    gross, net, tax, total = _taxes(values, lines, amounts)
+    customer, number, day, due = values["customer"], values.get("invoice_number"), values["date"], _due(values)
+    standing, standing_back, shown, notes = ({}, {}, [], []) if old else _from_last(form, values, lines)
+    offered, offered_back, offer, more, source = ({}, {}, [], [], None) if old else _behind(values, lines)
+    body = {
+        **standing,
+        **offered,
+        **_keep(old, "template_id", "contact_persons", "salesperson_id", "invoiced_estimate_id", *TOGETHER),
         "customer_id": customer.id,
         "date": day.isoformat(),
         "due_date": due.isoformat(),
@@ -1210,23 +1472,7 @@ def _invoice(form: FormSpec, values: dict, lines: list[dict], masters: Masters, 
         "line_items": [
             _clean(
                 {
-                    **_keep_line(
-                        line,
-                        "line_item_id",
-                        "time_entry_ids",
-                        "expense_id",
-                        "unit",
-                        "discount",
-                        "header_name",
-                        "salesorder_item_id",
-                    ),
-                    "item_id": line["item"].id if line.get("item") else None,
-                    "name": line.get("name") or "",
-                    "description": line.get("description") or "",
-                    "rate": _num(line["rate"]),
-                    "quantity": _num(line["quantity"]),
-                    "tax_id": line["tax"].id if line.get("tax") else "",
-                    "account_id": line["account"].id if line.get("account") else None,
+                    **_sales_line(line, "time_entry_ids", "expense_id", "salesorder_item_id"),
                     "project_id": line["project"].id
                     if line.get("project")
                     else ("" if (line.get("_line") or {}).get("project_id") else None),
@@ -1235,6 +1481,8 @@ def _invoice(form: FormSpec, values: dict, lines: list[dict], masters: Masters, 
             for line in lines
         ],
     }
+    charges = _charges(body, lines)
+    sums, later = _sums_with(charges, net, tax, total, currency, rate, masters)
     expect = {
         "customer_id": customer.id,
         "invoice_number": number,
@@ -1248,36 +1496,18 @@ def _invoice(form: FormSpec, values: dict, lines: list[dict], masters: Masters, 
         ],
         **({"terms": values["terms"]} if values.get("terms") else {}),
         **standing_back,
+        **({} if charges else _expected_sum(gross, tax, net, total)),
+        **offered_back,
     }
-    if not any(k in body for k in ("discount", "shipping_charge", "adjustment")):
-        expect.update(_expected_sum(gross, tax, net, total))
-
-    def same(row: dict) -> bool:
-        if row.get("status") == "void":
-            return False
-        return same_text(row.get("invoice_number"), number) or (
-            _within(row, day, 0) and _same_amount(row, "total", total)
-        )
-
+    if not old:
+        notes = [t("Die Rechnung wird als Entwurf angelegt und nicht verschickt."), *more, *notes]
     return _Draft(
         _clean(body),
         _clean(expect),
-        _sums(net, tax, total, currency, rate, masters) + shown,
-        Search(
-            "invoices",
-            "invoices",
-            {"customer_id": customer.id},
-            same,
-            lambda r: t(
-                "{} vom {} über {} {} ({})",
-                r.get("invoice_number"),
-                show_date(r.get("date")),
-                show_amount(r.get("total")),
-                r.get("currency_code"),
-                show(r.get("status"), "status"),
-            ),
-        ),
-        () if old else (t("Die Rechnung wird als Entwurf angelegt und nicht verschickt."), *notes),
+        [*offer, *sums, *shown],
+        _same_document("invoices", customer, number, day, total, "void"),
+        (*notes, *later),
+        source=source,
     )
 
 
@@ -1437,7 +1667,9 @@ def _journal(form: FormSpec, values: dict, lines: list[dict], masters: Masters, 
                 r.get("reference_number") or t("ohne Referenz"),
             ),
         ),
-        (*_from_month(form, values, lines), t("Ein Journal ist sofort gebucht, Zoho legt keinen Entwurf an.")),
+        ()
+        if old
+        else (*_from_month(form, values, lines), t("Ein Journal ist sofort gebucht, Zoho legt keinen Entwurf an.")),
     )
 
 
@@ -1571,6 +1803,7 @@ BUILDERS: dict[str, Callable[..., _Draft]] = {
     "bill": _bill,
     "vendorpayment": _payment,
     "invoice": _invoice,
+    "estimate": _estimate,
     "customerpayment": _payment,
     "journal": _journal,
     "transfer": _transfer,
@@ -1604,7 +1837,7 @@ def build(
         return Plan(
             company.key,
             t("{} anlegen", form.title),
-            Request("POST", module.path, module.product, body=draft.body),
+            Request("POST", module.path, module.product, draft.params, draft.body),
             preview,
             _table(form, lines),
             target_of(module),
@@ -1612,6 +1845,7 @@ def build(
             search=draft.search,
             notes=(*draft.notes, *after),
             then=step,
+            source=draft.source,
         )
     record_id = str(old[module.id_field])
     was, was_lines = load(form, old, masters)
@@ -1625,14 +1859,14 @@ def build(
     return Plan(
         company.key,
         t("{} ändern", form.title),
-        Request("PUT", f"{module.path}/{record_id}", module.product, body=draft.body),
+        Request("PUT", f"{module.path}/{record_id}", module.product, draft.params, draft.body),
         (*preview, *changed),
         _table(form, lines),
         target_of(module),
         record_id,
         draft.expect,
         old,
-        notes=(t("Die Änderung ersetzt den ganzen Datensatz in Zoho."), *after),
+        notes=(t("Die Änderung ersetzt den ganzen Datensatz in Zoho."), *draft.notes, *after),
         then=step,
     )
 

@@ -113,7 +113,7 @@ class FieldSet:
         if spec.key == "currency" and value != old and isinstance(old, Choice):
             self.values.pop("exchange_rate", None)  # the rate belonged to the old currency
         if spec.key == "customer" and value != old:
-            for name in ("_terms", "_standing"):  # taken from the invoices of the old customer
+            for name in ("_terms", "_standing", "project"):  # taken from the old customer
                 self.values.pop(name, None)
         self.follow(spec.key)
 
@@ -392,6 +392,8 @@ class FormScreen(FieldsMixin, BaseScreen):
     def fetch_template(self) -> None:
         """Once per contact, and only while there are no lines the person entered."""
         doc = self.form.key if self.form.key in ("bill", "invoice") and not self.old else ""
+        if "_estimate" in self.set_.values:  # the lines are those of the quote
+            return
         who = self.set_.values.get("vendor" if doc == "bill" else "customer") if doc else None
         if who is None or who.id == self.template_for or self.working:
             return

@@ -1,4 +1,4 @@
-"""Invoices and reminders by mail. Zoho writes and sends the mail, here it is only read, checked and released."""
+"""Invoices, quotes and reminders by mail. Zoho writes and sends it, here it is only read, checked and released."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from .config import Company
 from .forms import FormField, FormSpec, _need, target_of, write_field
 from .i18n import t
 from .modules import Module
-from .values import InputError, days_until, find_mails, show_amount, show_date, show_days, unpaid
+from .values import InputError, days_until, find_mails, show, show_amount, show_date, show_days, unpaid
 from .writes import Plan
 
 MAIL = FormSpec(
@@ -28,7 +28,7 @@ MAIL = FormSpec(
 )
 REMINDER = FormSpec("reminder", "Zahlungserinnerung", "invoices", MAIL.fields[:3], editable=False)
 LETTERS = {form.key: form for form in (MAIL, REMINDER)}
-PATHS = {"mail": "email", "reminder": "paymentreminder"}  # under the invoice, to read as well as to send
+PATHS = {"mail": "email", "reminder": "paymentreminder"}  # under the record, to read as well as to send
 RECENT = 7  # days in which a second reminder is worth a warning
 
 
@@ -75,15 +75,22 @@ def plain(html: str) -> str:
     return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
 
 
+def draft_in(answer: dict) -> dict:
+    """The mail in Zoho's answer. For invoices it is under "data", for quotes it is documented without."""
+    return answer.get("data") or answer
+
+
+def _sendable(record: dict) -> list[dict]:
+    return [d for d in record.get("documents") or [] if d.get("can_send_in_mail", True) is not False]
+
+
 def files_of(record: dict) -> list[str]:
-    """The files of the invoice that Zoho may send along."""
-    return [
-        str(d.get("file_name")) for d in record.get("documents") or [] if d.get("can_send_in_mail", True) is not False
-    ]
+    """The files of the record that Zoho may send along."""
+    return [str(d.get("file_name")) for d in _sendable(record)]
 
 
 def people(draft: dict) -> list[tuple[str, str]]:
-    """Addresses that Zoho offers for this invoice, with their names."""
+    """Addresses that Zoho offers for this mail, with their names."""
     found = {}
     for person in [*(draft.get("to_contacts") or []), *(draft.get("cc_mails_list") or [])]:
         if mail := person.get("email"):
@@ -117,7 +124,7 @@ def _letter(form: FormSpec, module: Module, record: dict, draft: dict, values: d
         (t("Absender"), _sender(draft)),
         *([(t("Blindkopie laut Zoho"), str(hidden))] if hidden else []),
         (t("Anhänge"), ", ".join(parts["attached"]) or t("keine")),
-        (t("Rechnung"), f"{record.get(module.name_field)}, {record.get('customer_name')}"),
+        (module.single, f"{record.get(module.name_field)}, {record.get('customer_name')}"),
         *parts["facts"],
     ]
     return Plan(
@@ -133,6 +140,7 @@ def _letter(form: FormSpec, module: Module, record: dict, draft: dict, values: d
                 "cc_mail_ids": list(values.get("cc") or ()),
                 "subject": values["subject"],
                 "body": draft["body"],
+                **parts.get("body", {}),
             },
         ),
         tuple(preview),
@@ -147,7 +155,7 @@ def _letter(form: FormSpec, module: Module, record: dict, draft: dict, values: d
 
 
 def _pdf(draft: dict) -> list[str]:
-    return [str(draft.get("file_name") or t("PDF der Rechnung"))] if draft.get("attach_pdf", True) else []
+    return [str(draft.get("file_name") or "PDF")] if draft.get("attach_pdf", True) else []
 
 
 def _money(record: dict, name: str) -> str:
@@ -159,6 +167,7 @@ def letter_plan(form: FormSpec, *what) -> Plan:
 
 
 def mail_plan(module: Module, record: dict, draft: dict, values: dict, company: Company) -> Plan:
+    quote = module.key == "estimates"
     if record.get("status") == "void":
         raise InputError(t("Eine stornierte Rechnung wird nicht versendet"))
     if not draft.get("body"):
@@ -167,18 +176,36 @@ def mail_plan(module: Module, record: dict, draft: dict, values: dict, company: 
     names = files_of(record)
     with_files = values["files"] == "true"
     if with_files and not names:
-        raise InputError(t("Diese Rechnung hat keine Belege zum Mitsenden"))
+        raise InputError(t("Hier hängen keine Belege zum Mitsenden"))
     before, attached, notes = bool(record.get("is_emailed")), _pdf(draft), []
     if not attached:
         notes.append(t("Nach der Einstellung in Zoho hängt kein PDF an dieser Mail."))
-    if record.get("status") == "draft":
+    waiting = record.get("status") == "draft"
+    if waiting and quote:
+        notes.append(t("Das Angebot ist noch ein Entwurf. Mit dem Versand gilt es als versendet."))
+    elif waiting:
         notes.append(t("Die Rechnung ist noch ein Entwurf. Mit dem Versand wird sie gültig und zählt in den Büchern."))
+    if quote and (days_until(record.get("expiry_date")) or 0) < 0:
+        notes.append(t("Das Angebot galt nur bis {}.", show_date(record["expiry_date"])))
+    if quote and record.get("status") in ("accepted", "declined", "invoiced"):
+        notes.append(t("Der Status des Angebots ist schon: {}", show(record["status"], "status")))
     if before:
-        notes.append(t("Diese Rechnung ging schon einmal per Mail hinaus."))
+        notes.append(t("{} {} ging schon einmal per Mail hinaus.", module.single, record.get(module.name_field)))
 
     def released(found) -> str:
-        return t("die Rechnung ist noch ein Entwurf") if found == "draft" else ""
+        return t("noch ein Entwurf") if found == "draft" else ""
 
+    # after an earlier mail the record says the same whether this one went out or not
+    expect = {} if before else {"is_emailed": True, "status": released}
+    if quote:  # is_emailed is not documented for quotes, only what the record names can be checked
+        expect = {k: v for k, v in expect.items() if (waiting if k == "status" else k in record)}
+        ids = [str(d["document_id"]) for d in _sendable(record) if d.get("document_id")]
+        files = {"body": {"mail_documents": ids if with_files else []}}
+        until = record.get("expiry_date")
+        limit = [(t("Gültig bis"), show_date(until))] if until else []
+    else:
+        files = {"params": {"send_attachment": values["files"]}}
+        limit = [(t("Fällig"), show_date(record.get("due_date")))]
     return _letter(
         MAIL,
         module,
@@ -187,12 +214,11 @@ def mail_plan(module: Module, record: dict, draft: dict, values: dict, company: 
         values,
         company,
         action=t("{} per Mail senden", module.single),
-        params={"send_attachment": values["files"]},
         attached=attached + (names if with_files else []),
-        facts=((t("Gesamt"), _money(record, "total")), (t("Fällig"), show_date(record.get("due_date")))),
-        # after an earlier mail the record says the same whether this one went out or not
-        expect={} if before else {"is_emailed": True, "status": released},
+        facts=((t("Gesamt"), _money(record, "total")), *limit),
+        expect=expect,
         notes=notes,
+        **files,
     )
 
 

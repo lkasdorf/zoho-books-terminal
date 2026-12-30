@@ -114,7 +114,7 @@ chafa -f symbols --symbols half -s 48x24 logo.png > muster.ans
 
 Die Ersatztasten sind für Terminals gedacht, die eine Funktionstaste selbst brauchen. Windows Terminal schaltet zum Beispiel mit F11 auf Vollbild.
 
-**Codes vor den Zeilen:** `2` Ändern, `3` Kopieren, `4` Löschen, `5` Anzeigen, `6` Kontoübersicht (nur bei Kunden und Lieferanten), `7` Mail senden (nur bei Rechnungen), `8` Belege, `9` Erinnern (nur bei offenen Rechnungen), `N` für den nächsten Monat anlegen (nur bei Journalen), `X` Markieren. Mehrere Zeilen lassen sich vorbelegen, Enter arbeitet sie von oben ab. Summen und Export nehmen nur die markierten Zeilen, wenn es welche gibt. Stornierte Belege zählen in den Summen nicht mit.
+**Codes vor den Zeilen:** `2` Ändern, `3` Kopieren, `4` Löschen, `5` Anzeigen, `6` Kontoübersicht (nur bei Kunden und Lieferanten), `7` Mail senden (nur bei Rechnungen und Angeboten), `8` Belege, `9` Erinnern (nur bei offenen Rechnungen), `N` für den nächsten Monat anlegen (nur bei Journalen), `R` in Rechnung umwandeln (nur bei Angeboten), `X` Markieren. Mehrere Zeilen lassen sich vorbelegen, Enter arbeitet sie von oben ab. Summen und Export nehmen nur die markierten Zeilen, wenn es welche gibt. Stornierte Belege zählen in den Summen nicht mit.
 
 **Eingaben:** Datum als `h` (heute), `g` (gestern), `+7`, `-3`, `25`, `2512` oder `25.12.26`. Beträge als `1.234,56` oder `1234.56`, auch als Rechnung (`700*0,95`). `1.234` wird abgelehnt, weil es zwei Bedeutungen hat.
 
@@ -137,7 +137,7 @@ Eingaben gehen in beiden Sprachen gleich, bei `05/06/26` steht immer der Tag vor
 
 | Bereich | Ansehen | Erfassen | Ändern | Löschen |
 |---|---|---|---|---|
-| Rechnungen, Eingangsrechnungen, Ausgaben, Journale | ja | ja | ja | ja |
+| Rechnungen, Angebote, Eingangsrechnungen, Ausgaben, Journale | ja | ja | ja | ja |
 | Kunden, Lieferanten | ja | ja | ja | ja |
 | Zahlungseingänge und Zahlungsausgänge | ja | ja | nein, löschen und neu erfassen | ja |
 | Umbuchungen zwischen Geldkonten | ja | ja | nein, in Zoho selbst | nein, in Zoho selbst |
@@ -168,15 +168,21 @@ Es zählen die Rechnungen, deren letzte Zahlung im Zeitraum liegt, zuerst die le
 
 **Fehlende Belege (2.10):** alle Ausgaben und Eingangsrechnungen, an denen in Zoho keine Datei hängt, das Neueste oben. Stornierte Rechnungen fehlen. Die Liste beginnt mit den letzten 12 Monaten, F7 ändert den Zeitraum, wählt eine Seite oder sortiert nach Konto. F10 oder der Code `8` fragt gleich nach der Datei, danach verschwindet die Zeile. Ist inzwischen ein Beleg da, zeigt das Programm ihn, statt nach einem neuen zu fragen. Ob eine Buchung überhaupt einen Beleg braucht, etwa eine Bankgebühr, weiß das Programm nicht. Journale, Zahlungen und Auslagen aus Zoho Expense stehen nicht in der Liste. Sie kostet je 200 Buchungen des Zeitraums einen Zoho-Abruf.
 
-F9 zeigt zu jedem Datensatz, was mit ihm möglich ist. Dazu gehören Statuswechsel (zum Beispiel Stornieren oder ein Angebot als angenommen markieren), die Zahlung zu einer offenen Rechnung, Belege, das PDF einer Rechnung, ihr Versand per Mail und die Zahlungserinnerung.
+F9 zeigt zu jedem Datensatz, was mit ihm möglich ist. Dazu gehören Statuswechsel (zum Beispiel Stornieren oder ein Angebot als angenommen markieren), die Zahlung zu einer offenen Rechnung, die Umwandlung eines Angebots in eine Rechnung, Belege, das PDF einer Rechnung oder eines Angebots, der Versand per Mail und die Zahlungserinnerung.
 
 **Rechnung per Mail (Code `7` in der Liste 1.1, oder F9):** Zoho bereitet die Mail nach seiner Vorlage vor und versendet sie auch. Das Programm zeigt Empfänger, Kopie, Betreff und Text. Empfänger, Kopie und Betreff lassen sich ändern, F4 bietet die Ansprechpartner des Kunden an. Der Text kommt immer aus der Vorlage in Zoho. „Belege mitsenden“ schickt die Dateien mit, die an der Rechnung hängen, vorbelegt mit der Einstellung der Rechnung in Zoho. Die Vorschau nennt auch Absender und Anhänge, das Bestätigungswort ist `MUSTER SENDEN`. Im Lesemodus geht alles bis zur Vorschau. Ein Entwurf wird mit dem Versand gültig, die Vorschau warnt davor. Danach prüft das Programm, ob Zoho die Rechnung als versendet führt. Ging sie schon früher per Mail hinaus, beweist das nichts, dann zählt nur die Antwort von Zoho.
+
+**Angebot per Mail (Code `7` in der Liste 1.2, oder F9):** läuft wie der Versand einer Rechnung. Ein Entwurf gilt danach als versendet, gebucht wird nichts. Die Vorschau nennt den letzten Tag des Angebots und warnt, wenn er vorbei ist oder das Angebot schon angenommen, abgelehnt oder abgerechnet ist.
 
 **Zahlungserinnerung (Code `9` in den Listen 3.4 und 1.1, oder F9):** geht nur bei offenen Rechnungen und läuft wie der Versand einer Rechnung, mit eigener Vorlage in Zoho, Vorschau und dem Wort `MUSTER SENDEN`. Mehrere Rechnungen lassen sich mit `9` vorbelegen, jede bekommt ihre eigene Vorschau. Die Vorschau nennt den offenen Betrag, die Tage seit der Fälligkeit und wie oft schon erinnert wurde. Sie warnt, wenn die Rechnung noch nicht überfällig ist, wenn die letzte Erinnerung weniger als eine Woche her ist und wenn Zoho von selbst wieder erinnern wird. Danach prüft das Programm, ob Zoho eine Erinnerung mehr zählt.
 
 Eine neue Eingangsrechnung beginnt mit den Zeilen der letzten Rechnung des Lieferanten. Nur die Preise sind einzutragen, die Zeile über den Positionen nennt die Vorlage. Die Fälligkeit kommt aus dem Zahlungsziel. Im Feld „Beleg“ steht der Pfad der Datei, angehängt wird sie nach der Buchung in einem zweiten Schritt.
 
 Eine neue Rechnung beginnt genauso mit der letzten des Kunden: Positionen mit Projekt und Tags, Währung, Betreff, Notiz, Bedingungen und PDF-Vorlage. Preise und Kurs der alten Rechnung bleiben weg. Zusatzfelder kommen nur mit, wenn sie auf den letzten beiden Rechnungen gleich waren, eine Prüfnummer also nicht. Die Vorschau nennt, was nicht übernommen wurde, und auch, was noch wie in der letzten Rechnung dasteht, obwohl es dort neu war, etwa der Monat im Betreff. Erfasste Zeiten rechnet nur Zoho selbst ab.
+
+**Angebote (Liste 1.2):** Ein neues Angebot entsteht als Entwurf. Bleibt die Nummer leer, vergibt Zoho sie, ohne „Gültig bis“ hat das Angebot keine Frist. Wird ein Angebot geändert, das kein Entwurf mehr ist, erinnert die Vorschau daran, dass der Kunde den bisherigen Stand vielleicht kennt. Sind in Zoho Rabatt, Versandkosten oder eine Anpassung eingetragen, zeigt die Vorschau die Summe der Zeilen und überlässt die Endsumme Zoho. Diese Werte bleiben beim Ändern erhalten, ändern lassen sie sich nur in Zoho selbst. Das gilt auch für Rechnungen.
+
+**Vom Angebot zur Rechnung (Code `R` in der Liste 1.2, oder F9):** öffnet die Rechnungsmaske mit Zeilen, Preisen, Währung und Betreff des Angebots und dem heutigen Datum. Die Referenz ist die des Angebots, ohne eine solche seine Nummer. Notiz, Bedingungen, PDF-Vorlage und gleich gebliebene Zusatzfelder kommen aus der letzten Rechnung des Kunden. Hat er noch keine, kommen Notiz und Bedingungen aus dem Angebot, und die Vorschau sagt es. Vor dem Buchen lässt sich alles ändern, nur der Kunde nicht. Die Vorschau warnt, wenn das Angebot nicht als angenommen markiert ist und wenn die Zeilen davon abweichen. Zoho legt die Rechnung als Entwurf an und führt das ganze Angebot als abgerechnet, auch wenn nur ein Teil davon berechnet wird. Danach prüft das Programm beides. Umwandeln lässt sich ein Angebot nur einmal.
 
 **Journale für den nächsten Monat (Code `N` in der Liste 4.1, oder F9):** `N` vor alle Journale setzen, die im neuen Monat wieder gebucht werden, dann Enter. Das Programm fragt einmal nach dem Monat und öffnet danach jedes Journal ausgefüllt, mit eigener Vorschau und Bestätigung. F12 lässt eines aus und geht zum nächsten. Das Monatsende bleibt Monatsende, sonst bleibt der Tag. In Referenz, Notiz und Zeilentexten rückt der Monat mit, etwa `November 26`, `11/2026` oder `2026-11`. Volle Daten und andere Monate bleiben stehen, die Vorschau nennt die Felder, in denen noch einer vorkommt.
 

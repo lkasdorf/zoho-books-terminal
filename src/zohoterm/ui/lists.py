@@ -14,9 +14,9 @@ from textual.widgets import DataTable, Static
 
 from ..cashflow import spans
 from ..export import free_path, save
-from ..forms import FORMS, FormSpec, delete_plan, for_month, load, no_change, status_plan
+from ..forms import FORMS, FormSpec, delete_plan, for_month, from_estimate, load, no_change, status_plan
 from ..i18n import language, t
-from ..mail import MAIL, PATHS, REMINDER
+from ..mail import MAIL, PATHS, REMINDER, draft_in
 from ..masters import Choice
 from ..modules import GLOBAL_SEARCH, MODULES, Column, Module, label_of, module_of, parts_of
 from ..months import Month, spoken
@@ -39,6 +39,7 @@ CODES = {
     "8": "Belege",
     "9": "Erinnern",
     "N": "Nächster Monat",
+    "R": "In Rechnung umwandeln",
 }
 ACCOUNTS = {"vendors": "vendoraccount", "customers": "customeraccount"}
 
@@ -107,13 +108,21 @@ class RecordActions:
             after(None)
         elif code == "7" and module.mail:
             self.write_mail(module, row, after)
-        elif code == "9" and module.mail and unpaid(row):
+        elif code == "9" and module.key == "invoices" and unpaid(row):
             self.write_mail(module, row, after, REMINDER)
         elif code == "9":
             self.say(t("Erinnern lässt sich nur an offene Rechnungen"), "warn")
             after(None)
         elif code == "7":
-            self.say(t("Per Mail gehen von hier nur Rechnungen hinaus"), "warn")
+            self.say(t("Per Mail gehen von hier nur Rechnungen und Angebote hinaus"), "warn")
+            after(None)
+        elif code == "R" and module.key == "estimates" and row.get("status") == "invoiced":
+            self.say(t("Angebot {} ist schon abgerechnet", row.get("estimate_number")), "warn")
+            after(None)
+        elif code == "R" and module.key == "estimates":
+            self.to_invoice(module, row, after)
+        elif code == "R":
+            self.say(t("In eine Rechnung umwandeln lassen sich nur Angebote"), "warn")
             after(None)
         elif code == "N" and module.key != "journals":
             self.say(t("Für den nächsten Monat anlegen lassen sich nur Journale"), "warn")
@@ -175,13 +184,35 @@ class RecordActions:
 
         self.job(prepare, ready, t("Auswahllisten werden geladen ..."))
 
+    def to_invoice(self, module: Module, row: dict, after: Callable) -> None:
+        """The invoice form with this quote in it."""
+        session = self.session
+
+        def prepare() -> tuple[dict, tuple[dict, list[dict]]]:
+            record = load_record(session, module, row)
+            before = session.masters.last("invoice", str(record.get("customer_id")), 2)
+            return record, from_estimate(record, before, session.masters)
+
+        def ready(found: tuple[dict, tuple[dict, list[dict]]]) -> None:
+            record, (values, lines) = found
+            origin = t(
+                "nach {} vom {} über {} {}",
+                record.get("estimate_number"),
+                show_date(record.get("date")),
+                show_amount(record.get("total")),
+                record.get("currency_code") or "",
+            )
+            self.app.push_screen(FormScreen("invoice", values, lines, origin=origin), after)
+
+        self.job(prepare, ready, t("Auswahllisten werden geladen ..."))
+
     def write_mail(self, module: Module, row: dict, after: Callable, form: FormSpec = MAIL) -> None:
         """The mail as Zoho has prepared it, to be checked and sent."""
 
         def fetch() -> tuple[dict, dict]:
             record = load_record(self.session, module, row)
             path = f"{module.path}/{row[module.id_field]}/{PATHS[form.key]}"
-            return record, self.session.client.get(path, product=module.product).get("data") or {}
+            return record, draft_in(self.session.client.get(path, product=module.product))
 
         self.job(
             fetch,
@@ -277,7 +308,9 @@ class RecordActions:
             out.append(("pdf", "PDF speichern"))
         if module.mail and row.get("status") != "void":
             out.append(("7", t(CODES["7"])))
-        if module.mail and (unpaid(row) or not row):  # without a row: what the list can do at all
+        if module.key == "estimates" and row.get("status") != "invoiced":
+            out.append(("R", t(CODES["R"])))
+        if module.key == "invoices" and (unpaid(row) or not row):  # without a row: what the list can do at all
             out.append(("9", t("Zahlungserinnerung senden")))
         if module.deletable:
             out.append(("4", t("Löschen")))

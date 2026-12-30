@@ -5,7 +5,17 @@ from decimal import Decimal
 
 import pytest
 
-from zohoterm.forms import FORMS, build, follow_up, for_month, load, read_field, template, write_field
+from zohoterm.forms import (
+    FORMS,
+    build,
+    follow_up,
+    for_month,
+    from_estimate,
+    load,
+    read_field,
+    template,
+    write_field,
+)
 from zohoterm.masters import own_name
 from zohoterm.modules import MODULES
 from zohoterm.months import Month
@@ -79,6 +89,11 @@ CASES = {
     "invoice": (
         {"customer": "Nordlicht", "date": "1.6.26", "due_date": "+30"},
         ({"item": "Schulungstag", "quantity": "2"}, {"description": "Reise", "rate": "120,50", "account": "4000"}),
+    ),
+    "estimate": (
+        {"customer": "Nordlicht", "date": "1.6.26", "expiry_date": "30.6.26", "project": "Leuchtturm"}
+        | {"subject_content": "Umbau", "tax_mode": "netto", "terms": "Festpreis"},
+        ({"item": "Schulungstag", "quantity": "2"}, {"name": "Reise", "rate": "120,50", "tax": "VAT"}),
     ),
     "customerpayment": (
         {"customer": "Kilima", "date": "12.6.26", "account": "1001", "payment_mode": "Bank Transfer"},
@@ -211,6 +226,13 @@ def test_only_draft_reports_and_only_their_days(writer):
         ),
         ("vendorpayment", CASES["vendorpayment"][0], [{"bill": "SB/4109"}, {"bill": "SB/4109"}], "doppelt"),
         ("vendorpayment", {**CASES["vendorpayment"][0], "amount": "5"}, [{"bill": "SB/4109"}], "gezahlt nur"),
+        (
+            "estimate",
+            {**CASES["estimate"][0], "expiry_date": "31.5.26"},
+            CASES["estimate"][1],
+            "Gültig bis liegt vor dem Datum",
+        ),
+        ("estimate", CASES["estimate"][0], [{"rate": "5"}], "braucht Artikel, Bezeichnung oder Text"),
     ],
 )
 def test_refusals(writer, key, values, lines, message):
@@ -422,6 +444,7 @@ def first(session, key, **wanted):
     [
         ("bill", "bills", {"bill_number": "HI/4114"}, "notes", "Neu"),
         ("invoice", "invoices", {"status": "draft"}, "notes", "Neu"),
+        ("estimate", "estimates", {"estimate_number": "AN-2026-006"}, "notes", "Neu"),
         ("expense", "expenses", {"reference_number": "Q-9004"}, "description", "Neu"),
         ("journal", "journals", {"reference_number": "Abgrenzung 02"}, "notes", "Neu"),
         ("customer", "customers", {"contact_name": "Uferwind AG"}, "city", "Neu"),
@@ -463,6 +486,179 @@ def test_a_copy_is_a_new_record_with_todays_date(writer):
     values["bill_number"] = "HI/neu"
     made = build(FORMS["bill"], values, lines, writer.masters, writer.company)
     assert made.request.method == "POST" and "line_item_id" not in made.request.body["line_items"][0]
+
+
+# --- quotes ---
+
+
+def quote(session, zoho, number="AN-2026-003", **changes) -> dict:
+    """A quote as Zoho sends it, after these changes on its side."""
+    found = next(r for r in zoho.of("muster").table("books", "estimates").values() if r["estimate_number"] == number)
+    found.update(changes)
+    return first(session, "estimates", estimate_number=number)
+
+
+def test_a_quote_is_a_draft_counted_by_zoho(writer, zoho):
+    made = plan(writer, "estimate", *CASES["estimate"])
+    assert "Das Angebot wird als Entwurf angelegt und nicht verschickt." in made.notes
+    assert made.request.params == {} and "estimate_number" not in made.request.body
+    assert dict(made.preview)["Gesamt"] == "1.942,19 USD" and dict(made.preview)["Projekt"] == "Leuchtturm"
+    new = book(writer, made).record
+    assert new["estimate_number"].startswith("AN-AUTO") and new["status"] == "draft"
+    assert new["project"]["project_id"] == "PR1" and new["expiry_date"] == "2026-06-30"
+
+
+def test_a_number_of_ones_own_is_announced(writer, zoho):
+    values, lines = CASES["estimate"]
+    made = plan(writer, "estimate", {**values, "estimate_number": "KV 7"}, lines)
+    assert made.request.params == {"ignore_auto_number_generation": "true"}
+    outcome = book(writer, made)
+    assert outcome.status == BOOKED and outcome.record["estimate_number"] == "KV 7" and not outcome.differences
+    # the same number once more is noticed, for a customer with the same number written another way as well
+    again = plan(writer, "estimate", {**values, "estimate_number": "kv-7", "date": "2.6.26"}, lines)
+    assert ["KV 7" in text for text in writer.gate.review(again).duplicates] == [True]
+
+
+def test_a_quote_without_an_end(writer, zoho):
+    values, lines = CASES["estimate"]
+    made = plan(writer, "estimate", {k: v for k, v in values.items() if k != "expiry_date"}, lines)
+    assert "expiry_date" not in made.request.body and book(writer, made).record["expiry_date"] == ""
+    old = quote(writer, zoho, "AN-2026-006")
+    values, lines = load(FORMS["estimate"], old, writer.masters)
+    del values["expiry_date"], values["project"]
+    made = build(FORMS["estimate"], values, lines, writer.masters, writer.company, old)
+    assert (made.request.body["expiry_date"], made.request.body["project_id"]) == ("", "")
+    outcome = book(writer, made)
+    assert not outcome.differences and outcome.record["expiry_date"] == "" and outcome.record["project"] == {}
+
+
+def test_a_change_of_a_quote_the_customer_has(writer, zoho):
+    for number, known in (
+        ("AN-2026-006", ["Der Kunde kennt vielleicht den bisherigen Stand: versendet"]),
+        ("AN-2026-007", []),
+    ):
+        old = quote(writer, zoho, number)
+        values, lines = load(FORMS["estimate"], old, writer.masters)
+        values["notes"] = "Neu"
+        made = build(FORMS["estimate"], values, lines, writer.masters, writer.company, old)
+        assert [n for n in made.notes if "Kunde kennt" in n] == known
+        assert made.request.params == {}  # the number stays, so nothing is announced
+
+
+def test_a_discount_stays_and_leaves_the_total_to_zoho(writer, zoho):
+    old = quote(writer, zoho, discount="10.00%", is_discount_before_tax=True, shipping_charge=0, adjustment=25.0)
+    old["line_items"][0]["discount"] = "5.00%"
+    values, lines = load(FORMS["estimate"], old, writer.masters)
+    values["notes"] = "Neu"
+    made = build(FORMS["estimate"], values, lines, writer.masters, writer.company, old)
+    shown = dict(made.preview)
+    assert (shown["Rabatt"], shown["Anpassung"], shown["Rabatt in Zeile 1"]) == ("10.00%", "25,00", "5.00%")
+    assert shown["Summe der Zeilen"] == "3.230,00 USD" and "Gesamt" not in shown and "Versandkosten" not in shown
+    assert "Die Endsumme rechnet Zoho, hier fehlt noch: Rabatt, Anpassung, Rabatt in Zeile 1" in made.notes
+    assert made.request.body["discount"] == "10.00%" and "total" not in made.expect
+    assert made.request.body["line_items"][0]["discount"] == "5.00%"
+
+
+def test_a_copy_of_a_quote(writer, zoho):
+    values, lines = load(FORMS["estimate"], quote(writer, zoho), writer.masters, copy=True)
+    assert not {"estimate_number", "expiry_date", "reference_number"} & set(values)
+    assert values["date"].isoformat() == "2026-06-15" and values["project"].label == "Leuchtturm"
+    outcome = book(writer, build(FORMS["estimate"], values, lines, writer.masters, writer.company))
+    assert outcome.status == BOOKED and outcome.record["status"] == "draft"
+    assert outcome.record["line_items"][0]["tags"][0]["tag_name"] == "Bereich"
+
+
+# --- a quote becomes an invoice ---
+
+
+def as_invoice(session, record):
+    """The filled form, and what makes a plan of it."""
+    earlier = session.masters.last("invoice", record["customer_id"], 2)
+    values, lines = from_estimate(record, earlier, session.masters)
+    return values, lines, lambda: build(FORMS["invoice"], values, lines, session.masters, session.company)
+
+
+def test_an_invoice_from_a_quote(writer, zoho):
+    old = quote(writer, zoho)
+    last = writer.masters.last("invoice", "K001")[0]
+    values, lines, make = as_invoice(writer, old)
+    assert values["date"].isoformat() == "2026-06-15" and values["exchange_rate"] == 2500
+    assert values["reference_number"] == "Anfrage 303" and values["subject_content"] == "Umbau der Lagerverwaltung"
+    assert (values["notes"], values["terms"]) == (last["notes"], last["terms"])  # those of an invoice
+    assert not {"invoice_number", "due_date"} & set(values) and lines[1]["project"].label == "Leuchtturm"
+
+    made = make()
+    body = made.request.body
+    assert made.request.path == "invoices" and body["invoiced_estimate_id"] == old["estimate_id"]
+    assert "estimate_id" not in body and all("line_item_id" not in line for line in body["line_items"])
+    assert body["template_id"] == "V1"  # that of the invoices, not that of the quote
+    shown = dict(made.preview)
+    assert shown["Angebot"] == "AN-2026-003, 3.230,00 USD, angenommen" and shown["Bestellnummer"] == "BE-4711"
+    assert not [n for n in made.notes if "AN-2026-003" in n]
+    assert not [n for n in made.notes if n.startswith("Steht noch") and ("Betreff" in n or "Zeile" in n)]
+
+    outcome = book(writer, made)
+    assert outcome.status == BOOKED and not outcome.differences and "stimmt überein" in outcome.check
+    assert outcome.record["total"] == old["total"] and outcome.record["status"] == "draft"
+    assert outcome.record["line_items"][0]["tags"][0]["tag_name"] == "Bereich"
+    assert quote(writer, zoho)["status"] == "invoiced" and len(zoho.writes()) == 1
+    with pytest.raises(InputError, match="AN-2026-003 ist schon abgerechnet"):
+        as_invoice(writer, quote(writer, zoho))
+
+
+def test_a_first_invoice_takes_the_texts_of_the_quote(writer, zoho):
+    old = quote(writer, zoho, "AN-2026-005", reference_number="")
+    values, lines = from_estimate(old, [], writer.masters)
+    assert values["terms"] == old["terms"] and values["reference_number"] == "AN-2026-005"
+    made = build(FORMS["invoice"], values, lines, writer.masters, writer.company)
+    assert "Steht noch wie in AN-2026-005: Notiz, Bedingungen" in made.notes
+    values["notes"] = "Danke"
+    made = build(FORMS["invoice"], values, lines, writer.masters, writer.company)
+    assert "Steht noch wie in AN-2026-005: Bedingungen" in made.notes
+    outcome = book(writer, made)
+    assert not outcome.differences and outcome.record["tax_total"] == old["tax_total"] > 0
+
+
+def test_what_differs_from_the_quote_is_named(writer, zoho):
+    fields = [{"customfield_id": "EF1", "label": "Gewerk", "value": "Lager"}]
+    old = quote(writer, zoho, status="sent", custom_fields=fields)
+    values, lines, make = as_invoice(writer, old)
+    assert "Angebot AN-2026-003 ist nicht als angenommen markiert, sein Status: versendet" in make().notes
+    assert "Nicht übernommen: Gewerk" in make().notes
+    lines[0]["quantity"] = Decimal(12)
+    changed = "Die Positionen weichen von Angebot AN-2026-003 über 3.230,00 USD ab"
+    made = make()
+    assert changed in made.notes and made.expect["total"] == 1790
+    outcome = book(writer, made)  # part of a quote still settles the whole quote
+    assert outcome.status == BOOKED and not outcome.differences
+    values["customer"] = writer.masters.find("customers", "Kilima")
+    with pytest.raises(InputError, match="gehört zu Nordlicht Beratung GmbH, der Kunde muss bleiben"):
+        make()
+
+
+def test_a_discount_of_the_quote_reaches_the_invoice(writer, zoho):
+    old = quote(writer, zoho, discount=130.0, discount_type="entity_level", shipping_charge=40.0, total=3140.0)
+    values, lines, make = as_invoice(writer, old)
+    made = make()
+    assert (made.request.body["discount"], made.request.body["shipping_charge"]) == (130.0, 40.0)
+    assert made.expect["total"] == 3140  # the lines are as offered, so the total has to be too
+    outcome = book(writer, made)
+    assert not outcome.differences and outcome.record["total"] == 3140
+    # with other lines nobody but Zoho knows the total
+    old = quote(writer, zoho, status="accepted")
+    values, lines, make = as_invoice(writer, old)
+    lines.pop()
+    assert "total" not in make().expect
+
+
+def test_an_invoice_made_from_a_quote_keeps_its_link(writer, zoho):
+    values, lines, make = as_invoice(writer, quote(writer, zoho))
+    new = book(writer, make()).record
+    values, lines = load(FORMS["invoice"], new, writer.masters)
+    values["notes"] = "Neu"
+    made = build(FORMS["invoice"], values, lines, writer.masters, writer.company, new)
+    assert made.request.body["invoiced_estimate_id"] == new["invoiced_estimate_id"] and made.source is None
+    assert not book(writer, made).differences
 
 
 # --- a journal for the next month ---

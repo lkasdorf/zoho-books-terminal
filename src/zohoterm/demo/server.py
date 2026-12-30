@@ -6,6 +6,8 @@ It copies what is known about the real one:
 - expenses with dates and filter_by together ignores the dates
 - PUT replaces the record
 - deleting a payment reopens its bills
+- the mail of a quote comes without "data" around it, that of an invoice with it
+- an invoice made with invoiced_estimate_id marks its quote as invoiced
 Faults can be switched on for the tests, see Fault.
 """
 
@@ -166,7 +168,7 @@ class Books:
                         self._fill_payment(path, row)
                     wish, written_off = row.get("status"), row.pop("written_off", "")
                     record = self.create(product, path, row)
-                    if wish and path in ("invoices", "bills"):
+                    if wish and path in ("invoices", "bills", "estimates"):
                         record["status"] = wish
                         self._settle(path, record)
                     if written_off:
@@ -214,6 +216,10 @@ class Books:
 
     def _settle(self, path: str, record: dict) -> None:
         """Status and balance after a payment or a change."""
+        if path == "estimates":
+            if record["status"] in ("sent", "expired"):
+                record["status"] = "expired" if str(record["expiry_date"] or "9") < self.today.isoformat() else "sent"
+            return
         if record.get("status") in ("draft", "void"):
             return
         if record["balance"] <= 0.005:
@@ -278,7 +284,7 @@ class Books:
             "accepted": "accepted",
             "declined": "declined",
         }[action]
-        if path in ("bills", "invoices") and action != "void":
+        if path in ("bills", "invoices", "estimates") and action != "void":
             self._settle(path, record)
         record["last_modified_time"] = self._stamp()
 
@@ -305,6 +311,24 @@ class Books:
             "attach_pdf": True,
             "file_name": f"{number}.pdf",
             "error_list": [],
+        }
+
+    def quote_draft(self, quote: dict) -> dict:
+        """The mail of a quote, with only those fields that Zoho documents for it."""
+        number, company = quote["estimate_number"], COMPANIES[self.company].name
+        persons = self.table("books", "contacts")[quote["customer_id"]]["contact_persons"]
+        until = f"<p>It is valid until {quote['expiry_date']}.</p>" if quote["expiry_date"] else ""
+        return {
+            "subject": f"Estimate {number} from {company}",
+            "body": f"<p>Dear {persons[0]['first_name']} {persons[0]['last_name']},</p><p>Thank you for contacting us. "
+            f"Estimate <b>{number}</b> for {quote['currency_code']} {quote['total']:,.2f} is attached.</p>{until}"
+            f'<p><a href="https://portal.terminal.example/{quote["estimate_id"]}">View estimate</a></p>'
+            f"<p>Regards,<br>{company}</p>",
+            "to_contacts": [{**p, "selected": p["is_primary_contact"]} for p in persons],
+            "from_emails": [{"user_name": company, "email": "demo@terminal.example", "selected": True}],
+            "file_name": f"{number}.pdf",
+            "error_list": [],
+            "customer_id": quote["customer_id"],
         }
 
     def reminder_draft(self, invoice: dict) -> dict:
@@ -342,6 +366,18 @@ class Books:
             self.set_status("invoices", invoice["invoice_id"], "sent")
         invoice["last_modified_time"] = self._stamp()
 
+    def send_quote(self, quote: dict, body: dict) -> None:
+        self._must(body, "to_mail_ids")
+        files = {d["document_id"]: d["file_name"] for d in quote["documents"]}
+        if unknown := [d for d in body.get("mail_documents") or [] if d not in files]:
+            raise Refusal(400, 1002, f"Document {unknown[0]} does not exist.")
+        names = [files[d] for d in body.get("mail_documents") or []]
+        self.mails.append({**body, "estimate_number": quote["estimate_number"], "files": names})
+        quote["is_emailed"] = True
+        if quote["status"] == "draft":
+            self.set_status("estimates", quote["estimate_id"], "sent")
+        quote["last_modified_time"] = self._stamp()
+
     # --- what a stored record looks like ---
 
     def _shape(self, product: str, path: str, body: dict, old: dict | None) -> dict:
@@ -353,6 +389,7 @@ class Books:
             "contacts": self._contact,
             "invoices": self._document,
             "bills": self._document,
+            "estimates": self._estimate,
             "expenses": self._expense,
             "journals": self._journal,
             "vendorpayments": self._payment,
@@ -486,14 +523,13 @@ class Books:
         for row in self.table("books", path).values():
             if row is not old and row[number] == body[number] and row[f"{party}_id"] == body[f"{party}_id"]:
                 raise Refusal(400, 13011, f"{body[number]} has already been used.")
+        quote = self._quote_behind(body) if path == "invoices" and old is None else None
         net, tax = self._lines(body, "rate")
         paid = round(old["total"] - old["balance"], 2) if old else 0.0
         body.update(
             {
                 f"{party}_name": self._name("contacts", body[f"{party}_id"], "contact_name"),
-                "sub_total": net,
-                "tax_total": tax,
-                "total": round(net + tax, 2),
+                **self._total(body, net, tax),
                 "due_date": body.get("due_date") or body["date"],
             }
         )
@@ -507,6 +543,53 @@ class Books:
             body["payment_terms"] = (date.fromisoformat(body["due_date"]) - date.fromisoformat(body["date"])).days
             for name, start in (("reminders_sent", 0), ("last_reminder_sent_date", ""), ("is_emailed", False)):
                 body[name] = (old or body).get(name, start)
+        self._settle(path, body)
+        if quote:
+            quote.update(status="invoiced", last_modified_time=self._stamp())
+        return body
+
+    @staticmethod
+    def _total(body: dict, net: float, tax: float) -> dict:
+        """The sums, with what Zoho takes off or adds for the document as a whole."""
+        taken = str(body.get("discount") or 0)
+        off = net * _num(taken.strip(" %")) / 100 if "%" in taken else _num(taken)
+        if net and body.get("is_discount_before_tax"):
+            tax = round(tax * (1 - off / net), 2)
+        more = _num(body.get("shipping_charge")) + _num(body.get("adjustment"))
+        return {"sub_total": net, "tax_total": tax, "total": round(net - off + tax + more, 2)}
+
+    def _quote_behind(self, body: dict) -> dict | None:
+        """The quote an invoice is made from. The invoice must be for the same customer and only once."""
+        if not (quote_id := body.get("invoiced_estimate_id")):
+            return None
+        self._known("estimates", quote_id, "Estimate")
+        quote = self.table("books", "estimates")[quote_id]
+        if quote["customer_id"] != body["customer_id"] or quote["status"] == "invoiced":
+            raise Refusal(400, 4, "Invalid value passed for invoiced_estimate_id")
+        return quote
+
+    def _estimate(self, path: str, body: dict, old: dict | None) -> dict:
+        self._must(body, "customer_id", "date")
+        self._known("contacts", body["customer_id"], "Customer")
+        self._known("projects", body.get("project_id"), "Project")
+        number = body.get("estimate_number") or (old or {}).get("estimate_number") or f"AN-AUTO-{self._number(path):03}"
+        if any(row is not old and row["estimate_number"] == number for row in self.table("books", path).values()):
+            raise Refusal(400, 13011, f"{number} has already been used.")
+        net, tax = self._lines(body, "rate")
+        project = body.pop("project_id", "") or ""
+        body.update(
+            customer_name=self._name("contacts", body["customer_id"], "contact_name"),
+            estimate_number=number,
+            expiry_date=body.get("expiry_date") or "",
+            project={"project_id": project, "project_name": self._name("projects", project, "project_name")}
+            if project
+            else {},
+            custom_fields=self._own_fields(body, "estimate"),
+            template_name="Standard" if body.get("template_id") else "",
+            status=(old or {}).get("status") or "draft",
+            is_emailed=(old or body).get("is_emailed", False),
+            **self._total(body, net, tax),
+        )
         self._settle(path, body)
         return body
 
@@ -1145,6 +1228,7 @@ class _Handler(BaseHTTPRequestHandler):
             if self.command == "GET":
                 return 200, {**ok, **self._list(books, module, params)}, ""
             if self.command == "POST":
+                self._own_number(module, params, body or {}, None)
                 record = books.create(product, module.path, body or {})
                 answer = {"expenses": [record]} if product == "expense" else {module.wrapper: record}
                 return 201, {**ok, **answer}, ""
@@ -1156,6 +1240,7 @@ class _Handler(BaseHTTPRequestHandler):
                 return 200, PDF, f"{record.get(module.name_field)}.pdf"
             return 200, {**ok, module.wrapper: self._detail(books, module, record)}, ""
         if self.command == "PUT" and not action:
+            self._own_number(module, params, body or {}, record)
             return 200, {**ok, module.wrapper: books.change(product, module.path, record_id, body or {})}, ""
         if self.command == "DELETE" and not action:
             books.delete(product, module.path, record_id)
@@ -1171,6 +1256,11 @@ class _Handler(BaseHTTPRequestHandler):
                 return 200, {**ok, "data": books.mail_draft(record)}, ""
             books.send_mail(record, body or {}, params.get("send_attachment") == "true")
             return 200, {**ok, "message": "Your invoice has been sent."}, ""
+        if module.path == "estimates" and action == "email":
+            if self.command == "GET":
+                return 200, {**ok, **books.quote_draft(record)}, ""
+            books.send_quote(record, body or {})
+            return 200, {**ok, "message": "Your estimate has been sent."}, ""
         if module.path == "invoices" and action == "paymentreminder":
             if self.command == "GET":
                 return 200, {**ok, "data": books.reminder_draft(record)}, ""
@@ -1190,6 +1280,14 @@ class _Handler(BaseHTTPRequestHandler):
             books.set_status(module.path, record_id, action.removeprefix("status/"))
             return 200, ok, ""
         raise Refusal(404, 5, "Invalid URL Passed")
+
+    @staticmethod
+    def _own_number(module, params: dict, body: dict, old: dict | None) -> None:
+        """Quotes are counted by Zoho here, so a number of one's own has to be announced."""
+        number = body.get("estimate_number") if module.path == "estimates" else None
+        if number and number != (old or {}).get("estimate_number"):
+            if params.get("ignore_auto_number_generation") != "true":
+                raise Refusal(400, 4097, "Estimate numbers are generated automatically.")
 
     @staticmethod
     def _module(product: str, path: str):
