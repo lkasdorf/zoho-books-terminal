@@ -1,0 +1,48 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "zoho-terminal"
+version = "0.1.0"
+description = "Terminal-Oberfläche für Zoho Books und Zoho Expense"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Leon Kasdorf" }]
+requires-python = ">=3.11"
+dependencies = ["textual>=8.2,<9", "requests>=2.32", "openpyxl>=3.1", "keyring>=25"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-asyncio>=1.0", "pytest-xdist>=3.6", "ruff>=0.6"]
+
+[project.urls]
+Repository = "https://github.com/lkasdorf/zoho-books-terminal"
+
+[project.scripts]
+zoho-terminal = "zohoterm.__main__:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+zohoterm = ["ui/*.tcss", "demo/*.ans"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = "-q"
+
+[tool.ruff]
+line-length = 120
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "W"]
+
+[tool.ruff.lint.per-file-ignores]
+"src/zohoterm/modules.py" = ["E501"]
+
+[tool.ruff.format]
+exclude = ["src/zohoterm/modules.py"]

@@ -1,0 +1,862 @@
+"""Entry form, preview with confirmation, and the result."""
+
+from __future__ import annotations
+
+import json
+from decimal import Decimal
+from pathlib import Path
+
+from rich.markup import escape
+from textual.app import ComposeResult
+from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.message import Message
+from textual.widget import AwaitMount
+from textual.widgets import DataTable, Input, Label, Static
+
+from ..forms import (
+    FORMS,
+    TEXTS,
+    FormField,
+    FormSpec,
+    attachment_plan,
+    build,
+    follow_up,
+    read_field,
+    template,
+    write_field,
+)
+from ..i18n import many, t
+from ..mail import LETTERS, MAIL, REMINDER, letter_plan, people, plain, start
+from ..masters import Choice, Prepared
+from ..modules import MODULES, Module
+from ..values import InputError, clean_path, file_problem, show, show_amount, show_date
+from ..writes import BOOKED, REFUSED, Outcome, Plan, Review
+from .base import BaseScreen, Dialog, key
+from .dialogs import ChoiceDialog, LongTextDialog, TextDialog
+
+LOOKUPS = {
+    "vendors": "Lieferanten",
+    "customers": "Kunden",
+    "accounts": "Konten",
+    "money": "Geldkonten",
+    "taxes": "Steuersätze",
+    "ze_taxes": "Steuersätze",
+    "currencies": "Währungen",
+    "items": "Artikel",
+    "projects": "Projekte",
+    "merchants": "Händler",
+    "categories": "Kategorien",
+    "draft_reports": "Berichte im Entwurf",
+    "open_bills": "Offene Eingangsrechnungen",
+    "open_invoices": "Offene Rechnungen",
+}
+
+# after a lost answer
+UNSURE = "Es ist nicht sicher, ob gebucht wurde. Erst in Zoho nachsehen, nicht noch einmal buchen."
+UNSENT = "Es ist nicht sicher, ob die Mail hinausging. Erst in Zoho nachsehen, nicht noch einmal senden."
+
+
+BREAK = "↵"  # a new line, in fields and tables that show only one
+
+
+def one_line(text: str) -> str:
+    return BREAK.join(text.splitlines())
+
+
+class FieldInput(Input):
+    """The input of one form field."""
+
+    class Left(Message):
+        def __init__(self, field: FormField):
+            super().__init__()
+            self.field = field
+
+    def __init__(self, spec: FormField, value: str = ""):
+        usual = {"date": t("TT.MM.JJJJ, h, +7, 2512"), "lookup": t("F4 Auswahl"), "choice": t("F4 Auswahl")}
+        hint = spec.hint or (t("F4 für mehrere Zeilen") if spec.long else usual.get(spec.kind, ""))
+        super().__init__(value, placeholder=hint, id=f"f-{spec.key}", compact=True, select_on_focus=True)
+        self.spec = spec
+
+    def on_focus(self) -> None:
+        # one key press must not wipe out a text of several lines
+        self.select_on_focus = BREAK not in self.value
+
+    def on_blur(self) -> None:
+        self.post_message(self.Left(self.spec))
+
+
+class FieldSet:
+    """Fields with their values; shared by the form and the box for one line."""
+
+    def __init__(self, form: FormSpec, fields: tuple[FormField, ...], values: dict, masters, outer: dict | None = None):
+        self.form, self.fields, self.values, self.masters = form, fields, dict(values), masters
+        self.outer = outer  # the head of the form, for lookups that depend on it
+        self.due_by_terms = None  # due date filled in here, it may move with the date
+
+    def text(self, spec: FormField) -> str:
+        text = write_field(spec, self.values.get(spec.key))
+        return one_line(text) if spec.long else text
+
+    def take(self, spec: FormField, text: str) -> bool:
+        """Read what was typed. True if the value changed."""
+        if text.strip() == self.text(spec).strip():
+            return False
+        if spec.long:
+            text = text.replace(BREAK, "\n")
+        value = read_field(spec, text, self.masters, self.outer or self.values)
+        self.set(spec, value)
+        return True
+
+    def set(self, spec: FormField, value) -> None:
+        old = self.values.get(spec.key)
+        self.values[spec.key] = value
+        if spec.key == "currency" and value != old and isinstance(old, Choice):
+            self.values.pop("exchange_rate", None)  # the rate belonged to the old currency
+        if spec.key == "customer" and value != old:
+            for name in ("_terms", "_standing"):  # taken from the invoices of the old customer
+                self.values.pop(name, None)
+        self.follow(spec.key)
+
+    def follow(self, key: str) -> None:
+        """Fill in what this field decides."""
+        if key in ("vendor", "customer", "date") and self.values.get("due_date") == self.due_by_terms:
+            self.values.pop("due_date", None)
+        for name, filled in follow_up(self.form, key, self.values, self.masters).items():
+            if any(f.key == name for f in self.fields):
+                self.values[name] = filled
+                if name == "due_date":
+                    self.due_by_terms = filled
+
+
+class FieldsMixin:
+    """Reading and lookup for screens with FieldInputs. Needs self.set_ (FieldSet) and self.note()."""
+
+    set_: FieldSet
+
+    def rows(self) -> list[Horizontal]:
+        return [
+            Horizontal(
+                Label(escape(f"{s.label}{' *' if s.required else ''}"), classes="label"),
+                FieldInput(s, self.set_.text(s)),
+                classes="row",
+            )
+            for s in self.set_.fields
+        ]
+
+    def inputs(self) -> list[FieldInput]:
+        return list(self.query(FieldInput))
+
+    def refresh_inputs(self) -> None:
+        for field in self.inputs():
+            text = self.set_.text(field.spec)
+            if field.value != text and not (field.has_focus and field.spec.key not in self.set_.values):
+                field.value = text
+
+    def on_field_input_left(self, event: FieldInput.Left) -> None:
+        event.stop()
+        if not self.is_attached:
+            return
+        field = self.query_one(f"#f-{event.field.key}", FieldInput)
+        if self.leaving(field):
+            self.refresh_inputs()
+
+    def leaving(self, field: FieldInput) -> bool:
+        """Take over one field; a mistake is shown and marks the field."""
+        try:
+            changed = self.set_.take(field.spec, field.value)
+        except InputError as exc:
+            field.add_class("wrong")
+            self.note(str(exc), "error")
+            return False
+        field.remove_class("wrong")
+        if changed:
+            self.note("")
+        return changed
+
+    def typed(self) -> list[FieldInput]:
+        """Fields that say something new. The others may move with them, as the due date does with the date."""
+        return [f for f in self.inputs() if f.value.strip() != self.set_.text(f.spec).strip()]
+
+    def take_all(self) -> bool:
+        """All fields at once, before the form is used. The first mistake gets the cursor."""
+        typed = self.typed()
+        for field in self.inputs():
+            if field not in typed:
+                field.remove_class("wrong")
+                continue
+            try:
+                self.set_.take(field.spec, field.value)
+                field.remove_class("wrong")
+            except InputError as exc:
+                field.add_class("wrong")
+                field.focus()
+                self.note(str(exc), "error")
+                return False
+        self.refresh_inputs()
+        return True
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        if isinstance(event.input, FieldInput):
+            fields = self.inputs()
+            index = fields.index(event.input)
+            if index + 1 < len(fields):
+                fields[index + 1].focus()
+            else:
+                self.last_field_done()
+
+    def last_field_done(self) -> None:
+        pass
+
+    def edit_text(self, field: FieldInput) -> None:
+        def done(text: str | None) -> None:
+            if text is not None:
+                field.value = one_line(text)
+                self.leaving(field)
+
+        self.app.push_screen(LongTextDialog(field.spec.label, field.value.replace(BREAK, "\n")), done)
+
+    def action_lookup(self) -> None:
+        field = self.focused
+        if isinstance(field, FieldInput) and field.spec.long:
+            self.edit_text(field)
+            return
+        if not isinstance(field, FieldInput) or field.spec.kind not in ("lookup", "choice"):
+            self.note(t("Für dieses Feld gibt es keine Auswahl"), "warn")
+            return
+        spec = field.spec
+        if spec.kind == "choice":
+            choices = [Choice(value, label) for value, label in spec.choices]
+        else:
+            try:
+                for other in self.typed():  # the vendor decides which bills are open
+                    if other is not field:
+                        self.set_.take(other.spec, other.value)
+                choices = self.set_.masters.choices(spec.lookup, self.set_.outer or self.set_.values)
+            except InputError as exc:
+                self.note(str(exc), "error")
+                return
+        typed = field.value if field.value != self.set_.text(spec) else ""
+
+        def chosen(choice: Choice | None) -> None:
+            if choice is not None:
+                self.set_.set(spec, choice.id if spec.kind == "choice" else choice)
+                field.value = self.set_.text(spec)
+                field.remove_class("wrong")
+                self.refresh_inputs()
+                self.note("")
+
+        self.app.push_screen(ChoiceDialog(many(LOOKUPS.get(spec.lookup, spec.label)), choices, typed), chosen)
+
+
+class LineDialog(FieldsMixin, Dialog):
+    """One line item."""
+
+    BINDINGS = [*key("f2", "done", "Übernehmen", "ctrl+s"), *key("f4", "lookup", "Auswahl")]
+
+    def __init__(self, form: FormSpec, line: dict, masters, outer: dict, title: str):
+        super().__init__()
+        self.set_ = FieldSet(form, form.lines, line, masters, outer)
+        self.title_text = title
+
+    def compose(self) -> ComposeResult:
+        with Vertical(classes="box"):
+            yield Label(escape(self.title_text), classes="box-title")
+            yield from self.rows()
+            yield Static(t("F4 Auswahl, F2 oder Enter im letzten Feld übernimmt, F12 bricht ab"), classes="hint")
+
+    def on_mount(self) -> None:
+        fields = self.inputs()
+        started = any(f.value and not f.spec.default for f in fields)
+        if started and any(f.spec.required and not f.value for f in fields):
+            # a line from a template has everything but its price, only the text may differ
+            next(f for f in fields if f.spec.key == "description").focus()
+        else:
+            fields[0].focus()
+
+    def note(self, text: str, _kind: str = "") -> None:
+        self.query_one(".hint", Static).update(escape(text or t("F4 Auswahl, F2 übernimmt, F12 bricht ab")))
+
+    def last_field_done(self) -> None:
+        self.action_done()
+
+    def action_done(self) -> None:
+        if not self.take_all():
+            return
+        for spec in self.set_.fields:
+            if spec.required and self.set_.values.get(spec.key) in (None, ""):
+                self.note(t("{} fehlt", spec.label))
+                self.query_one(f"#f-{spec.key}", FieldInput).focus()
+                return
+        self.dismiss(self.set_.values)
+
+
+class FormScreen(FieldsMixin, BaseScreen):
+    """An entry form with its lines."""
+
+    BINDINGS = [
+        *key("f2", "preview", "Vorschau", "ctrl+s"),
+        *key("f4", "lookup", "Auswahl"),
+        *key("f6", "add_line", "Neue Zeile"),
+        *key("f8", "delete_line", "Zeile weg", "ctrl+b"),
+    ]
+
+    def __init__(
+        self,
+        form_key: str,
+        values: dict | None = None,
+        lines: list[dict] | None = None,
+        old: dict | None = None,
+        origin: str = "",
+        place: str = "",
+    ):
+        super().__init__()
+        self.form = LETTERS.get(form_key) or FORMS[form_key]
+        self.start, self.lines, self.old = values or {}, lines or [], old
+        self.set_: FieldSet | None = None
+        self.at_start: tuple = ()
+        self.template: list[dict] = []  # the lines as the last bill or invoice of the contact gave them
+        self.template_for = ""  # id of that contact
+        self.filled: dict[str, str] = {}  # texts in the head that came with it
+        self.origin = origin  # where the lines come from, for the title above them
+        self.place = place  # "2 von 3" when several are entered one after the other
+        self.leave = False  # F12 was pressed once with unsaved input
+
+    def headline(self) -> str:
+        text = t("{} ändern", self.form.title) if self.old else t("{} erfassen", self.form.title)
+        return f"{text}, {self.place}" if self.place else text
+
+    def body(self) -> list:
+        return [
+            VerticalScroll(id="fields"),
+            Static(id="line-title"),
+            DataTable(id="lines", cursor_type="row"),
+            Static(id="sums"),
+        ]
+
+    def on_mount(self) -> None:
+        super().on_mount()
+        self.query_one("#lines").display = bool(self.form.lines)
+        masters = self.session.masters
+        lists = {
+            f.lookup for f in (*self.form.fields, *self.form.lines) if f.lookup and not f.lookup.startswith("open_")
+        }
+
+        def load() -> dict:
+            masters.reload("draft_reports")  # somebody may just have created or submitted one
+            for name in sorted(lists):
+                masters.choices(name)
+            values = dict(self.start)
+            for spec in self.form.fields:
+                if spec.default and spec.key not in values:
+                    values[spec.key] = read_field(spec, spec.default, masters)
+            if (
+                not values.get("currency")
+                and any(f.key == "currency" for f in self.form.fields)
+                and not any(f.key in ("vendor", "customer", "from_account") for f in self.form.fields)
+            ):
+                values["currency"] = masters.base_currency()
+            return values
+
+        self.job(load, self.ready, t("Auswahllisten werden geladen ..."))
+
+    def ready(self, values: dict) -> None:
+        self.set_ = FieldSet(self.form, self.form.fields, values, self.session.masters)
+        if not self.old:
+            self.set_.follow("date")
+        fields = self.query_one("#fields", VerticalScroll).mount_all(self.rows())
+        self.show_lines()
+        self.working = True
+        self.call_next(self.begin, fields)
+
+    async def begin(self, fields: AwaitMount) -> None:
+        """Start typing once the fields are there. A busy machine takes its time for that."""
+        await fields
+        self.working = False
+        if not self.is_attached:  # left meanwhile
+            return
+        self.at_start = self.state()
+        self.inputs()[0].focus()
+        self.note("")
+
+    def note(self, text: str, kind: str = "") -> None:
+        more = t("F6 neue Zeile, ") if self.form.lines else ""
+        hint = t("* Pflichtfeld. F4 Auswahl, {}F2 Vorschau", more)
+        self.say(text or hint, kind)
+
+    # --- the last bill or invoice of the contact as a template ---
+
+    def refresh_inputs(self) -> None:
+        super().refresh_inputs()
+        self.fetch_template()
+
+    def fetch_template(self) -> None:
+        """Once per contact, and only while there are no lines the person entered."""
+        doc = self.form.key if self.form.key in ("bill", "invoice") and not self.old else ""
+        who = self.set_.values.get("vendor" if doc == "bill" else "customer") if doc else None
+        if who is None or who.id == self.template_for or self.working:
+            return
+        self.forget_texts()
+        if self.lines and self.lines != self.template:
+            return
+        self.template_for = who.id
+        masters, before = self.session.masters, dict(self.set_.values)
+
+        def load() -> tuple:
+            records = masters.last(doc, who.id, 2 if doc == "invoice" else 1)
+            if records:
+                return records[0], *template(self.form, records, masters)
+            own = masters.by_id("currencies", who.data.get("currency_id"), who.data.get("currency_code") or "")
+            return None, {"currency": own} if own else {}, []
+
+        self.job(load, lambda found: self.take_template(who, before, *found), t("Die letzte Rechnung wird gesucht ..."))
+
+    def forget_texts(self) -> None:
+        """The texts of another customer must not stay."""
+        for field in self.inputs():
+            key = field.spec.key
+            if key in self.filled and field.value == self.filled[key]:
+                self.set_.values.pop(key, None)
+                field.value = ""
+        self.filled = {}
+
+    def take_template(self, who: Choice, before: dict, record: dict | None, head: dict, lines: list[dict]) -> None:
+        values = self.set_.values
+        if who not in (values.get("vendor"), values.get("customer")):  # changed again while Zoho was asked
+            self.fetch_template()
+            return
+        if self.lines and self.lines != self.template:
+            return
+        self.lines, self.template = lines, [dict(line) for line in lines]
+        for spec in self.form.fields:
+            untouched = values.get(spec.key) == before.get(spec.key)
+            if spec.key in head and untouched and not (spec.key in TEXTS and values.get(spec.key)):
+                self.set_.set(spec, head[spec.key])
+                if spec.key in TEXTS:
+                    self.filled[spec.key] = head[spec.key]
+        values.update({key: value for key, value in head.items() if key.startswith("_") and value is not None})
+        self.set_.follow("date")
+        for field in self.inputs():
+            if field.spec.key in ("currency", "exchange_rate", "tax_mode", "due_date", *TEXTS) and not field.has_focus:
+                field.value = self.set_.text(field.spec)
+        if record:
+            self.origin = t(
+                "nach {} vom {} über {} {}",
+                record.get("bill_number") or record.get("invoice_number"),
+                show_date(record.get("date")),
+                show_amount(record.get("total")),
+                record.get("currency_code") or "",
+            )
+        elif self.form.key == "bill":
+            self.origin = t("noch keine Rechnung dieses Lieferanten")
+        else:
+            self.origin = t("noch keine Rechnung dieses Kunden")
+        self.show_lines()
+        self.note("")
+
+    # --- lines ---
+
+    def missing(self, line: dict) -> list[str]:
+        return [f.key for f in self.form.lines if f.required and line.get(f.key) in (None, "")]
+
+    def next_open_line(self, start: int = 0) -> int | None:
+        return next((i for i, line in enumerate(self.lines) if i >= start and self.missing(line)), None)
+
+    @staticmethod
+    def cell(spec: FormField, value) -> str:
+        """Long texts are cut here, so that the price stays in sight. The preview shows them in full."""
+        text = write_field(spec, value)
+        if spec.long:
+            text = one_line(text)
+            return text if len(text) <= 32 else text[:31] + "…"
+        return text
+
+    def show_lines(self) -> None:
+        if not self.form.lines:
+            return
+        title = f"{self.form.line_title} ({len(self.lines)})" + (f", {self.origin}" if self.origin else "")
+        if self.template and self.next_open_line() is not None:
+            title += t(", bitte Preis eintragen")
+        self.query_one("#line-title", Static).update(escape(title))
+        table = self.query_one("#lines", DataTable)
+        row = table.cursor_row
+        table.clear(columns=True)
+        for spec in self.form.lines:
+            table.add_column(spec.label, key=spec.key)
+        for line in self.lines:
+            gaps = self.missing(line)
+            table.add_row(
+                *[
+                    f"[bold red]{t('fehlt')}[/]" if f.key in gaps else escape(self.cell(f, line.get(f.key)))
+                    for f in self.form.lines
+                ]
+            )
+        if self.lines:
+            table.move_cursor(row=min(row, len(self.lines) - 1))
+        self.query_one("#sums", Static).update(self.sums())
+
+    def sums(self) -> str:
+        zero = Decimal(0)
+        if self.form.key == "journal":
+            debit, credit = (
+                sum((ln.get("amount") or zero for ln in self.lines if ln.get("side") == s), zero)
+                for s in ("debit", "credit")
+            )
+            rest = debit - credit
+            return t("Soll {}   Haben {}   ", show_amount(debit), show_amount(credit)) + (
+                t("Differenz {}", show_amount(rest)) if rest else t("geht auf")
+            )
+        total = sum(
+            (
+                (
+                    ln["quantity"] * ln["rate"]
+                    if ln.get("rate") is not None and ln.get("quantity") is not None
+                    else ln.get("amount") or ln.get("amount_applied") or zero
+                )
+                for ln in self.lines
+            ),
+            zero,
+        )
+        return t("Summe der Zeilen {}", show_amount(total))
+
+    def edit_line(self, index: int | None) -> None:
+        if not self.form.lines or self.set_ is None or not self.take_all():
+            return
+        if self.working:  # the template is on its way and brings lines of its own
+            self.say(t("Bitte warten, die letzte Rechnung wird noch gesucht"), "warn")
+            return
+        masters, head = self.session.masters, dict(self.set_.values)
+        waiting = [f.lookup for f in self.form.lines if f.lookup.startswith("open_")]
+        if waiting:  # open bills depend on the vendor and are always fetched fresh
+            self.job(
+                lambda: Prepared(masters, {name: masters.choices(name, head) for name in waiting}),
+                lambda ready: self.open_line(index, ready),
+            )
+        else:
+            self.open_line(index, masters)
+
+    def open_line(self, index: int | None, masters) -> None:
+        line = (
+            self.lines[index]
+            if index is not None
+            else {f.key: read_field(f, f.default, masters) for f in self.form.lines if f.default}
+        )
+
+        def done(values: dict | None) -> None:
+            if values is None:
+                return
+            if index is None:
+                self.lines.append(values)
+            else:
+                self.lines[index] = values
+            self.show_lines()
+            table = self.query_one("#lines", DataTable)
+            table.move_cursor(row=len(self.lines) - 1 if index is None else index)
+            table.focus()
+            if index is not None and (following := self.next_open_line(index + 1)) is not None:
+                self.edit_line(following)
+
+        title = t("{}, Zeile {}", self.form.title, len(self.lines) + 1 if index is None else index + 1)
+        self.app.push_screen(LineDialog(self.form, line, masters, self.set_.values, title), done)
+
+    def action_add_line(self) -> None:
+        self.edit_line(None)
+
+    def on_data_table_row_selected(self, event: DataTable.RowSelected) -> None:
+        self.edit_line(event.cursor_row)
+
+    def action_delete_line(self) -> None:
+        table = self.query_one("#lines", DataTable)
+        if self.lines and table.has_focus:
+            del self.lines[table.cursor_row]
+            self.show_lines()
+        else:
+            self.say(t("Zuerst mit Tab in die Zeilen gehen"), "warn")
+
+    def last_field_done(self) -> None:
+        if self.form.lines and not self.lines:
+            self.action_add_line()
+        elif (waiting := self.next_open_line()) is not None:
+            self.edit_line(waiting)
+        elif self.form.lines:
+            self.query_one("#lines").focus()
+        else:
+            self.action_preview()
+
+    # --- on to the preview ---
+
+    def make_plan(self, values: dict, lines: list[dict]) -> Plan:
+        return build(self.form, values, lines, self.session.masters, self.session.company, self.old)
+
+    def action_preview(self) -> None:
+        if self.set_ is None or self.working or not self.take_all():
+            return
+        values, lines = dict(self.set_.values), [dict(line) for line in self.lines]
+
+        def ready(plan: Plan) -> None:
+            self.app.push_screen(PreviewScreen(plan, MODULES[self.form.module]), self.after)
+
+        self.job(
+            lambda: self.make_plan(values, lines),
+            ready,
+            t("Plan wird erstellt ..."),
+        )
+
+    def after(self, outcome: Outcome | None) -> None:
+        """Booked or unclear: the form is done. Refused: it stays, so it can be corrected."""
+        if outcome is None or outcome.status == REFUSED:
+            return
+        if outcome.next_plan is None:
+            self.dismiss(outcome)
+            return
+        # the first step is done, so the form closes whatever becomes of the second
+        self.app.push_screen(
+            PreviewScreen(outcome.next_plan, MODULES[self.form.module]), lambda _second: self.dismiss(outcome)
+        )
+
+    def state(self) -> tuple:
+        """Everything typed so far, to notice unsaved input."""
+        return [f.value for f in self.inputs()], [dict(line) for line in self.lines]
+
+    def on_input_changed(self) -> None:
+        self.leave = False
+
+    def action_back(self) -> None:
+        if self.set_ is not None and self.at_start and self.state() != self.at_start and not self.leave:
+            self.leave = True
+            self.say(t("Die Eingaben sind nicht gebucht. F12 noch einmal verwirft sie"), "warn")
+            return
+        self.dismiss(None)
+
+
+class MailScreen(FormScreen):
+    """Recipients and subject of a mail, below them the text that Zoho has written."""
+
+    def __init__(self, module: Module, record: dict, draft: dict, form: FormSpec = MAIL):
+        super().__init__(form.key, start(record, draft))
+        self.module, self.record, self.draft = module, record, draft
+
+    def headline(self) -> str:
+        number = show(self.record.get(self.module.name_field))
+        if self.form is REMINDER:
+            return t("Zahlungserinnerung zu {} senden", number)
+        return t("{} {} per Mail senden", self.module.single, number)
+
+    def body(self) -> list:
+        text = Static(escape(plain(str(self.draft.get("body") or ""))), id="mail-text")
+        return [*super().body(), VerticalScroll(text, id="mail")]
+
+    def note(self, text: str, kind: str = "") -> None:
+        self.say(text or t("* Pflichtfeld. F4 Auswahl, F2 Vorschau. Der Text kommt aus der Vorlage in Zoho"), kind)
+
+    def check_action(self, action: str, parameters: tuple) -> bool | None:
+        return action not in ("add_line", "delete_line")
+
+    def make_plan(self, values: dict, lines: list[dict]) -> Plan:
+        return letter_plan(self.form, self.module, self.record, self.draft, values, self.session.company)
+
+    def action_lookup(self) -> None:
+        """An address from the contact is added to those already there."""
+        field = self.focused
+        if not isinstance(field, FieldInput) or field.spec.kind != "mails":
+            super().action_lookup()
+            return
+        choices = [Choice(mail, f"{name} <{mail}>" if name else mail) for mail, name in people(self.draft)]
+
+        def chosen(choice: Choice | None) -> None:
+            if choice is not None and choice.id not in field.value:
+                field.value = ", ".join(part for part in (field.value.strip(" ,;"), choice.id) if part)
+
+        self.app.push_screen(ChoiceDialog(t("Mailadressen"), choices), chosen)
+
+
+class PreviewScreen(BaseScreen):
+    """What would be booked, the confirmation, and afterwards what became of it."""
+
+    BINDINGS = [*key("f11", "body", "Technisch", "ctrl+w"), *key("f10", "receipt", "Beleg anhängen", "ctrl+t")]
+
+    def __init__(self, plan: Plan, module: Module):
+        super().__init__()
+        self.plan, self.module = plan, module
+        self.review: Review | None = None
+        self.outcome: Outcome | None = None
+        self.booking = False
+
+    def headline(self) -> str:
+        return f"{t('Ergebnis') if self.outcome else t('Vorschau')}: {self.plan.action}"
+
+    def body(self) -> list:
+        return [
+            VerticalScroll(
+                Static(id="fields-view"),
+                DataTable(id="plan-lines", cursor_type="none"),
+                Static(id="warnings"),
+                Static(escape(self.plan.text), id="plan-text"),
+                Static(id="technical"),
+                id="plan",
+            ),
+            Horizontal(Label(id="ask"), Input(id="word", compact=True, disabled=True), id="confirm"),
+        ]
+
+    def on_mount(self) -> None:
+        super().on_mount()
+        plan = self.plan
+        width = max((len(label) for label, _ in plan.preview), default=0) + 2
+        below = "\n" + " " * (width + 1)  # further lines of a text stand under the first
+        self.query_one("#fields-view", Static).update(
+            "\n".join(
+                f"[dim]{escape(label.ljust(width, '.'))}[/] {escape(below.join(value.splitlines()))}"
+                for label, value in plan.preview
+            )
+        )
+        table = self.query_one("#plan-lines", DataTable)
+        table.display = bool(plan.table)
+        if plan.table:
+            for i, head in enumerate(plan.table[0]):
+                longest = max(len(part) for row in plan.table for part in [head, *row[i].splitlines()])
+                table.add_column(escape(head), width=min(longest, 40))
+            for row in plan.table[1:]:
+                table.add_row(*[escape(cell) for cell in row], height=None)  # long texts take several lines
+        self.query_one("#plan-text").display = bool(plan.text)
+        self.query_one("#technical").display = False
+        self.show_warnings()
+        if not self.session.gate.write_mode:
+            self.query_one("#ask", Label).update(t("Lesemodus: Es wird nichts gebucht. Einschalten im Menü mit 8.2"))
+            self.say(t("Vorschau ohne Buchung"), "warn")
+            return
+        self.job(lambda: self.session.gate.review(plan), self.reviewed, t("Es wird nach Dubletten gesucht ..."))
+
+    def show_warnings(self) -> None:
+        lines = [f"[yellow]{escape(n)}[/]" for n in self.plan.notes]
+        if self.review:
+            lines += [f"[bold red]{t('Gibt es schon in Zoho: {}', escape(d))}[/]" for d in self.review.duplicates]
+            earlier = t("Schon einmal gesendet: {}") if self.plan.sends else t("Schon einmal gebucht: {}")
+            lines += [f"[bold red]{earlier.format(escape(e))}[/]" for e in self.review.earlier]
+        self.query_one("#warnings", Static).update("\n".join(lines))
+        self.query_one("#warnings").display = bool(lines)
+
+    def reviewed(self, review: Review) -> None:
+        self.review = review
+        self.show_warnings()
+        sends = self.plan.sends
+        ask = t("Zum Senden [bold]{}[/] eintippen ===>") if sends else t("Zum Buchen [bold]{}[/] eintippen ===>")
+        self.query_one("#ask", Label).update(ask.format(escape(review.word)))
+        word = self.query_one("#word", Input)
+        word.disabled = False
+        word.focus()
+        if review.duplicates or review.earlier:
+            self.say(t("Dubletten gefunden, bitte genau prüfen"), "warn")
+        elif sends:
+            self.say(t("Eine Mail lässt sich nicht zurückholen. F12 bricht ab"))
+        else:
+            self.say(t("Keine Dublette gefunden. F12 bricht ab"))
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        if self.outcome or self.booking or self.review is None:
+            return
+        gate, plan, review, typed = self.session.gate, self.plan, self.review, event.value
+        self.booking = self.app.booking = True
+
+        def failed(_error: BaseException) -> None:
+            self.booking = self.app.booking = False
+            if review.spent:  # nothing went out, but this preview may not be used again
+                self.query_one("#word", Input).disabled = True
+                self.query_one("#ask", Label).update(t("Nichts gebucht. F12 zurück, dann neue Vorschau"))
+
+        busy = t("Wird gesendet, bitte warten ...") if plan.sends else t("Wird gebucht, bitte warten ...")
+        if not self.job(lambda: gate.execute(plan, review, typed), self.booked, busy, failed):
+            self.booking = self.app.booking = False
+
+    def booked(self, outcome: Outcome) -> None:
+        self.booking = self.app.booking = False
+        self.outcome = outcome
+        self.query_one("#word").display = False
+        color = {BOOKED: "green", REFUSED: "red"}.get(outcome.status, "yellow")
+        sent = self.plan.sends and outcome.status == BOOKED
+        lines = [
+            f"[bold {color}]{(t('gesendet') if sent else t(outcome.status)).upper()}[/]  {escape(outcome.message)}"
+        ]
+        if outcome.record_id:
+            lines.append(t("Zoho-ID {}", escape(outcome.record_id)))
+        lines.append(t("Kontrolle: {}", escape(outcome.check)))
+        lines += [f"[bold red]{t('Abweichung: {}', escape(d))}[/]" for d in outcome.differences]
+        if outcome.status not in (BOOKED, REFUSED):
+            lines.append(f"[bold yellow]{t(UNSENT if self.plan.sends else UNSURE)}[/]")
+        if self.plan.then and outcome.status == BOOKED:
+            problem = t("Die Buchung ließ sich nicht zurücklesen")
+            try:
+                if outcome.record:
+                    outcome.next_plan = self.plan.then(outcome.record)
+            except InputError as exc:
+                problem = str(exc)
+            if outcome.next_plan is None:
+                lines.append(
+                    "[bold yellow]"
+                    + t(
+                        "Der zweite Schritt ist nicht möglich. {}. Bitte später am Datensatz nachholen.",
+                        escape(problem),
+                    )
+                    + "[/]"
+                )
+        lines.append(f"[dim]{t('Protokoll {}', escape(outcome.number))}[/]")
+        self.query_one("#warnings", Static).update("\n".join(lines))
+        self.query_one("#warnings").display = True
+        leave = t("F12 weiter zu: {}", outcome.next_plan.action) if outcome.next_plan else t("F12 zurück")
+        self.query_one("#ask", Label).update(escape(leave) + (t(", F10 Beleg anhängen") if self.can_attach() else ""))
+        self.refresh_top()
+        self.refresh_bindings()
+        self.query_one("#plan").focus()
+        self.query_one("#warnings").scroll_visible(animate=False)
+        if outcome.status == BOOKED:
+            self.session.masters.reload()
+
+    def can_attach(self) -> bool:
+        return bool(
+            self.outcome
+            and self.outcome.status == BOOKED
+            and self.outcome.record
+            and self.outcome.next_plan is None  # that is the receipt already
+            and self.module.attachment
+            and not self.plan.deletes
+            and not self.plan.sends
+        )
+
+    def action_receipt(self) -> None:
+        if not self.can_attach():
+            self.say(t("Ein Beleg lässt sich erst nach der Buchung anhängen"), "warn")
+            return
+        attach(self, self.module, self.outcome.record)
+
+    def check_action(self, action: str, parameters: tuple) -> bool | None:
+        return action != "receipt" or self.can_attach()
+
+    def action_body(self) -> None:
+        view, req = self.query_one("#technical", Static), self.plan.request
+        text = f"{req.method} {req.product}/{req.path}\n" + json.dumps(req.body, indent=1, ensure_ascii=False)
+        if req.upload:
+            text += t("\nDatei {}, Feld {}, {} Bytes", req.upload.name, req.upload.field, len(req.upload.content))
+        view.update(escape(text))
+        view.display = not view.display
+
+    def action_back(self) -> None:
+        if self.booking:
+            self.say(t("Die Buchung läuft, bitte warten"), "warn")
+            return
+        self.dismiss(self.outcome)
+
+
+def attach(screen: BaseScreen, module: Module, record: dict, done=None) -> None:
+    """Ask for a file, then preview and confirm its upload."""
+
+    def chosen(text: str | None) -> None:
+        if not text:
+            if done:
+                done(None)
+            return
+        try:
+            plan = attachment_plan(module, record, Path(clean_path(text)), screen.session.company)
+        except InputError as exc:
+            screen.say(str(exc), "error")
+            return
+        screen.app.push_screen(PreviewScreen(plan, module), done)
+
+    screen.app.push_screen(TextDialog(t("Beleg anhängen: Pfad der Datei"), check=file_problem), chosen)

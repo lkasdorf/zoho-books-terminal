@@ -1,0 +1,255 @@
+# zoho-terminal
+
+Terminal-Oberfläche für Zoho Books und Zoho Expense, für eine oder mehrere Firmen. Bedient wird sie mit Menünummern, Funktionstasten und Auswahlcodes vor den Zeilen, nach dem Vorbild von [odoo-terminal](https://github.com/mgielissen/odoo-terminal). Sie läuft unter Windows und Linux.
+
+![Hauptmenü](docs/bilder/menue.png)
+
+Ein privates Projekt, das nicht zu Zoho gehört und von Zoho weder geprüft noch unterstützt wird. Zoho, Zoho Books und Zoho Expense sind Marken der Zoho Corporation.
+
+## Installieren
+
+Am einfachsten geht es mit [uv](https://docs.astral.sh/uv/getting-started/installation/), das auch ein passendes Python mitbringt:
+
+```
+uv tool install https://github.com/lkasdorf/zoho-books-terminal/archive/refs/heads/main.zip
+```
+
+Mit einem eigenen Python ab 3.11 geht es genauso mit `pipx install` und derselben Adresse. Eine neue Fassung holt derselbe Befehl mit `--force` am Ende.
+
+## Ausprobieren ohne echte Bücher
+
+```
+zoho-terminal --demo
+```
+
+Das startet einen nachgebauten Zoho-Server auf dem eigenen Rechner mit erfundenen Daten. Alles lässt sich gefahrlos ausprobieren, auch das Buchen. Ein Zoho-Konto ist dafür nicht nötig.
+
+Das Programm startet auf Englisch. F2 in der Firmenauswahl oder im Hauptmenü stellt es auf Deutsch um. Texte und Bilder in dieser Anleitung zeigen die deutsche Oberfläche.
+
+## Mit den eigenen Büchern verbinden
+
+Dafür braucht es ein Konto bei Zoho Books und einen eigenen API-Zugang. Den Zugang gibt Zoho kostenlos, das Einrichten dauert ein paar Minuten:
+
+```
+zoho-terminal setup
+```
+
+Der Befehl führt durch alle Schritte und sagt jeweils, was einzugeben ist:
+
+1. **Region:** die Endung der Adresse, unter der Zoho Books im Browser läuft, zum Beispiel `zoho.eu`.
+2. **API-Zugang anlegen:** in der [API Console von Zoho](https://api-console.zoho.com) einen „Self Client“ erstellen. Unter „Client Secret“ stehen Client ID und Client Secret, beides kommt ins Terminal.
+3. **Code erzeugen:** im selben Self Client unter „Generate Code“ den Scope einfügen, den das Programm nennt, und den Code ins Terminal kopieren. Der Scope lautet `ZohoBooks.fullaccess.all`, mit Zoho Expense zusätzlich `ZohoExpense.fullaccess.ALL`. Der Code gilt nur wenige Minuten.
+4. **Firma wählen:** Name, Organisationsnummer und Währung holt das Programm selbst. Das Kürzel, zum Beispiel `MUSTER`, wird später zum Bestätigen jeder Buchung eingetippt.
+5. **Lesen freigeben:** das Kürzel einmal eintippen. Danach öffnet `zoho-terminal` die eigenen Bücher.
+
+Der Zugang landet im Passwortspeicher des Rechners: Anmeldeinformationsverwaltung unter Windows, Secret Service (GNOME-Schlüsselbund, KWallet) unter Linux. Gibt es keinen, etwa in WSL oder auf einem Server, fragt das Programm, ob es ihn unverschlüsselt in eine Datei legen darf, die nur der eigene Benutzer lesen kann. Verschickt wird er nur an Zoho.
+
+Wer den Zugang wieder loswerden will, löscht den Self Client in der API Console.
+
+### Freigabe je Rechner
+
+Jede Firma ist zuerst gesperrt. Solange sie es ist, liest das Programm weder den Zugang noch fragt es Zoho.
+
+```
+zoho-terminal release muster read
+zoho-terminal release muster write
+zoho-terminal release muster locked
+zoho-terminal release
+```
+
+Die letzte Zeile zeigt den Stand. Zum Freigeben ist das Firmenkürzel einzutippen. Dieselben Befehle gibt es auf Deutsch: `einrichten`, `freigabe` und die Stufen `gesperrt`, `lesen` und `schreiben`. Beide Schreibweisen gelten in jeder Sprache.
+
+### Zugang aus Proton Pass
+
+Statt im Passwortspeicher kann der Zugang auch in [Proton Pass](https://proton.me/pass) liegen, zum Beispiel für mehrere Personen mit einem gemeinsamen Tresor. Das Programm liest ihn dann bei jedem Start über `pass-cli` und speichert ihn nicht.
+
+1. `pass-cli` installieren und einmal mit `pass-cli login` anmelden. Auf einem Linux-Rechner ohne Schlüsselbund hilft `PROTON_PASS_KEY_PROVIDER=fs`.
+2. Je Firma einen Eintrag mit den Feldern `Client ID`, `Secret` und `Refresh Token` anlegen.
+3. [firmen.beispiel.toml](firmen.beispiel.toml) kopieren, Organisationsnummer, Kürzel, Region, Tresor und Eintrag ausfüllen und übernehmen:
+
+   ```
+   zoho-terminal setup meine-firmen.toml
+   ```
+
+Geheimnisse gehören nicht in diese Datei. Dieser Befehl gibt nie eine Firma frei. Zeigt eine schon freigegebene Firma danach auf andere Bücher oder einen anderen Zugang, ist sie wieder gesperrt.
+
+### Logo
+
+Mit `logo = "muster.ans"` in dieser Datei oder bei der Firma in `config.toml` zeigt das Programm beim Start und im Hauptmenü ein Logo, wenn das Fenster groß genug dafür ist. Die Bilddatei enthält Text mit ANSI-Farben. In der Vorlage zählt ihr Pfad ab der Vorlage, in `config.toml` steht er vollständig. [chafa](https://hpjansson.org/chafa/) macht sie aus einem Bild:
+
+```
+chafa -f symbols --symbols half -s 48x24 logo.png > muster.ans
+```
+
+## Bedienung
+
+| Eingabe im Menü | Wirkung |
+|---|---|
+| `2.1` | öffnet Eingangsrechnungen |
+| `2.1 Hafen` | öffnet sie mit dem Suchwort |
+| `2.1+` | erfasst eine neue |
+| `Kontenplan` | öffnet den passenden Menüpunkt |
+| anderes Wort | sucht in allen wichtigen Bereichen |
+
+| Taste | Ersatz | Wirkung |
+|---|---|---|
+| F1 | | Hilfe |
+| F2 | Strg+S | Vorschau, Übernehmen, Ändern |
+| F3 | | Menü |
+| F4 | | Auswahl zum Feld |
+| F5 | Strg+R | neu laden |
+| F6 | | neuer Datensatz, neue Zeile, Beleg anhängen |
+| F7 | Strg+F | suchen, filtern, sortieren, Zeitraum |
+| S | | nach einer Spalte sortieren, in Listen und Berichten |
+| F8 | Strg+B | weitere Zeilen laden, Zeile entfernen |
+| F9 | Strg+A | Aktionen zum Datensatz |
+| F10 | Strg+T | Belege |
+| F11 | Strg+W | alle Felder, technische Ansicht |
+| F12 | Esc | zurück |
+| Strg+G | | Suche überall |
+| Strg+E | | Export nach Excel oder CSV |
+| Strg+Q | | Ende |
+
+Die Ersatztasten sind für Terminals gedacht, die eine Funktionstaste selbst brauchen. Windows Terminal schaltet zum Beispiel mit F11 auf Vollbild.
+
+**Codes vor den Zeilen:** `2` Ändern, `3` Kopieren, `4` Löschen, `5` Anzeigen, `6` Kontoübersicht (nur bei Kunden und Lieferanten), `7` Mail senden (nur bei Rechnungen), `8` Belege, `9` Erinnern (nur bei offenen Rechnungen), `N` für den nächsten Monat anlegen (nur bei Journalen), `X` Markieren. Mehrere Zeilen lassen sich vorbelegen, Enter arbeitet sie von oben ab. Summen und Export nehmen nur die markierten Zeilen, wenn es welche gibt. Stornierte Belege zählen in den Summen nicht mit.
+
+**Eingaben:** Datum als `h` (heute), `g` (gestern), `+7`, `-3`, `25`, `2512` oder `25.12.26`. Beträge als `1.234,56` oder `1234.56`, auch als Rechnung (`700*0,95`). `1.234` wird abgelehnt, weil es zwei Bedeutungen hat.
+
+### Sprache
+
+F2 in der Firmenauswahl oder im Hauptmenü wechselt zwischen Englisch und Deutsch, ebenso der Menüpunkt 8.6. Die Wahl wird gespeichert (`sprache = "de"` oder `"en"` in `config.toml`). Ohne Angabe ist es Englisch.
+
+| | Englisch | Deutsch |
+|---|---|---|
+| Datum | `2026-12-25` | `25.12.2026` |
+| Betrag | `1,234.56` | `1.234,56` |
+| Löschen bestätigen | `MUSTER DELETE` | `MUSTER LÖSCHEN` |
+| Trotz Dublette buchen | `MUSTER DUPLICATE` | `MUSTER DOPPELT` |
+| Mail senden | `MUSTER SEND` | `MUSTER SENDEN` |
+| CSV | Komma, Dezimalpunkt | Strichpunkt, Dezimalkomma |
+
+Eingaben gehen in beiden Sprachen gleich, bei `05/06/26` steht immer der Tag vorn. Für heute und gestern gelten auch `t` und `y`. Namen und Texte aus Zoho bleiben, wie sie dort stehen, ebenso die Schlüsselwörter in der Einstellungsdatei und im Buchungsprotokoll.
+
+## Was geht und was nicht
+
+| Bereich | Ansehen | Erfassen | Ändern | Löschen |
+|---|---|---|---|---|
+| Rechnungen, Eingangsrechnungen, Ausgaben, Journale | ja | ja | ja | ja |
+| Kunden, Lieferanten | ja | ja | ja | ja |
+| Zahlungseingänge und Zahlungsausgänge | ja | ja | nein, löschen und neu erfassen | ja |
+| Umbuchungen zwischen Geldkonten | ja | ja | nein, in Zoho selbst | nein, in Zoho selbst |
+| Auslagen in Zoho Expense | ja | ja, nur in einen Bericht im Entwurf | nein, in Zoho selbst | nein, in Zoho selbst |
+| Benutzer | ja | nein, in Zoho selbst | nur aktivieren und deaktivieren | nein, in Zoho selbst |
+| Alles andere im Menü | ja | nein | nein | nein |
+
+**Sortieren:** `S` zeigt die Spalten zur Auswahl, ein Klick auf die Überschrift geht auch. Das gilt für alle Listen und Berichte, auch für Suche, Belege und Protokoll. Beträge und Daten beginnen mit dem größten und neuesten, Texte mit A. Dieselbe Spalte noch einmal dreht die Reihenfolge um, der Pfeil in der Überschrift zeigt sie an. Leere Felder stehen unten, Summen, Anfangs- und Endbestand bleiben an ihrem Platz. Der Export hat dieselbe Reihenfolge.
+
+- In Berichten mit Abschnitten, zum Beispiel Gewinn und Verlust oder Bilanz, werden die Konten innerhalb ihres Abschnitts sortiert.
+- Im Kontoauszug und in der Kontoübersicht ist der Saldo auch nach dem Sortieren der Stand nach der jeweiligen Buchung.
+- „Ursprüngliche Reihenfolge“ am Ende der Auswahl stellt einen Bericht wieder her.
+- Hat eine Liste weitere Zeilen (F8), sortiert Zoho nach Datum, Name oder Betrag. Für alle anderen Spalten, auch „Offen“, lädt das Programm erst die fehlenden Zeilen, das dauert bei langen Listen etwas.
+
+**Fälligkeiten (3.4):** alle offenen Eingangsrechnungen („Zu zahlen“) und Rechnungen („Zu erhalten“) nach Fälligkeit, Entwürfe nicht. F9 erfasst die Zahlung, der Code `9` erinnert den Kunden, F7 wählt eine Seite oder einen Zeitraum der Fälligkeit. Die Spalte „Erinnert“ nennt den Tag der letzten Erinnerung. Die Liste lädt immer alle Belege beider Seiten, das ist je 200 Belege ein Zoho-Abruf.
+
+**Kontoauszug (3.5):** alle Bewegungen eines Bankkontos, einer Kasse oder Kreditkarte mit laufendem Saldo, also auch Gehälter und Umbuchungen. Enter in der Liste der Bankkonten (3.1) öffnet ihn ebenso. Er beginnt mit dem Vormonat, F7 ändert den Zeitraum, F4 das Konto, Enter öffnet die Buchung. Zoho nennt nur den heutigen Stand, das Programm rechnet von dort zurück und vergleicht den Anfangsbestand mit der Bilanz des Vortags. Bei Konten in Fremdwährung geht dieser Vergleich nicht. Bei Kreditkarten heißt ein Minus Schulden. Kursanpassungen ohne Betrag stehen nicht im Auszug. Bankumsätze, die in Zoho noch nicht verbucht sind, fehlen ebenfalls, das Programm nennt ihre Zahl.
+
+**Kontoübersicht (1.7 für einen Kunden, 2.11 für einen Lieferanten):** Rechnungen, Gutschriften und Zahlungen eines Kontakts nach Datum, mit dem Betrag, der nach jeder Buchung offen war. „Offen“ und „Fällig“ stehen bei Rechnungen, die heute noch nicht ganz bezahlt sind. In den Listen 1.6 und 2.4 öffnet der Code `6` die Übersicht, sonst F9. Sie beginnt mit den letzten 12 Monaten, F7 ändert den Zeitraum, F4 den Kontakt, Enter öffnet die Buchung. Ausgaben an einen Lieferanten sind sofort bezahlt und stehen in einer eigenen Spalte, sie ändern den Saldo nicht. Die Spalte „Ausgleich“ enthält alles, was eine Schuld mindert, die Zeile darunter nennt Zahlungen, Gutschriften und Ausbuchungen getrennt. Entwürfe und Stornos zählen nicht.
+
+Das Programm vergleicht den Saldo mit dem offenen Betrag in Zoho. Weicht er bei einem Kunden ab, sucht es die Ausbuchungen und zeigt jede mit Datum und Rechnungsnummer. Das Datum kommt vom Konto „Bad Debt“, der Betrag aus der Rechnung. Heißt das Konto anders, findet das Programm sie nicht. Erstattungen, Abzüge und Journale nennt Zoho in seinen Listen nicht: Was dann noch fehlt, steht in einer Zeile „Ohne Datum“ vor dem Endbestand, dazu eine Warnung. Die Übersicht kostet bei einem Kunden vier, bei einem Lieferanten fünf Zoho-Abrufe, bei mehr als 200 Belegen einer Art mehr. Die Suche nach Ausbuchungen kostet zwei weitere und einen je ausgebuchter Rechnung.
+
+**Zahlungsverhalten (1.8):** wie lange jeder Kunde zum Zahlen braucht, der langsamste oben. „Dauer“ zählt die Tage ab Rechnungsdatum, „Verzug“ die ab der Fälligkeit, beides im Durchschnitt; ein Minus heißt, dass er früher zahlt. „Letzte 3“ steht da, wenn es mehr als drei bezahlte Rechnungen gibt, und zeigt, ob es besser oder schlechter wird. „Höchster“ ist der längste Verzug, „Pünktlich %“ der Anteil, der bis zur Fälligkeit bezahlt war. Enter zeigt die einzelnen Rechnungen eines Kunden, noch einmal Enter öffnet die Rechnung.
+
+Es zählen die Rechnungen, deren letzte Zahlung im Zeitraum liegt, zuerst die letzten 12 Monate, F7 ändert ihn. Bei Teilzahlungen gilt also der Tag der letzten, ein ausgebuchter Rest ändert daran nichts. Offene Rechnungen gehen nicht in den Durchschnitt ein: Wer gar nicht zahlt, fällt nur in den Spalten „Offen“ und „Überfällig“ auf, und die gelten immer für heute. Der Bericht kostet je 200 Rechnungen einen Zoho-Abruf.
+
+**Geldausgänge (2.9):** Ausgaben und Zahlungsausgänge in einer Liste, nach Datum. Beim Öffnen sind das zwei Zoho-Abrufe. Was nur als Journal oder direkt in der Bank gebucht ist, etwa Gehälter oder Umbuchungen, steht dort nicht.
+
+**Fehlende Belege (2.10):** alle Ausgaben und Eingangsrechnungen, an denen in Zoho keine Datei hängt, das Neueste oben. Stornierte Rechnungen fehlen. Die Liste beginnt mit den letzten 12 Monaten, F7 ändert den Zeitraum, wählt eine Seite oder sortiert nach Konto. F10 oder der Code `8` fragt gleich nach der Datei, danach verschwindet die Zeile. Ist inzwischen ein Beleg da, zeigt das Programm ihn, statt nach einem neuen zu fragen. Ob eine Buchung überhaupt einen Beleg braucht, etwa eine Bankgebühr, weiß das Programm nicht. Journale, Zahlungen und Auslagen aus Zoho Expense stehen nicht in der Liste. Sie kostet je 200 Buchungen des Zeitraums einen Zoho-Abruf.
+
+F9 zeigt zu jedem Datensatz, was mit ihm möglich ist. Dazu gehören Statuswechsel (zum Beispiel Stornieren oder ein Angebot als angenommen markieren), die Zahlung zu einer offenen Rechnung, Belege, das PDF einer Rechnung, ihr Versand per Mail und die Zahlungserinnerung.
+
+**Rechnung per Mail (Code `7` in der Liste 1.1, oder F9):** Zoho bereitet die Mail nach seiner Vorlage vor und versendet sie auch. Das Programm zeigt Empfänger, Kopie, Betreff und Text. Empfänger, Kopie und Betreff lassen sich ändern, F4 bietet die Ansprechpartner des Kunden an. Der Text kommt immer aus der Vorlage in Zoho. „Belege mitsenden“ schickt die Dateien mit, die an der Rechnung hängen, vorbelegt mit der Einstellung der Rechnung in Zoho. Die Vorschau nennt auch Absender und Anhänge, das Bestätigungswort ist `MUSTER SENDEN`. Im Lesemodus geht alles bis zur Vorschau. Ein Entwurf wird mit dem Versand gültig, die Vorschau warnt davor. Danach prüft das Programm, ob Zoho die Rechnung als versendet führt. Ging sie schon früher per Mail hinaus, beweist das nichts, dann zählt nur die Antwort von Zoho.
+
+**Zahlungserinnerung (Code `9` in den Listen 3.4 und 1.1, oder F9):** geht nur bei offenen Rechnungen und läuft wie der Versand einer Rechnung, mit eigener Vorlage in Zoho, Vorschau und dem Wort `MUSTER SENDEN`. Mehrere Rechnungen lassen sich mit `9` vorbelegen, jede bekommt ihre eigene Vorschau. Die Vorschau nennt den offenen Betrag, die Tage seit der Fälligkeit und wie oft schon erinnert wurde. Sie warnt, wenn die Rechnung noch nicht überfällig ist, wenn die letzte Erinnerung weniger als eine Woche her ist und wenn Zoho von selbst wieder erinnern wird. Danach prüft das Programm, ob Zoho eine Erinnerung mehr zählt.
+
+Eine neue Eingangsrechnung beginnt mit den Zeilen der letzten Rechnung des Lieferanten. Nur die Preise sind einzutragen, die Zeile über den Positionen nennt die Vorlage. Die Fälligkeit kommt aus dem Zahlungsziel. Im Feld „Beleg“ steht der Pfad der Datei, angehängt wird sie nach der Buchung in einem zweiten Schritt.
+
+Eine neue Rechnung beginnt genauso mit der letzten des Kunden: Positionen mit Projekt und Tags, Währung, Betreff, Notiz, Bedingungen und PDF-Vorlage. Preise und Kurs der alten Rechnung bleiben weg. Zusatzfelder kommen nur mit, wenn sie auf den letzten beiden Rechnungen gleich waren, eine Prüfnummer also nicht. Die Vorschau nennt, was nicht übernommen wurde, und auch, was noch wie in der letzten Rechnung dasteht, obwohl es dort neu war, etwa der Monat im Betreff. Erfasste Zeiten rechnet nur Zoho selbst ab.
+
+**Journale für den nächsten Monat (Code `N` in der Liste 4.1, oder F9):** `N` vor alle Journale setzen, die im neuen Monat wieder gebucht werden, dann Enter. Das Programm fragt einmal nach dem Monat und öffnet danach jedes Journal ausgefüllt, mit eigener Vorschau und Bestätigung. F12 lässt eines aus und geht zum nächsten. Das Monatsende bleibt Monatsende, sonst bleibt der Tag. In Referenz, Notiz und Zeilentexten rückt der Monat mit, etwa `November 26`, `11/2026` oder `2026-11`. Volle Daten und andere Monate bleiben stehen, die Vorschau nennt die Felder, in denen noch einer vorkommt.
+
+Anders als bei Rechnungen bleiben die Beträge stehen. Die Vorschau sagt, welche Zeilen noch den alten Betrag haben. Kontakt, Projekt und Tags der Zeilen kommen mit. Zusatzfelder, Steuer und Belege kommen nicht mit, bei Fremdwährung gilt der heutige Kurs aus Zoho. Gibt es im neuen Monat schon ein Journal mit derselben Referenz, meldet das Programm eine Dublette.
+
+Notiz, Bedingungen und die Texte der Zeilen können mehrere Zeilen haben. In der Maske steht `↵` für eine neue Zeile, F4 öffnet ein größeres Feld.
+
+Ein Lieferant bekommt TIN, VRN, Tax Number, Zahlungsziel und Bankverbindung in derselben Maske, ein Kunde TIN, VRN und Tax Number. Jede Nummer braucht in Zoho ein Zusatzfeld, dessen Name `TIN`, `VRN` oder `Tax Number` enthält, bei Kunden und Lieferanten je ein eigenes. Eine neue TIN oder VRN muss das tansanische Format haben, Tax Number nimmt jede Form. Vorhandene Nummern bleiben beim Ändern anderer Felder, wie sie sind. Die Bankverbindung führt Zoho getrennt vom Lieferanten, deshalb folgt sie als zweiter Schritt mit eigener Vorschau. Löschen lässt sie sich nur in Zoho selbst.
+
+Berichte: Gewinn und Verlust, Bilanz, Saldenliste, Kapitalfluss, Kontoblatt, Umsatz nach Kunden, Steuerübersicht, Gewinn und Verlust nach Monaten. Nennt Zoho einen anderen Zeitraum als den verlangten, zeigt das Programm den Bericht nicht. Die Saldenliste erscheint nur, wenn ihre Konten mit der Bilanz desselben Tages übereinstimmen. Umsatz nach Kunden steht in der Währung der Bücher, auch bei Kunden mit Fremdwährung.
+
+Gewinn und Verlust nach Monaten (6.8) beginnt mit den letzten 12 Monaten, möglich sind 24. Zu sehen sind immer ganze Monate und die Summe, Links und Rechts blättern. Der Bericht ist auf ganze Beträge gerundet, im Export stehen die Cent. Er kostet einen Zoho-Abruf je Monat und einen für den ganzen Zeitraum: Ergeben die Monate zusammen etwas anderes, steht unten eine Warnung.
+
+Das Hauptmenü zeigt den Bestand von Bank und Kasse an jedem Monatsende der letzten 12 Monate als Grafik. Sie braucht ein Fenster mit etwa 120 mal 40 Zeichen und kostet 13 Zoho-Abrufe. F5 lädt sie neu.
+
+Solange die Firmenauswahl offen ist, lädt das Programm Verbindung und Grafik schon für alle freigegebenen Firmen, je Firma 14 Abrufe. Für eine gesperrte Firma fragt es nichts. Geladenes gilt zehn Minuten und nur für das erste Öffnen.
+
+Nicht vorgesehen sind das Einreichen von Expense-Berichten, die Bankabstimmung und unbeaufsichtigte Läufe.
+
+## Buchen
+
+![Vorschau](docs/bilder/vorschau.png)
+
+1. Das Programm startet immer im Lesemodus. `8.2` schaltet den Schreibmodus ein, die Kopfzeile wird rot. Er endet mit dem Wechsel der Firma und mit dem Programm.
+2. Vor jeder Buchung kommt eine Vorschau. Dabei sucht das Programm in Zoho und im eigenen Protokoll nach Dubletten.
+3. Gebucht wird erst, wenn das Firmenkürzel eingetippt ist, zum Beispiel `MUSTER`. Bei einer möglichen Dublette lautet das Wort `MUSTER DOPPELT`, beim Löschen `MUSTER LÖSCHEN`, bei einer Mail `MUSTER SENDEN`.
+4. Der Aufruf geht genau einmal hinaus und wird nie wiederholt.
+5. Danach liest das Programm den Datensatz zurück und nennt jede Abweichung.
+
+| Ergebnis | Bedeutung |
+|---|---|
+| gebucht | Zoho hat bestätigt |
+| abgelehnt | Zoho hat verneint oder es ging nichts hinaus, die Bücher sind unverändert |
+| **unklar** | gesendet, aber ohne lesbare Antwort. **Erst in Zoho nachsehen, nicht noch einmal buchen** |
+
+In Zoho erscheint jede Buchung unter dem Benutzer, dem der API-Zugang gehört. Wer am Rechner saß, steht nur im Protokoll dieses Programms.
+
+## Wo was liegt
+
+| Was | Windows | Linux |
+|---|---|---|
+| Firmen, Freigaben, Sprache und Ordner | `%APPDATA%\zoho-terminal\config.toml` | `~/.config/zoho-terminal/config.toml` |
+| Zugang, nur ohne Passwortspeicher | `%APPDATA%\zoho-terminal\zugang.json` | `~/.config/zoho-terminal/zugang.json` |
+| Buchungsprotokoll | `%LOCALAPPDATA%\zoho-terminal\protokoll` | `~/.local/state/zoho-terminal/protokoll` |
+| Export und Belege | `Downloads` | `~/Downloads` |
+
+Export- und Protokollordner lassen sich in `config.toml` unter `[ordner]` mit `export` und `protokoll` ändern. Das Protokoll enthält Buchungsdaten, aber nie Token oder Zugangsdaten.
+
+Das Zugriffstoken liegt in `%LOCALAPPDATA%\zoho-terminal\zoho_token.json` oder `~/.local/share/zoho-terminal/zoho_token.json`. Benutzen noch andere Programme denselben API-Zugang, können sie sich die Datei teilen (`[token]`, `cache`). So bleiben alle zusammen unter der Grenze von Zoho für Token-Anfragen.
+
+## Grenzen dieses Stands
+
+Geprüft ist alles gegen den nachgebauten Server. Am echten Zoho laufen Anmeldung und Lesen im Alltag, bisher nur in der Region `zoho.com`. Das Schreiben ist dort noch nicht geprüft, ebenso wenig die geführte Einrichtung und die anderen Regionen. Am unsichersten sind das Hochladen von Belegen zu Zoho Expense und die Bankverbindung von Lieferanten.
+
+Wer damit bucht, prüft das Ergebnis in Zoho selbst nach. Das Programm kommt ohne Gewähr, siehe [Lizenz](LICENSE).
+
+Zoho begrenzt die Abrufe je Tag nach Tarif, im kostenlosen sind es 1.000. Unter 300 verbleibenden Abrufen hört das Programm auf, damit andere Programme am selben Zugang weiterlaufen.
+
+Der Aufbau und die Gründe stehen in [docs/entwurf.md](docs/entwurf.md), die Änderungen je Version im [Changelog](CHANGELOG.md).
+
+## Entwickeln
+
+```
+git clone https://github.com/lkasdorf/zoho-books-terminal.git
+cd zoho-books-terminal
+python -m venv .venv
+.venv/bin/python -m pip install -e ".[dev]"
+.venv/bin/python -m pytest -n auto
+.venv/bin/python -m ruff check src tests
+```
+
+Unter Windows heißt der Pfad `.venv\Scripts\python`.
+
+Die Tests laufen nur gegen den nachgebauten Server. Verbindungen zu anderen Rechnern sind dabei gesperrt.
+
+## Lizenz
+
+[MIT](LICENSE)

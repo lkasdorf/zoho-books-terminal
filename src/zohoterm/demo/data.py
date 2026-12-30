@@ -1,0 +1,578 @@
+"""Invented books. No name, number or amount comes from the real ones."""
+
+from __future__ import annotations
+
+from datetime import date, timedelta
+
+from ..months import NAMES
+
+STAMP = "2026-01-05T08:00:00+0300"
+
+
+def _accounts(base: str) -> list[dict]:
+    rows = [
+        ("1001", "1001_Hausbank", "bank", base),
+        ("1002", "1002_Dollarbank", "bank", "USD"),
+        ("1003", "1003_Handkasse", "cash", base),
+        ("1004", "1004_Firmenkarte", "credit_card", base),
+        ("1200", "1200_Forderungen", "accounts_receivable", ""),
+        ("1500", "1500_Fahrzeuge", "fixed_asset", ""),
+        ("1510", "1510_Abschreibung Fahrzeuge", "fixed_asset", ""),
+        ("2010", "2010_Büromaterial", "expense", ""),
+        ("2020", "2020_Reisekosten", "expense", ""),
+        ("2030", "2030_Internet und Telefon", "expense", ""),
+        ("2040", "2040_Beratung", "expense", ""),
+        ("2050", "2050_Miete", "expense", ""),
+        ("2060", "2060_Löhne", "expense", ""),
+        ("2070", "2070_Abschreibung", "expense", ""),
+        ("2090", "2090_Bankgebühren", "expense", ""),
+        ("2095", "2095_Altes Konto", "expense", ""),
+        ("2096", "2096_Bad Debt", "expense", ""),
+        ("3000", "3000_Verbindlichkeiten", "accounts_payable", ""),
+        ("3010", "3010_Auslagen Mitarbeiter", "other_current_liability", ""),
+        ("3020", "3020_Vorsteuer und Umsatzsteuer", "other_current_liability", ""),
+        ("3030", "3030_Löhne und Abgaben", "other_current_liability", ""),
+        ("3500", "3500_Gezeichnetes Kapital", "equity", ""),
+        ("4000", "4000_Beratungserlöse", "income", ""),
+        ("4010", "4010_Produkterlöse", "income", ""),
+    ]
+    return [
+        {
+            "account_id": f"A{code}",
+            "account_code": code,
+            "account_name": name,
+            "account_type": kind,
+            "currency_code": currency,
+            "currency_id": f"C-{currency}" if currency else "",
+            "is_active": code != "2095",
+            "parent_account_name": "",
+            "description": "",
+        }
+        for code, name, kind, currency in rows
+    ]
+
+
+TAG = {"tag_id": "T1", "tag_name": "Bereich", "tag_option_id": "T1A", "tag_option_name": "Beratung"}
+
+
+def _contact(number: int, name: str, kind: str, currency: str, mail: str, first: str, last: str) -> dict:
+    return {
+        "contact_id": f"K{number:03}",
+        "contact_name": name,
+        "company_name": name,
+        "contact_type": kind,
+        "status": "active",
+        "currency_code": currency,
+        "currency_id": f"C-{currency}",
+        "email": mail,
+        "phone": f"+255 000 000 {number:03}",
+        "payment_terms_label": "Netto 14",
+        "payment_terms": 14,
+        "notes": "",
+        "website": "",
+        "outstanding_receivable_amount": 0,
+        "outstanding_payable_amount": 0,
+        "billing_address": {"address": f"Musterweg {number}", "city": "Musterstadt", "country": "Tanzania"},
+        "contact_persons": [
+            {
+                "contact_person_id": f"P{number:03}",
+                "first_name": first,
+                "last_name": last,
+                "email": mail,
+                "phone": "",
+                "is_primary_contact": True,
+            }
+        ],
+        "custom_fields": [],
+        "bank_accounts": [],
+        "created_time": STAMP,
+        "last_modified_time": STAMP,
+    }
+
+
+def _files(name: str) -> list[dict]:
+    return [{"document_id": "D1", "file_name": name, "file_size_formatted": "21 B"}]
+
+
+def books(company: str, today: date) -> dict[str, list[dict]]:
+    """Raw documents per API path, as a person would have entered them."""
+    base = "TZS" if company == "muster" else "USD"
+    unit = 100_000 if base == "TZS" else 40
+    other = "USD" if base == "TZS" else "EUR"
+    rate = 2500.0 if base == "TZS" else 1.1
+
+    def day(back: int) -> str:
+        return (today - timedelta(days=back)).isoformat()
+
+    currencies = [
+        {
+            "currency_id": f"C-{code}",
+            "currency_code": code,
+            "currency_name": name,
+            "exchange_rate": 1.0 if code == base else value,
+            "is_base_currency": code == base,
+            "effective_date": day(30),
+            "price_precision": 2,
+        }
+        for code, name, value in (
+            ("TZS", "Tanzanian Shilling", 0.0004),
+            ("USD", "US Dollar", 2500.0),
+            ("EUR", "Euro", 2750.0 if base == "TZS" else 1.1),
+        )
+    ]
+    contacts = [
+        _contact(1, "Nordlicht Beratung GmbH", "customer", other, "rechnung@nordlicht.example", "Nele", "Nord"),
+        _contact(2, "Kilima Handels Ltd", "customer", base, "accounts@kilima.example", "Asha", "Muster"),
+        _contact(3, "Uferwind AG", "customer", other, "buchhaltung@uferwind.example", "Uwe", "Ufer"),
+        _contact(11, "Savanne Bürobedarf Ltd", "vendor", base, "sales@savanne.example", "Sam", "Papier"),
+        _contact(12, "Baobab Netz Ltd", "vendor", base, "billing@baobab.example", "Bea", "Baum"),
+        _contact(13, "Hafenblick Immobilien", "vendor", base, "miete@hafenblick.example", "Hanna", "Hafen"),
+        _contact(14, "Wolkenwerk Software Inc", "vendor", other, "invoices@wolkenwerk.example", "Willi", "Wolke"),
+    ]
+    second = {"contact_person_id": "P101", "first_name": "Ole", "last_name": "Nord", "email": "ole@nordlicht.example"}
+    contacts[0]["contact_persons"].append({**second, "phone": "", "is_primary_contact": False})
+    contacts[0]["custom_fields"] = [{"customfield_id": "KF3", "label": "Tax Number", "value": "XX 100 200 300"}]
+    contacts[1]["custom_fields"] = [
+        {"customfield_id": "KF1", "label": "TIN No", "value": "300100200"},
+        {"customfield_id": "KF2", "label": "VRN", "value": "40100200K"},
+    ]
+    taxes = (
+        []
+        if company == "beispiel"
+        else [
+            {"tax_id": "T18", "tax_name": "VAT", "tax_percentage": 18.0, "tax_type": "tax", "status": "Active"},
+            {"tax_id": "T0", "tax_name": "Zero Rate", "tax_percentage": 0.0, "tax_type": "tax", "status": "Active"},
+        ]
+    )
+    vat = "T18" if taxes else ""
+
+    invoices, bills, expenses, journals = [], [], [], []
+    for n in range(1, 15):
+        customer, currency = ("K001", other) if n % 3 == 1 else ("K002", base) if n % 3 == 2 else ("K003", other)
+        price = 120.0 if currency == other else unit * 1.5
+        invoices.append(
+            {
+                "customer_id": customer,
+                "invoice_number": f"RE-{today.year}-{n:03}",
+                "date": day(230 - 16 * n),
+                "due_date": day(216 - 16 * n),
+                "currency_id": f"C-{currency}",
+                "exchange_rate": 1 if currency == base else rate,
+                "is_inclusive_tax": False,
+                "reference_number": f"PO-{700 + n}",
+                "notes": "Vielen Dank für den Auftrag.",
+                "terms": "Zahlbar ohne Abzug." + (f"\nPreisliste Stand {n:02}" if customer == "K001" else ""),
+                "subject_content": f"Beratung Monat {n}",
+                "template_id": "V1",
+                # the order number stays, the other one is new on every invoice
+                "custom_fields": ([{"customfield_id": "RF1", "value": "BE-4711"}] if customer == "K001" else [])
+                + ([{"customfield_id": "RF2", "value": f"PN-{8000 + 7 * n}"}] if n != 14 else []),
+                "status": "draft" if n == 14 else "sent",
+                "reminders_sent": 1 if n == 12 else 0,
+                "last_reminder_sent_date": day(17) if n == 12 else "",
+                "next_reminder_date_formatted": (today + timedelta(6)).strftime("%d.%m.%Y") if n == 13 else "",
+                "line_items": [
+                    {
+                        "item_id": "I1",
+                        "name": "Beratung",
+                        "description": f"Leistungspaket {n}"
+                        + ("\nTermine nach Absprache" if customer == "K001" else ""),
+                        **({"project_id": "PR1", "tags": [dict(TAG)]} if customer == "K001" else {}),
+                        "rate": price,
+                        "quantity": 8 + n,
+                        "account_id": "A4000",
+                        "tax_id": "",
+                    },
+                    {
+                        "item_id": "",
+                        "name": "Überweisungsgebühr",
+                        "description": "",
+                        "rate": 35.0 if currency == other else unit / 10,
+                        "quantity": 1,
+                        "account_id": "A4000",
+                        "tax_id": "",
+                    },
+                ],
+            }
+        )
+        vendor, account, amount = [("K011", "A2010", 1.2), ("K012", "A2030", 0.9), ("K013", "A2050", 6.0)][n % 3]
+        bills.append(
+            {
+                "vendor_id": vendor,
+                "bill_number": f"{['SB', 'BN', 'HI'][n % 3]}/{4100 + n}",
+                "date": day(225 - 15 * n),
+                "due_date": day(195 - 15 * n),
+                "currency_id": f"C-{base}",
+                "exchange_rate": 1,
+                "is_inclusive_tax": bool(vat),
+                "reference_number": "",
+                "notes": "",
+                "status": "open",
+                "documents": [] if n % 4 == 0 else _files(f"rechnung-{4100 + n}.pdf"),
+                "line_items": [
+                    {
+                        "account_id": account,
+                        "description": f"Lieferung {n}",
+                        "rate": unit * amount,
+                        "quantity": 1,
+                        "tax_id": vat,
+                    }
+                ],
+            }
+        )
+    for n in range(1, 31):
+        account, text, amount = [
+            ("A2010", "Papier und Toner", 0.45),
+            ("A2020", "Taxi zum Kunden", 0.2),
+            ("A2030", "Datenpaket", 0.3),
+            ("A2090", "Kontoführung", 0.05),
+        ][n % 4]
+        expenses.append(
+            {
+                "date": day(210 - 7 * n),
+                "account_id": account,
+                "paid_through_account_id": ["A1003", "A1001", "A1004"][n % 3],
+                "vendor_id": "K011" if account == "A2010" else "",
+                "currency_id": f"C-{base}",
+                "exchange_rate": 1,
+                "is_inclusive_tax": True,
+                "payment_mode": ["Cash", "Bank Transfer", "Credit Card"][n % 3],
+                "reference_number": f"Q-{9000 + n}",
+                "description": text,
+                "documents": [] if n in (1, 30) or n % 4 == 3 else _files(f"quittung-{9000 + n}.pdf"),
+                "line_items": [
+                    {
+                        "account_id": account,
+                        "description": text,
+                        "amount": round(unit * amount + n * unit / 400, 2),
+                        "tax_id": vat if account == "A2010" else "",
+                    }
+                ],
+            }
+        )
+    opening = [
+        ("A1001", "debit", 90.0),
+        ("A1002", "debit", 60.0),
+        ("A1003", "debit", 5.0),
+        ("A1500", "debit", 45.0),
+        ("A3500", "credit", 200.0),
+    ]
+    journals.append(
+        {
+            "journal_date": day(360),
+            "reference_number": "Eröffnung",
+            "notes": "Eröffnungsbestände",
+            "line_items": [
+                {"account_id": a, "debit_or_credit": side, "amount": unit * x, "description": "Eröffnung"}
+                for a, side, x in opening
+            ],
+        }
+    )
+    for n in range(1, 7):
+        journals.append(
+            {
+                "journal_date": day(200 - 30 * n),
+                "reference_number": f"Abgrenzung {n:02}",
+                "notes": "Miete anteilig",
+                "line_items": [
+                    {"account_id": "A2050", "debit_or_credit": "debit", "amount": unit, "description": "Miete"},
+                    {"account_id": "A3010", "debit_or_credit": "credit", "amount": unit, "description": "Miete"},
+                ],
+            }
+        )
+    # what comes back every month: the texts name the month, some amounts stay and some do not
+    end = today.replace(day=1) - timedelta(days=1)
+    for n in range(4):
+        month, year = NAMES["de"][end.month - 1], end.year
+        wages = [
+            ("A2060", "debit", 9.0, "Büro", True),
+            ("A2060", "debit", 6.0 - n * 0.5, "Lager", True),
+            ("A3030", "credit", 15.0 - n * 0.5, "Auszahlung und Abgaben", False),
+        ]
+        journals.append(
+            {
+                "journal_date": end.isoformat(),
+                "reference_number": f"Löhne {month} {year % 100}",
+                "notes": f"Löhne {end.month:02}/{year}",
+                "line_items": [
+                    {"account_id": a, "debit_or_credit": side, "amount": unit * x, "description": text}
+                    | ({"tags": [dict(TAG)]} if tagged else {})
+                    for a, side, x, text, tagged in wages
+                ],
+            }
+        )
+        journals.append(
+            {
+                "journal_date": end.isoformat(),
+                "reference_number": f"AfA {year}-{end.month:02}",
+                "notes": f"Abschreibung {month} {year}, Anlagenliste vom {today.replace(day=1) - timedelta(days=20)}",
+                "line_items": [
+                    {"account_id": a, "debit_or_credit": side, "amount": unit * 0.75, "description": f"AfA {month}"}
+                    for a, side in (("A2070", "debit"), ("A1510", "credit"))
+                ],
+            }
+        )
+        end = end.replace(day=1) - timedelta(days=1)
+    transfers = [
+        {
+            "transaction_type": "transfer_fund",
+            "from_account_id": "A1001",
+            "to_account_id": "A1003",
+            "currency_id": f"C-{base}",
+            "amount": unit * 1.0,
+            "exchange_rate": 1,
+            "date": day(40 * n),
+            "reference_number": f"BAR-{n}",
+            "description": "Kasse aufgefüllt",
+        }
+        for n in range(1, 4)
+    ]
+    return {
+        "settings/currencies": currencies,
+        "settings/taxes": taxes,
+        "settings/fields": [
+            {"field_id": "VF1", "label": "TIN No", "data_type": "number", "entity": "vendor", "is_active": True},
+            {"field_id": "VF2", "label": "VRN", "data_type": "string", "entity": "vendor", "is_active": True},
+            {"field_id": "VF3", "label": "Tax Number", "data_type": "string", "entity": "vendor", "is_active": True},
+            {"field_id": "KF1", "label": "TIN No", "data_type": "number", "entity": "contact", "is_active": True},
+            {"field_id": "KF2", "label": "VRN", "data_type": "string", "entity": "contact", "is_active": True},
+            {"field_id": "KF3", "label": "Tax Number", "data_type": "string", "entity": "contact", "is_active": True},
+            {
+                "field_id": "RF1",
+                "label": "Bestellnummer",
+                "data_type": "string",
+                "entity": "invoice",
+                "is_active": True,
+            },
+            {"field_id": "RF2", "label": "Prüfnummer", "data_type": "string", "entity": "invoice", "is_active": True},
+        ],
+        "chartofaccounts": _accounts(base),
+        "contacts": contacts,
+        "projects": [
+            {
+                "project_id": "PR1",
+                "project_name": "Leuchtturm",
+                "customer_name": "Nordlicht Beratung GmbH",
+                "customer_id": "K001",
+                "status": "active",
+                "billing_type": "based_on_task_hours",
+                "rate": 120.0,
+                "total_hours": "148:30",
+            }
+        ],
+        "invoices": invoices,
+        "bills": bills,
+        "expenses": expenses,
+        "journals": journals,
+        "banktransactions": transfers,
+        "customerpayments": [
+            {
+                "customer_id": invoices[i]["customer_id"],
+                "payment_mode": "Bank Transfer",
+                "pay": i,
+                # one customer pays late and later every time, one in time, one early
+                "date": day(200 - 16 * i - [3, -1, 0, 9, 0, -4, 20, 0, -6][i]),
+                "reference_number": f"EING-{i + 1}",
+                "account_id": "A1001",
+                "currency_id": invoices[i]["currency_id"],
+                "exchange_rate": invoices[i]["exchange_rate"],
+                # one customer paid a little less, and the rest was written off three weeks later
+                **({"short": 15.0, "written_off": day(200 - 16 * i - 21)} if i == 2 else {}),
+            }
+            for i in range(9)
+        ],
+        "vendorpayments": [
+            {
+                "vendor_id": bills[i]["vendor_id"],
+                "payment_mode": "Bank Transfer",
+                "pay": i,
+                "date": day(200 - 15 * i),
+                "reference_number": f"AUSG-{i + 1}",
+                "paid_through_account_id": "A1001",
+                "currency_id": f"C-{base}",
+                "exchange_rate": 1,
+            }
+            for i in range(8)
+        ],
+        "items": []
+        if company == "beispiel"
+        else [
+            {
+                "item_id": "I1",
+                "name": "Beratung",
+                "description": "Beratungsstunde",
+                "rate": 120.0,
+                "unit": "h",
+                "status": "active",
+                "account_id": "A4000",
+            },
+            {
+                "item_id": "I2",
+                "name": "Schulungstag",
+                "description": "Schulung vor Ort",
+                "rate": 900.0,
+                "unit": "Tag",
+                "status": "active",
+                "account_id": "A4000",
+            },
+        ],
+        "users": [
+            {
+                "user_id": "U1",
+                "name": "Demo Nutzer",
+                "email": "demo@terminal.example",
+                "user_role": "Admin",
+                "status": "active",
+                "is_current_user": True,
+            },
+            {
+                "user_id": "U2",
+                "name": "Erika Beispiel",
+                "email": "erika@terminal.example",
+                "user_role": "Staff",
+                "status": "inactive",
+                "is_current_user": False,
+            },
+            {
+                "user_id": "U3",
+                "name": "Max Muster",
+                "email": "max@terminal.example",
+                "user_role": "Staff",
+                "status": "invited",
+                "is_current_user": False,
+            },
+        ],
+        "fixedassets": []
+        if company == "beispiel"
+        else [
+            {
+                "fixed_asset_id": "F1",
+                "asset_number": "AN-1",
+                "asset_name": "Lieferwagen",
+                "status": "active",
+                "fixed_asset_type_name": "Fahrzeuge",
+                "asset_purchase_date": day(360),
+                "asset_cost": unit * 45,
+                "current_asset_value": unit * 38,
+                "depreciation_method": "straight_line",
+            }
+        ],
+        "estimates": [
+            {
+                "estimate_id": "E1",
+                "estimate_number": "AN-001",
+                "customer_id": "K003",
+                "customer_name": "Uferwind AG",
+                "date": day(12),
+                "expiry_date": day(-18),
+                "status": "draft",
+                "currency_code": other,
+                "total": 5400.0,
+                "reference_number": "",
+                "line_items": [
+                    {
+                        "name": "Schulungstag",
+                        "description": "Sechs Tage",
+                        "quantity": 6,
+                        "rate": 900.0,
+                        "item_total": 5400.0,
+                    }
+                ],
+                "last_modified_time": STAMP,
+            }
+        ],
+    }
+
+
+def expense(today: date) -> dict[str, list[dict]]:
+    """Zoho Expense: one reimbursed report and an own draft for the running month."""
+    first = today.replace(day=1)
+    before = first - timedelta(days=1)
+    next_month = (first + timedelta(days=32)).replace(day=1)
+    reports = [
+        {
+            "report_id": "R1",
+            "report_number": "ER-00001",
+            "report_name": f"Auslagen {before:%m/%Y}",
+            "status": "reimbursed",
+            "start_date": before.replace(day=1).isoformat(),
+            "end_date": before.isoformat(),
+        },
+        {
+            "report_id": "R2",
+            "report_number": "ER-00002",
+            "report_name": f"Auslagen {first:%m/%Y}",
+            "status": "draft",
+            "start_date": first.isoformat(),
+            "end_date": (next_month - timedelta(days=1)).isoformat(),
+        },
+    ]
+    for r in reports:
+        r.update(submitter_name="Demo Nutzer", currency_code="TZS", currency_id="C-TZS", last_modified_time=STAMP)
+    merchants = [
+        {"merchant_id": f"M{i}", "merchant_name": n, "status": "active"}
+        for i, n in enumerate(("Taxi Pwani", "Hotel Seeblick", "Café Mwezi", "Papierladen am Markt"), 1)
+    ]
+    categories = [
+        {"category_id": f"A{code}", "category_name": name, "status": "active"}
+        for code, name in (
+            ("2010", "2010_Büromaterial"),
+            ("2020", "2020_Reisekosten"),
+            ("2030", "2030_Internet und Telefon"),
+        )
+    ]
+    expenses = []
+    for n in range(8):
+        month = before if n < 6 else today
+        when = month.replace(day=min(1 + 3 * n, month.day)) if n < 6 else first
+        expenses.append(
+            {
+                "date": when.isoformat(),
+                "merchant_id": f"M{n % 4 + 1}",
+                "report_id": "R1" if n < 6 else "R2",
+                "payment_mode": ["Cash", "M-Pesa"][n % 2],
+                "currency_id": "C-TZS",
+                "is_reimbursable": True,
+                "is_inclusive_tax": True,
+                "reference_number": f"B-{n + 1}",
+                "description": "",
+                "custom_fields": [{"customfield_id": "CF1", "label": "Control Number", "value": f"99{n}"}],
+                "line_items": [
+                    {
+                        "category_id": ["A2020", "A2010"][n % 2],
+                        "amount": 12000.0 + 1500 * n,
+                        "tax_id": "",
+                        "description": "Auslage",
+                    }
+                ],
+            }
+        )
+    return {
+        "expensereports": reports,
+        "merchants": merchants,
+        "expensecategories": categories,
+        "expenses": expenses,
+        "advancepayments": [
+            {
+                "advance_payment_id": "V1",
+                "date": before.isoformat(),
+                "user_name": "Demo Nutzer",
+                "reference_number": "VOR-1",
+                "notes": "Reisevorschuss",
+                "status": "open",
+                "currency_code": "TZS",
+                "amount": 200000.0,
+                "balance": 80000.0,
+            }
+        ],
+        "trips": [
+            {
+                "trip_id": "TR1",
+                "trip_number": "TRIP-1",
+                "trip_name": "Kundenbesuch",
+                "status": "approved",
+                "start_date": before.replace(day=5).isoformat(),
+                "end_date": before.replace(day=8).isoformat(),
+            }
+        ],
+    }

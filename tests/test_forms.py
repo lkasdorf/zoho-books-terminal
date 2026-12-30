@@ -1,0 +1,754 @@
+"""Every form: from typed text to the body Zoho gets, and back from a record."""
+
+from datetime import date
+from decimal import Decimal
+
+import pytest
+
+from zohoterm.forms import FORMS, build, follow_up, for_month, load, read_field, template, write_field
+from zohoterm.masters import own_name
+from zohoterm.modules import MODULES
+from zohoterm.months import Month
+from zohoterm.values import InputError
+from zohoterm.writes import BOOKED
+
+
+def fill(session, key, values, lines=()):
+    """Values as a person types them, with the fields a choice fills in."""
+    form, masters = FORMS[key], session.masters
+    fields, line_fields = {f.key: f for f in form.fields}, {f.key: f for f in form.lines}
+    out = {}
+    for name, text in values.items():
+        out[name] = read_field(fields[name], text, masters, out)
+        out.update(follow_up(form, name, out, masters))
+    rows = []
+    for line in lines:
+        row = {f.key: read_field(f, f.default, masters) for f in form.lines if f.default}
+        for name, text in line.items():
+            row[name] = read_field(line_fields[name], text, masters, out)
+            row.update(follow_up(form, name, row, masters))
+        rows.append(row)
+    return out, rows
+
+
+def plan(session, key, values, lines=(), old=None):
+    out, rows = fill(session, key, values, lines)
+    return build(FORMS[key], out, rows, session.masters, session.company, old)
+
+
+def book(session, made):
+    review = session.gate.review(made)
+    return session.gate.execute(made, review, review.word)
+
+
+EXPENSE = {
+    "date": "10.06.2026",
+    "paid_through": "1003",
+    "currency": "TZS",
+    "reference_number": "Q-1",
+    "tax_mode": "brutto",
+}
+JOURNAL = {"date": "30.06.2026", "reference_number": "ABG 1", "currency": "TZS", "notes": "Abgrenzung"}
+
+CASES = {
+    "customer": (
+        {"contact_name": "Seestern GmbH", "currency": "EUR", "email": "a@seestern.example", "city": "Kiel"}
+        | {"tin": "300-200-100", "vrn": "40 654321 b", "tax_number": "XX 900 100 200"},
+        (),
+    ),
+    "vendor": (
+        {"contact_name": "Palmöl Mwanza Ltd", "currency": "TZS", "tin": "100-200-300", "vrn": "40-123456-a"}
+        | {"payment_terms": "14"},
+        (),
+    ),
+    "expense": (
+        EXPENSE,
+        (
+            {"account": "2010", "amount": "11.800,00", "tax": "VAT", "description": "Papier"},
+            {"account": "2020", "amount": "5000"},
+        ),
+    ),
+    "bill": (
+        {"vendor": "Baobab", "bill_number": "BN 9", "date": "1.6.26", "tax_mode": "netto"},
+        ({"account": "2030", "rate": "100000", "quantity": "1,5", "tax": "VAT"},),
+    ),
+    "vendorpayment": (
+        {"vendor": "Savanne", "date": "12.6.26", "paid_through": "1001", "payment_mode": "Bank Transfer"},
+        ({"bill": "SB/4109"}, {"bill": "SB/4112", "amount_applied": "20000"}),
+    ),
+    "invoice": (
+        {"customer": "Nordlicht", "date": "1.6.26", "due_date": "+30"},
+        ({"item": "Schulungstag", "quantity": "2"}, {"description": "Reise", "rate": "120,50", "account": "4000"}),
+    ),
+    "customerpayment": (
+        {"customer": "Kilima", "date": "12.6.26", "account": "1001", "payment_mode": "Bank Transfer"},
+        ({"invoice": f"RE-{date.today().year}-011"},),
+    ),
+    "journal": (
+        JOURNAL,
+        ({"account": "2050", "side": "Soll", "amount": "300"}, {"account": "3010", "side": "h", "amount": "300"}),
+    ),
+    "transfer": (
+        {"date": "h", "from_account": "1002", "to_account": "1001", "amount": "500", "exchange_rate": "2600"},
+        (),
+    ),
+    "ze_expense": (
+        {
+            "date": "h",
+            "report": "ER-00002",
+            "merchant": "Taxi",
+            "payment_mode": "M-Pesa",
+            "reference_number": "T-1",
+            "control_number": "4711",
+        },
+        ({"category": "2020", "amount": "15000"},),
+    ),
+}
+
+
+@pytest.fixture(autouse=True)
+def fixed_day(monkeypatch):
+    """The invented books end on 15 June 2026."""
+    from zohoterm import forms, values
+
+    class Day(date):
+        @classmethod
+        def today(cls):
+            return cls(2026, 6, 15)
+
+    monkeypatch.setattr(values, "date", Day)
+    monkeypatch.setattr(forms, "date", Day)
+
+
+CASES["customerpayment"][1][0]["invoice"] = "RE-2026-011"
+
+
+@pytest.mark.parametrize("key", CASES)
+def test_every_form_books_and_reads_back(writer, zoho, key):
+    values, lines = CASES[key]
+    made = plan(writer, key, values, lines)
+    outcome = book(writer, made)
+    assert outcome.status == BOOKED, outcome.message
+    assert outcome.differences == [] and outcome.record, outcome.check
+    assert len(zoho.writes()) == 1 and made.preview and set(CASES) == set(FORMS)
+
+
+# --- traps of the real Zoho ---
+
+
+def test_vendor_payment_sends_amount_applied_and_paid_through(writer):
+    body = plan(writer, "vendorpayment", *CASES["vendorpayment"]).request.body
+    assert body["paid_through_account_id"] == "A1001" and "account_id" not in body and body["amount"] == 140000
+    assert [sorted(b) for b in body["bills"]] == [["amount_applied", "bill_id"]] * 2
+
+
+def test_transfer_names_its_currency(writer):
+    body = plan(writer, "transfer", *CASES["transfer"]).request.body
+    assert (
+        body["currency_id"] == "C-USD" and body["exchange_rate"] == 2600 and body["transaction_type"] == "transfer_fund"
+    )
+
+
+def test_gross_or_net_must_be_said_when_there_is_tax(writer):
+    line = {"account": "2030", "rate": "100", "tax": "VAT"}
+    with pytest.raises(InputError, match="brutto oder netto"):
+        plan(writer, "bill", {"vendor": "Baobab", "bill_number": "1", "date": "h"}, [line])
+    for mode, wanted in (("brutto", True), ("netto", False)):
+        body = plan(
+            writer, "bill", {"vendor": "Baobab", "bill_number": "1", "date": "h", "tax_mode": mode}, [line]
+        ).request.body
+        assert body["is_inclusive_tax"] is wanted
+
+
+def test_expense_product_is_reimbursable_and_never_submitted(writer, zoho):
+    made = plan(writer, "ze_expense", *CASES["ze_expense"])
+    assert made.request.body["is_reimbursable"] is True and made.request.body["report_id"] == "R2"
+    assert made.request.body["custom_fields"] == [{"customfield_id": "CF1", "value": "4711"}]
+    book(writer, made)
+    assert not any("submit" in s.path or "expensereports" in s.path for s in zoho.writes())
+
+
+def test_only_draft_reports_and_only_their_days(writer):
+    assert [c.id for c in writer.masters.choices("draft_reports")] == ["R2"]
+    values, lines = CASES["ze_expense"]
+    with pytest.raises(InputError, match="liegt nicht im Bericht"):
+        plan(writer, "ze_expense", {**values, "date": "31.05.2026"}, lines)
+
+
+# --- what a form refuses ---
+
+
+@pytest.mark.parametrize(
+    "key, values, lines, message",
+    [
+        (
+            "journal",
+            JOURNAL,
+            [
+                {"account": "2050", "side": "Soll", "amount": "300"},
+                {"account": "3010", "side": "Haben", "amount": "299,99"},
+            ],
+            "gehen nicht auf",
+        ),
+        ("journal", JOURNAL, [{"account": "2050", "side": "Soll", "amount": "300"}], "mindestens zwei"),
+        ("journal", {k: v for k, v in JOURNAL.items() if k != "notes"}, [], "Notiz fehlt"),
+        ("expense", EXPENSE, [], "Mindestens eine Position"),
+        ("expense", EXPENSE, [{"account": "1003", "amount": "5"}], "dasselbe Konto"),
+        ("expense", EXPENSE, [{"account": "2010", "amount": "-5"}], "größer als null"),
+        ("expense", EXPENSE, [{"amount": "5"}], "Zeile 1: Konto fehlt"),
+        (
+            "bill",
+            {"vendor": "Baobab", "bill_number": "1", "date": "h", "due_date": "-3"},
+            [{"account": "2030", "rate": "1"}],
+            "vor dem Datum",
+        ),
+        ("transfer", {"date": "h", "from_account": "1001", "to_account": "1001", "amount": "5"}, [], "sind gleich"),
+        (
+            "vendorpayment",
+            CASES["vendorpayment"][0],
+            [{"bill": "SB/4109", "amount_applied": "999999999"}],
+            "mehr als offen",
+        ),
+        ("vendorpayment", CASES["vendorpayment"][0], [{"bill": "SB/4109"}, {"bill": "SB/4109"}], "doppelt"),
+        ("vendorpayment", {**CASES["vendorpayment"][0], "amount": "5"}, [{"bill": "SB/4109"}], "gezahlt nur"),
+    ],
+)
+def test_refusals(writer, key, values, lines, message):
+    with pytest.raises(InputError, match=message):
+        plan(writer, key, values, lines)
+
+
+def test_foreign_currency_needs_a_rate(writer):
+    values, lines = fill(writer, "expense", {**EXPENSE, "currency": "EUR"}, [{"account": "2020", "amount": "10"}])
+    assert values["exchange_rate"] == 2750
+    values["exchange_rate"] = None
+    with pytest.raises(InputError, match="Kurs für EUR fehlt"):
+        build(FORMS["expense"], values, lines, writer.masters, writer.company)
+
+
+def test_payment_without_a_bill_says_so(writer):
+    made = plan(writer, "vendorpayment", {**CASES["vendorpayment"][0], "amount": "150000"}, [{"bill": "SB/4109"}])
+    assert any("30.000,00 TZS sind keiner Rechnung zugeordnet" in n for n in made.notes)
+
+
+# --- lookups ---
+
+
+def test_lookup_by_code_name_and_part(writer):
+    find = writer.masters.find
+    assert (
+        find("accounts", "2010").id == find("accounts", "büromaterial").id == find("accounts", "BUROMAT").id == "A2010"
+    )
+    with pytest.raises(InputError, match="nicht eindeutig"):
+        find("accounts", "20")
+    with pytest.raises(InputError, match="nicht gefunden"):
+        find("accounts", "9999")
+    with pytest.raises(InputError):
+        find("accounts", "2095")  # closed account
+    assert all(c.data["account_type"] not in ("expense", "income") for c in writer.masters.choices("money"))
+
+
+def test_a_template_leaves_out_what_belongs_to_the_old_bill(writer):
+    vendor = writer.masters.find("vendors", "Savanne").id
+    (last,) = writer.masters.last("bill", vendor)
+    assert last["vendor_id"] == vendor and last["line_items"]
+    values, lines = template(FORMS["bill"], [last], writer.masters)
+    assert set(values) == {"currency", "tax_mode"}
+    assert lines[0]["account"].id == last["line_items"][0]["account_id"] and lines[0]["quantity"] == 1
+    assert lines[0]["description"] and "rate" not in lines[0] and "_line" not in lines[0]
+
+
+def test_the_last_bill_is_the_newest_that_counts(writer, zoho):
+    bills = sorted(
+        (b for b in zoho.of("muster").table("books", "bills").values() if b["vendor_id"] == "K011"),
+        key=lambda b: b["date"],
+    )
+    bills[-1]["status"] = "void"
+    assert writer.masters.last("bill", "K011")[0]["bill_id"] == bills[-2]["bill_id"]
+    assert writer.masters.last("bill", "K999") == []
+
+
+def new_invoice(session, records, **change):
+    """An invoice for the customer of these records, as the form would hold it after the prices were typed."""
+    form, masters = FORMS["invoice"], session.masters
+    head, lines = template(form, records, masters)
+    customer = masters.by_id("customers", records[0]["customer_id"])
+    rate = {} if customer.data["currency_code"] == "TZS" else {"exchange_rate": Decimal(2500)}
+    values = {"customer": customer, "date": date(2026, 6, 15), **rate, **head, **change}
+    return build(form, values, [{**line, "rate": Decimal(100)} for line in lines], masters, session.company)
+
+
+def test_an_invoice_takes_over_what_every_invoice_of_the_customer_has(writer):
+    last, before = writer.masters.last("invoice", "K001", 2)
+    assert (last["invoice_number"], before["invoice_number"]) == ("RE-2026-013", "RE-2026-010")
+    values, lines = template(FORMS["invoice"], [last, before], writer.masters)
+    assert values["subject_content"] == "Beratung Monat 13" and values["notes"] == last["notes"]
+    assert not {"invoice_number", "reference_number", "exchange_rate", "date", "due_date"} & set(values)
+    assert lines[0]["project"].label == "Leuchtturm" and lines[0]["quantity"] == 21
+    assert all("rate" not in line and "line_item_id" not in line.get("_line", {}) for line in lines)
+
+    made = new_invoice(writer, [last, before], subject_content="Beratung Monat 14")
+    shown = dict(made.preview)
+    assert shown["Bestellnummer"] == "BE-4711" and shown["Bedingungen"] == last["terms"]
+    assert shown["PDF-Vorlage"] == "Standard" and "Prüfnummer" not in shown
+    assert made.table[0][-1] == "Tags" and made.table[1][-1] == "Bereich: Beratung" and "Leuchtturm" in made.table[1]
+    assert any(n == "Nicht übernommen, weil es sich zuletzt geändert hat: Prüfnummer" for n in made.notes)
+    same = "Steht noch wie in RE-2026-013, war dort aber neu: Bedingungen, Text in Zeile 1, Menge in Zeile 1"
+    assert same in made.notes
+
+    outcome = book(writer, made)
+    assert outcome.status == BOOKED and not outcome.differences
+    new = outcome.record
+    assert [(f["label"], f["value"]) for f in new["custom_fields"]] == [("Bestellnummer", "BE-4711")]
+    assert new["terms"] == last["terms"] and new["template_id"] == "V1"
+    assert new["line_items"][0]["project_id"] == "PR1" and new["line_items"][0]["tags"] == last["line_items"][0]["tags"]
+
+
+def test_one_invoice_alone_says_nothing_about_the_next(writer):
+    (last,) = writer.masters.last("invoice", "K001")
+    made = new_invoice(writer, [last])
+    assert "custom_fields" not in made.request.body and made.request.body["template_id"] == "V1"
+    (note,) = [n for n in made.notes if "nur eine Rechnung" in n]
+    assert note.endswith(": Bestellnummer, Prüfnummer")
+    same = "Betreff, Notiz, Bedingungen, Text in Zeile 1, Menge in Zeile 1"
+    assert f"Steht noch wie in RE-2026-013: {same}" in made.notes
+
+
+def test_what_repeats_anyway_needs_no_look(writer):
+    last, before = writer.masters.last("invoice", "K001", 2)
+    made = new_invoice(writer, [last, {**last, "invoice_number": "RE-0"}])
+    assert not [n for n in made.notes if "RE-2026-013" in n or "Nicht übernommen" in n]
+    assert "Prüfnummer" in dict(made.preview)  # twice the same, so it may stay
+
+
+def test_a_field_zoho_did_not_keep_is_reported(writer, zoho, monkeypatch):
+    made = new_invoice(writer, writer.masters.last("invoice", "K001", 2))
+    monkeypatch.setattr(type(zoho.of("muster")), "_own_fields", lambda *_: [])
+    outcome = book(writer, made)
+    assert outcome.differences == ["Zusatzfelder: Bestellnummer BE-4711 erwartet, leer gefunden"]
+
+
+def test_recorded_hours_stay_with_the_old_invoice(writer):
+    last, before = writer.masters.last("invoice", "K001", 2)
+    last["line_items"][0]["time_entry_ids"] = ["Z1"]
+    made = new_invoice(writer, [last, before])
+    assert "time_entry_ids" not in made.request.body["line_items"][0]
+    assert any("erfasste Zeiten" in n for n in made.notes)
+
+
+def test_projects_are_those_of_the_customer(writer):
+    masters = writer.masters
+    for customer, names in (("Nordlicht", ["Leuchtturm"]), ("Kilima", [])):
+        who = masters.find("customers", customer)
+        assert [c.label for c in masters.choices("projects", {"customer": who})] == names
+    assert len(masters.choices("projects")) == 1
+
+
+def test_a_project_can_be_taken_off_a_line(writer):
+    old = first(writer, "invoices", invoice_number="RE-2026-013")
+    values, lines = load(FORMS["invoice"], old, writer.masters)
+    lines[0]["project"] = None
+    made = build(FORMS["invoice"], values, lines, writer.masters, writer.company, old)
+    assert made.request.body["line_items"][0]["project_id"] == ""
+    assert made.request.body["custom_fields"] == [
+        {"customfield_id": "RF1", "value": "BE-4711"},
+        {"customfield_id": "RF2", "value": "PN-8091"},
+    ]
+
+
+@pytest.mark.parametrize(
+    ("terms", "due"), [(0, "2026-06-10"), (30, "2026-07-10"), (-2, "2026-06-30"), (-3, None), (None, None)]
+)
+def test_the_due_date_follows_the_terms(writer, terms, due):
+    vendor = writer.masters.find("vendors", "Savanne")
+    vendor.data["payment_terms"] = terms
+    values = {"vendor": vendor, "date": date(2026, 6, 10)}
+    found = follow_up(FORMS["bill"], "date", values, writer.masters).get("due_date")
+    assert (found and found.isoformat()) == due
+    lines = fill(writer, "bill", *CASES["bill"])[1]
+    head = {"bill_number": "N 1", "currency": writer.masters.base_currency(), "tax_mode": "net"}
+    made = build(FORMS["bill"], {**values, **head}, lines, writer.masters, writer.company)
+    assert any("gilt als sofort" in n for n in made.notes) == bool(terms)
+    typed = {**values, "due_date": date(2026, 6, 20)}
+    assert "due_date" not in follow_up(FORMS["bill"], "vendor", typed, writer.masters)
+
+
+def test_a_receipt_follows_as_a_step_of_its_own(writer, zoho, tmp_path):
+    file = tmp_path / "beleg.pdf"
+    file.write_bytes(b"%PDF-1.4")
+    values, lines = CASES["bill"]
+    made = plan(writer, "bill", {**values, "receipt": str(file)}, lines)
+    assert "beleg.pdf" in made.notes[-1] and "receipt" not in made.request.body
+    outcome = book(writer, made)
+    step = made.then(outcome.record)
+    assert step.request.upload.name == "beleg.pdf" and book(writer, step).differences == []
+    old = writer.client.get(f"bills/{outcome.record_id}")["bill"]
+    values, lines = load(FORMS["bill"], old, writer.masters)
+    only = build(FORMS["bill"], {**values, "receipt": str(file)}, lines, writer.masters, writer.company, old)
+    assert only.request.upload  # nothing else changed, so the bill itself is left alone
+    lines[0]["description"] = "Neu"
+    both = build(FORMS["bill"], {**values, "receipt": str(file)}, lines, writer.masters, writer.company, old)
+    assert both.request.method == "PUT" and both.then
+    with pytest.raises(InputError, match="nicht gefunden"):
+        plan(writer, "bill", {**CASES["bill"][0], "receipt": str(tmp_path / "fehlt.pdf")}, CASES["bill"][1])
+    file.write_bytes(b"")
+    with pytest.raises(InputError, match="leer"):
+        plan(writer, "bill", {**CASES["bill"][0], "receipt": str(file)}, CASES["bill"][1])
+
+
+def test_open_bills_are_fresh_and_belong_to_the_vendor(writer):
+    vendor = writer.masters.find("vendors", "Savanne")
+    before = writer.masters.choices("open_bills", {"vendor": vendor})
+    assert [c.label[:7] for c in before] == ["SB/4109", "SB/4112"]
+    book(writer, plan(writer, "vendorpayment", CASES["vendorpayment"][0], [{"bill": "SB/4109"}]))
+    assert len(writer.masters.choices("open_bills", {"vendor": vendor})) == 1
+    with pytest.raises(InputError, match="Zuerst den Lieferanten"):
+        writer.masters.choices("open_bills", {})
+
+
+# --- change and copy ---
+
+
+def first(session, key, **wanted):
+    module = MODULES[key]
+    for row in session.client.pages(module.path, module.list_key, module.params):
+        if all(row.get(k) == v for k, v in wanted.items()):
+            return session.client.get(f"{module.path}/{row[module.id_field]}")[module.wrapper]
+    raise AssertionError(wanted)
+
+
+@pytest.mark.parametrize(
+    "key, module, wanted, field, value",
+    [
+        ("bill", "bills", {"bill_number": "HI/4114"}, "notes", "Neu"),
+        ("invoice", "invoices", {"status": "draft"}, "notes", "Neu"),
+        ("expense", "expenses", {"reference_number": "Q-9004"}, "description", "Neu"),
+        ("journal", "journals", {"reference_number": "Abgrenzung 02"}, "notes", "Neu"),
+        ("customer", "customers", {"contact_name": "Uferwind AG"}, "city", "Neu"),
+    ],
+)
+def test_a_change_keeps_everything_else(writer, zoho, key, module, wanted, field, value):
+    old = first(writer, module, **wanted)
+    values, lines = load(FORMS[key], old, writer.masters)
+    values[field] = value
+    made = build(FORMS[key], values, lines, writer.masters, writer.company, old)
+    assert made.request.method == "PUT" and any(label.endswith("bisher") for label, _ in made.preview)
+    outcome = book(writer, made)
+    assert outcome.status == BOOKED and not outcome.differences, outcome
+    new, moving = outcome.record, {"last_modified_time", field}
+    if key == "customer":
+        assert new["billing_address"] == {**old["billing_address"], "city": "Neu"}
+        moving |= {"billing_address", "contact_persons", "payment_terms_label"}
+    lost = {
+        k: (v, new.get(k))
+        for k, v in old.items()
+        if k not in moving and v not in ("", None, [], {}) and new.get(k) != v
+    }
+    for before, after in zip(lost.pop("line_items", ([], []))[0], new.get("line_items", []), strict=False):
+        assert {k: (v, after.get(k)) for k, v in before.items() if v not in ("", None, []) and after.get(k) != v} == {}
+    assert not lost
+    assert len(zoho.writes()) == 1
+
+
+def test_payments_and_transfers_are_not_changed(writer):
+    old = first(writer, "vendorpayments")
+    with pytest.raises(InputError, match="löschen und neu"):
+        build(FORMS["vendorpayment"], {}, [], writer.masters, writer.company, old)
+
+
+def test_a_copy_is_a_new_record_with_todays_date(writer):
+    old = first(writer, "bills", bill_number="HI/4111")
+    values, lines = load(FORMS["bill"], old, writer.masters, copy=True)
+    assert "bill_number" not in values and values["date"].isoformat() == "2026-06-15" and "_line" not in lines[0]
+    values["bill_number"] = "HI/neu"
+    made = build(FORMS["bill"], values, lines, writer.masters, writer.company)
+    assert made.request.method == "POST" and "line_item_id" not in made.request.body["line_items"][0]
+
+
+# --- a journal for the next month ---
+
+
+def next_month(session, record, month=6):
+    values, lines = for_month(record, Month(2026, month), session.masters, "de")
+    return values, lines, lambda: build(FORMS["journal"], values, lines, session.masters, session.company)
+
+
+def test_a_journal_for_the_next_month(writer, zoho):
+    old = first(writer, "journals", reference_number="Löhne Mai 26")
+    values, lines, make = next_month(writer, old)
+    made = make()
+    body = made.request.body
+    assert made.request.method == "POST" and body["journal_date"] == "2026-06-30"  # both are the last of the month
+    assert (body["reference_number"], body["notes"]) == ("Löhne Juni 26", "Löhne 06/2026")
+    assert "Alle Beträge wie in Journal 8 vom 31.05.2026" in made.notes
+    assert made.table[0][-1] == "Tags" and made.table[1][-1] == "Bereich: Beratung"
+    assert body["line_items"][0]["tags"] == [{"tag_id": "T1", "tag_option_id": "T1A"}]
+    assert all("line_id" not in line for line in body["line_items"])
+    assert not writer.gate.review(made).duplicates
+    outcome = book(writer, made)
+    assert outcome.status == BOOKED and not outcome.differences and "stimmt überein" in outcome.check
+    assert outcome.record_id != old["journal_id"] and len(zoho.writes()) == 1
+    # the same once more is noticed
+    assert ["Löhne Juni 26" in text for text in writer.gate.review(next_month(writer, old)[2]()).duplicates] == [True]
+
+
+def test_the_preview_names_what_to_check(writer):
+    old = first(writer, "journals", reference_number="Löhne Mai 26")
+    values, lines, make = next_month(writer, old)
+    lines[0]["amount"] += 100
+    lines[2]["amount"] += 100
+    assert "Beträge wie in Journal 8 vom 31.05.2026: Zeile 2" in make().notes
+    lines[1]["amount"] += 50
+    lines[2]["amount"] += 50
+    assert not [note for note in make().notes if "Beträge" in note]
+    values["reference_number"] = old["reference_number"]
+    assert "Referenz wie in Journal 8 vom 31.05.2026" in make().notes
+
+    old = first(writer, "journals", reference_number="AfA 2026-05")
+    values, lines, make = next_month(writer, old, month=7)
+    assert values["reference_number"] == "AfA 2026-07" and lines[0]["description"] == "AfA Juli"
+    assert values["notes"] == "Abschreibung Juli 2026, Anlagenliste vom 2026-05-12"
+    notes = make().notes
+    assert "Nennt noch einen anderen Monat: Notiz" in notes and "Juli 2026 hat noch nicht begonnen" in notes
+    lines[1]["description"] = "AfA Mai 26"
+    assert "Nennt noch einen anderen Monat: Notiz, Text in Zeile 2" in make().notes
+
+
+def test_what_a_journal_leaves_behind(writer):
+    old = first(writer, "journals", reference_number="Löhne Mai 26")
+    usd = writer.masters.find("currencies", "USD")
+    old |= {
+        "currency_id": usd.id,
+        "currency_code": "USD",
+        "exchange_rate": 2000,
+        "custom_fields": [{"customfield_id": "JF1", "label": "Prüfnummer", "value": "77"}],
+    }
+    old["line_items"][1] |= {"tax_id": "T18", "customer_id": "K011", "customer_name": "Savanne Bürobedarf Ltd"}
+    values, lines, make = next_month(writer, old)
+    made = make()
+    assert values["exchange_rate"] == Decimal(2500)  # not that of last month
+    assert "Nicht übernommen: Prüfnummer, Steuer in Zeile 2" in made.notes
+    assert "custom_fields" not in made.request.body and "tax_id" not in made.request.body["line_items"][1]
+    assert made.table[0][-1] == "Kontakt" and [row[-1] for row in made.table[1:]] == ["", "Savanne Bürobedarf Ltd", ""]
+    assert [line.get("customer_id") for line in made.request.body["line_items"]] == [None, "K011", None]
+    outcome = book(writer, made)
+    assert outcome.status == BOOKED and not outcome.differences
+
+
+def test_shown_values_read_back_the_same(writer):
+    for key, (values, lines) in CASES.items():
+        out, rows = fill(writer, key, values, lines)
+        for spec in FORMS[key].fields:
+            if out.get(spec.key) is not None:
+                again = read_field(spec, write_field(spec, out[spec.key]), writer.masters, out)
+                assert again == out[spec.key], (key, spec.key)
+
+
+# --- customers: tax numbers ---
+
+
+def test_a_customer_gets_tax_numbers_in_its_own_fields(writer, zoho):
+    made = plan(writer, "customer", *CASES["customer"])
+    assert made.request.body["custom_fields"] == [
+        {"customfield_id": "KF1", "value": "300200100"},
+        {"customfield_id": "KF2", "value": "40654321B"},
+        {"customfield_id": "KF3", "value": "XX 900 100 200"},
+    ]
+    assert not {"payment_terms", "bank_accounts"} & set(made.request.body)
+    outcome = book(writer, made)
+    assert outcome.status == BOOKED and not outcome.differences
+    assert {f["label"]: f["value"] for f in outcome.record["custom_fields"]} == {
+        "TIN No": "300200100",
+        "VRN": "40654321B",
+        "Tax Number": "XX 900 100 200",
+    }
+
+
+def test_a_change_of_a_customer_keeps_its_other_numbers_and_terms(writer):
+    """Zoho replaces the custom fields, so all of them go back, also a VRN from abroad as it stands."""
+    old = first(writer, "customers", contact_name="Uferwind AG")
+    foreign = [("KF1", "TIN No", "0"), ("KF2", "VRN", "XX 123 456 789"), ("KF3", "Tax Number", "XX 99 ")]
+    old["custom_fields"] = [{"customfield_id": i, "label": label, "value": value} for i, label, value in foreign]
+    old |= {"payment_terms": 45, "payment_terms_label": "Net 45"}
+    values, lines = load(FORMS["customer"], old, writer.masters)
+    assert (values["tin"], values["vrn"], values["tax_number"]) == ("0", "XX 123 456 789", "XX 99 ")
+    body = build(FORMS["customer"], values | {"city": "Neu"}, lines, writer.masters, writer.company, old).request.body
+    assert {f["customfield_id"]: f["value"] for f in body["custom_fields"]} == {i: value for i, _, value in foreign}
+    assert (body["payment_terms"], body["payment_terms_label"]) == (45, "Net 45")
+    body = build(
+        FORMS["customer"], values | {"tin": "300200100", "vrn": None}, lines, writer.masters, writer.company, old
+    ).request.body
+    assert {f["customfield_id"]: f["value"] for f in body["custom_fields"]} == {
+        "KF1": "300200100",
+        "KF2": "",
+        "KF3": "XX 99 ",
+    }
+
+
+def test_missing_customer_fields_are_named_as_such(writer, zoho):
+    for row in zoho.books[writer.company.org_id].table("books", "settings/fields").values():
+        row["is_active"] = row["entity"] == "vendor"
+    with pytest.raises(InputError, match="TIN gibt es bei dieser Firma in Zoho nicht .Kunden"):
+        plan(writer, "customer", *CASES["customer"])
+    plan(writer, "vendor", *CASES["vendor"])
+    plan(writer, "customer", {"contact_name": "Ohne Nummern", "currency": "TZS"})
+
+
+def test_a_company_with_only_a_tax_number_field(writer, zoho):
+    for row in zoho.books[writer.company.org_id].table("books", "settings/fields").values():
+        row["is_active"] = row["label"] == "Tax Number"
+    for key, field_id in (("customer", "KF3"), ("vendor", "VF3")):
+        typed = {"contact_name": "Neu", "currency": "TZS", "tax_number": "100-200-300"}
+        assert plan(writer, key, typed).request.body["custom_fields"] == [
+            {"customfield_id": field_id, "value": "100-200-300"}
+        ]
+
+
+@pytest.mark.parametrize(
+    "label, name",
+    [
+        ("TIN No", "tin"),
+        ("VRN", "vrn"),
+        ("Tax Number", "tax_number"),
+        ("Tax Number (TIN)", "tin"),
+        ("Tax", None),
+        ("Lieferanten Nr", None),
+        ("Meeting", None),
+    ],
+)
+def test_a_custom_field_is_known_by_the_words_of_its_label(label, name):
+    assert own_name(label) == name
+
+
+# --- vendors: tax numbers, payment terms and bank account ---
+
+BANK = {
+    "bank_name": "Musterbank",
+    "account_number": "0150 1234 5678",
+    "beneficiary_name": "Palmöl Mwanza Ltd",
+    "routing_number": "MUSTTZTZ",
+}
+
+
+def test_a_vendor_gets_tax_numbers_and_payment_terms(writer):
+    body = plan(writer, "vendor", *CASES["vendor"]).request.body
+    assert body["custom_fields"] == [
+        {"customfield_id": "VF1", "value": "100200300"},
+        {"customfield_id": "VF2", "value": "40123456A"},
+    ]
+    assert (body["payment_terms"], body["payment_terms_label"]) == (14, "Net 14")
+    assert dict(plan(writer, "vendor", *CASES["vendor"]).preview)["Zahlungsziel"] == "14"
+    due = plan(writer, "vendor", {"contact_name": "Neu", "currency": "TZS", "payment_terms": "0"}).request.body
+    assert (due["payment_terms"], due["payment_terms_label"]) == (0, "Due on Receipt")
+    bare = plan(writer, "vendor", {"contact_name": "Neu", "currency": "TZS"}).request.body
+    assert not {"payment_terms", "payment_terms_label", "custom_fields"} & set(bare)
+
+
+@pytest.mark.parametrize(
+    "field, text, message",
+    [
+        ("tin", "12345678", "9 Ziffern"),
+        ("tin", "10020030A", "9 Ziffern"),
+        ("vrn", "4012345", "8 Ziffern"),
+        ("payment_terms", "-3", "ganze Tage"),
+        ("payment_terms", "1,5", "ganze Tage"),
+        ("account_number", "123", "Bank"),
+        ("bank_name", "Musterbank", "Kontonummer"),
+    ],
+)
+def test_wrong_vendor_input_is_refused(writer, field, text, message):
+    with pytest.raises(InputError, match=message):
+        plan(writer, "vendor", {"contact_name": "Neu", "currency": "TZS", field: text})
+
+
+def test_a_company_without_the_field_says_so(writer, zoho):
+    for row in zoho.books[writer.company.org_id].table("books", "settings/fields").values():
+        row["is_active"] = False
+    with pytest.raises(InputError, match="TIN gibt es"):
+        plan(writer, "vendor", *CASES["vendor"])
+
+
+def test_a_change_of_the_tin_keeps_the_other_fields(writer):
+    made = book(writer, plan(writer, "vendor", *CASES["vendor"])).record
+    made["custom_fields"].append({"customfield_id": "VF9", "label": "Lieferanten Nr", "value": "L-7"})
+    values, lines = load(FORMS["vendor"], made, writer.masters)
+    assert (values["tin"], values["vrn"], values["payment_terms"]) == ("100200300", "40123456A", 14)
+    values["tin"], values["vrn"] = "100200301", None
+    body = build(FORMS["vendor"], values, lines, writer.masters, writer.company, made).request.body
+    assert {f["customfield_id"]: f["value"] for f in body["custom_fields"]} == {
+        "VF1": "100200301",
+        "VF2": "",
+        "VF9": "L-7",
+    }
+    assert body["payment_terms_label"] == "Net 14"
+    values["payment_terms"] = None
+    body = build(FORMS["vendor"], values, lines, writer.masters, writer.company, made).request.body
+    assert (body["payment_terms"], body["payment_terms_label"]) == (0, "Due on Receipt")
+
+
+def test_payment_terms_the_form_cannot_show_stay(writer):
+    old = first(writer, "vendors", contact_name="Savanne Bürobedarf Ltd")
+    old |= {"payment_terms": -2, "payment_terms_label": "Due end of the month"}
+    values, lines = load(FORMS["vendor"], old, writer.masters)
+    assert "payment_terms" not in values
+    body = build(FORMS["vendor"], values, lines, writer.masters, writer.company, old).request.body
+    assert (body["payment_terms"], body["payment_terms_label"]) == (-2, "Due end of the month")
+
+
+def test_a_wrong_tax_number_on_read_back_is_noticed(writer):
+    made = plan(writer, "vendor", *CASES["vendor"])
+    found = [{"customfield_id": "VF1", "value": "999999999"}, {"customfield_id": "VF2", "value": "40123456A"}]
+    assert "100200300 erwartet" in made.expect["custom_fields"](found)
+    assert "leer" in made.expect["custom_fields"]([])
+
+
+def test_the_bank_account_is_a_step_of_its_own(writer, zoho):
+    made = plan(writer, "vendor", CASES["vendor"][0] | BANK)
+    assert "account_number" not in str(made.request.body) and "Kontonummer" not in dict(made.preview)
+    assert any("eigene Vorschau" in n for n in made.notes)
+    outcome = book(writer, made)
+    step = made.then(outcome.record)
+    assert (step.request.method, step.request.path) == ("POST", f"contacts/{outcome.record_id}/bankaccount")
+    assert step.request.body == BANK | {"account_number": "015012345678"}
+    assert dict(step.preview)["Lieferant"] == "Palmöl Mwanza Ltd"
+    done = book(writer, step)
+    assert done.status == BOOKED and not done.differences, done
+    assert len(zoho.writes()) == 2
+
+
+def test_only_the_bank_account_changes(writer, zoho):
+    made = plan(writer, "vendor", CASES["vendor"][0] | BANK)
+    record = book(writer, made.then(book(writer, made).record)).record
+    values, lines = load(FORMS["vendor"], record, writer.masters)
+    assert values["account_number"] == "015012345678"
+    untouched = build(FORMS["vendor"], values | {"city": "Mwanza"}, lines, writer.masters, writer.company, record)
+    assert untouched.then is None and untouched.request.path == f"contacts/{record['contact_id']}"
+    step = build(FORMS["vendor"], values | {"account_number": "99"}, lines, writer.masters, writer.company, record)
+    account = record["bank_accounts"][0]["bank_account_id"]
+    assert (step.request.method, step.request.path) == (
+        "PUT",
+        f"contacts/{record['contact_id']}/bankaccount/{account}",
+    )
+    assert ("Kontonummer bisher", "015012345678") in step.preview
+    outcome = book(writer, step)
+    assert outcome.status == BOOKED and not outcome.differences
+    assert [a["account_number"] for a in outcome.record["bank_accounts"]] == ["99"]
+
+
+def test_a_shortened_account_number_is_never_sent_back(writer):
+    old = first(writer, "vendors", contact_name="Savanne Bürobedarf Ltd")
+    old["bank_accounts"] = [{"bank_account_id": "B1", "bank_name": "Musterbank", "account_number": "XXXX5678"}]
+    values, lines = load(FORMS["vendor"], old, writer.masters)
+    build(FORMS["vendor"], values, lines, writer.masters, writer.company, old)
+    with pytest.raises(InputError, match="ganz eintippen"):
+        build(FORMS["vendor"], values | {"bank_name": "Neu"}, lines, writer.masters, writer.company, old)
+    empty = {k: v for k, v in values.items() if k not in BANK}
+    with pytest.raises(InputError, match="nicht löschen"):
+        build(FORMS["vendor"], empty, lines, writer.masters, writer.company, old)
+
+
+def test_a_copied_vendor_has_no_numbers_of_the_old_one(writer):
+    made = plan(writer, "vendor", CASES["vendor"][0] | BANK)
+    record = book(writer, made.then(book(writer, made).record)).record
+    values, _ = load(FORMS["vendor"], record, writer.masters, copy=True)
+    assert not {"tin", "vrn", *BANK} & set(values)

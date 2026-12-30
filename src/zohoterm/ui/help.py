@@ -1,0 +1,88 @@
+"""The help behind F1, in both languages."""
+
+HELP = {
+    "de": """\
+[b]Menü[/b]
+  2.1            öffnet Eingangsrechnungen
+  2.1 Hafen      öffnet sie mit dem Suchwort Hafen
+  2.1+           erfasst eine neue
+  Konten         öffnet den passenden Menüpunkt
+  Müller         sucht das Wort überall, wenn kein Menüpunkt passt
+
+[b]Tasten[/b]
+  F1  Hilfe             F2  Buchen, Vorschau, Anwenden (Strg+S)
+  F3  Menü              F4  Auswahl zum Feld
+  F5  Neu laden (R)     F6  Neu, neue Zeile, Beleg anhängen
+  F7  Suchen (F)        F8  Mehr Zeilen, Zeile weg (B)
+  F9  Aktionen (A)      F10 Belege (T)
+  F11 Alle Felder (W)   F12 Zurück, auch Esc
+  S   Sortieren in allen Listen und Berichten, noch einmal dieselbe Spalte dreht um
+  Strg+G Suche überall  Strg+E Export  Strg+Q Ende
+  Buchstaben in Klammern gehen mit Strg, falls das Terminal eine F-Taste selbst braucht.
+  F2 in der Firmenauswahl oder im Menü stellt die Sprache um, ebenso 8.6.
+
+[b]Codes vor den Zeilen[/b]
+  2 Ändern  3 Kopieren  4 Löschen  5 Anzeigen  8 Belege  X Markieren
+  6 Kontoübersicht, nur bei Kunden und Lieferanten
+  7 Mail senden, nur bei Rechnungen
+  9 Erinnern, nur bei offenen Rechnungen
+  N Für den nächsten Monat anlegen, nur bei Journalen
+  Mehrere Zeilen lassen sich vorbelegen, Enter arbeitet sie von oben ab.
+  Export und Summen nehmen nur die markierten Zeilen, wenn es welche gibt.
+
+[b]Eingaben[/b]
+  Datum    h heute, g gestern, +7, -3, 25, 2512, 25.12.26
+  Betrag   1.234,56 oder 1234.56, auch 700*0,95
+           1.234 wird abgelehnt, weil es zwei Bedeutungen hat
+  Auswahl  Kontonummer, Anfang oder Teil des Namens, oder F4
+  Texte    ↵ steht für eine neue Zeile, F4 öffnet ein Feld mit mehreren Zeilen
+
+[b]Buchen[/b]
+  Das Programm startet im Lesemodus. 8.2 schaltet den Schreibmodus ein, wenn die Firma auf diesem
+  Rechner zum Schreiben freigegeben ist. Vor jeder Buchung kommt eine Vorschau mit Suche nach
+  Dubletten. Gebucht wird erst, wenn das Firmenkürzel eingetippt ist. Danach liest das Programm
+  den Datensatz zurück und vergleicht ihn. Es sendet nie ein zweites Mal.
+  Steht als Ergebnis UNKLAR, zuerst in Zoho nachsehen und nicht noch einmal buchen.""",
+    "en": """\
+[b]Menu[/b]
+  2.1            opens the bills
+  2.1 Harbour    opens them with the search word Harbour
+  2.1+           enters a new one
+  Accounts       opens the menu entry that fits
+  Miller         searches the word everywhere if no menu entry fits
+
+[b]Keys[/b]
+  F1  Help              F2  Book, preview, apply (Ctrl+S)
+  F3  Menu              F4  Choices for the field
+  F5  Reload (R)        F6  New, new line, attach a receipt
+  F7  Search (F)        F8  More rows, remove line (B)
+  F9  Actions (A)       F10 Receipts (T)
+  F11 All fields (W)    F12 Back, also Esc
+  S   Sort any list or report, the same column once more turns it around
+  Ctrl+G Search all     Ctrl+E Export  Ctrl+Q Quit
+  Letters in brackets work with Ctrl, in case the terminal keeps an F key to itself.
+  F2 on the company screen or in the menu changes the language, and so does 8.6.
+
+[b]Codes in front of the rows[/b]
+  2 Edit  3 Copy  4 Delete  5 Show  8 Receipts  X Mark
+  6 Account overview, only for customers and vendors
+  7 Send email, only for invoices
+  9 Remind, only for open invoices
+  N Enter for the next month, only for journals
+  Several rows can be given a code, Enter works through them from the top.
+  Export and totals take only the marked rows if there are any.
+
+[b]Input[/b]
+  Date     t today, y yesterday, +7, -3, 25, 2512, 25/12/26 (day first), 2026-12-25
+  Amount   1,234.56 or 1234.56, also 700*0.95
+           1,234 is refused because it can mean two things
+  Choice   account code, beginning or part of the name, or F4
+  Texts    ↵ stands for a new line, F4 opens a field with several lines
+
+[b]Booking[/b]
+  The program starts in read mode. 8.2 turns on write mode if the company is released for writing
+  on this computer. Every booking is shown in a preview first, with a search for duplicates.
+  Nothing is booked until the short name of the company is typed in. Then the program reads the
+  record back and compares it. It never sends a second time.
+  If the result says UNCLEAR, look in Zoho first and do not book again.""",
+}

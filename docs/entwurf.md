@@ -1,0 +1,111 @@
+# Entwurf zoho-terminal
+
+Stand 30.12.2026.
+
+## Ziel
+
+Eine Terminal-Oberfläche für Zoho Books und Zoho Expense, bedient wie [odoo-terminal](https://github.com/mgielissen/odoo-terminal): Menü mit Nummern, Funktionstasten, Auswahlcodes vor den Zeilen, globale Suche, Export, Berichte. Sie läuft unter Windows und Linux.
+
+Nicht Ziel: unbeaufsichtigte Läufe, Versand von Rechnungen, Einreichen von Expense-Berichten, Bankabstimmung.
+
+## Wege, die geprüft wurden
+
+| Weg | Urteil |
+|---|---|
+| Fork von odoo-terminal | verworfen: Odoo liefert die Masken über den Server, Zoho nur Daten. Dazu nutzt das Vorbild `curses` und läuft nur unter Linux |
+| Python mit Textual, Module im Code beschrieben | gewählt |
+
+Aus dem Vorbild kommt nur die Bedienung, kein Code.
+
+## Aufbau
+
+| Teil | Datei | Aufgabe |
+|---|---|---|
+| Firmen | `config.py` | Firmen aus der lokalen Einstellungsdatei, Freigabestufe je Rechner |
+| Logo | `ui/logo.py` | farbiger Text aus einer Datei, nur bei genug Platz. Kein Bildformat, damit keine weitere Abhängigkeit nötig ist |
+| Einrichtung | `guide.py` | fragt nach Region, Client und Code, tauscht den Code gegen ein Refresh Token und holt die Firmen aus Zoho |
+| Zugangsdaten | `secrets.py` | Passwortspeicher des Rechners (`keyring`) oder Proton Pass. Dort liest es den Eintrag der Firma mit einem Aufruf von `pass-cli`; versteht es die Antwort nicht, fragt es jedes Feld einzeln |
+| Token | `token.py` | ein Token je Zugang, Cache mit anderen Programmen teilbar |
+| API | `api.py` | GET mit Wiederholung, Schreiben genau einmal |
+| Buchungstor | `writes.py` | Plan, Vorschau, Bestätigung, Senden, Zurücklesen |
+| Protokoll | `journal.py` | eine JSON-Zeile je Schritt, vor dem Senden auf die Platte |
+| Module | `modules.py` | Listen, Spalten, Filter, Aktionen je Zoho-Modul |
+| Erfassung | `forms.py` | Masken und Umsetzung in den API-Körper |
+| Berichte | `reports.py` | Berichte und ihre Umwandlung in Tabellen |
+| Vorladen | `ahead.py` | holt Verbindung und Grafik der freigegebenen Firmen während der Firmenauswahl |
+| Cashflow | `cashflow.py`, `ui/cashchart.py` | Bestand je Monatsende und seine Grafik aus Blockzeichen im Hauptmenü |
+| Export | `export.py` | Excel und CSV |
+| Oberfläche | `ui/` | Textual-Bildschirme |
+| Sprache | `i18n.py`, `english.py` | deutscher Text im Code, englischer im Verzeichnis, Umschaltung im laufenden Programm |
+| Demo | `demo/` | nachgebauter Zoho-Server mit erfundenen Daten, für `--demo` und die Tests |
+
+## Sprache
+
+Der deutsche Text steht im Code und ist zugleich der Schlüssel für den englischen in `english.py`. `t("… {} …", wert)` gibt den Text in der Sprache des Augenblicks. Beschreibungen in `modules.py`, `forms.py` und `reports.py` nehmen dafür Felder vom Typ `Text`: Sie behalten den deutschen Text und übersetzen erst beim Lesen. So wechselt die Sprache ohne Neustart. `gettext` wurde verworfen, weil es übersetzte Dateien und einen Bauschritt braucht.
+
+Übersetzt wird nur, was jemand liest. Anfragen an Zoho, die Einstellungsdatei sowie Schritte und Ergebnisse im Protokoll sind in beiden Sprachen gleich, damit alte Einträge lesbar bleiben und die Suche nach Dubletten sie findet. Beträge und Daten kommen immer aus `show_amount` und `show_date`. `tests/test_i18n.py` prüft, dass kein englischer Text fehlt und kein Bildschirm deutsche Reste zeigt.
+
+## Schutz der Bücher
+
+1. **Freigabe je Rechner und Firma.** Voreinstellung `gesperrt`: ohne Freigabe wird weder der Zugang gelesen noch Zoho gefragt. Stufen `gesperrt`, `lesen`, `schreiben`, gesetzt mit `zoho-terminal freigabe`. `zoho-terminal einrichten` trägt Firmen ein und sperrt eine Firma wieder, wenn sich ihre Angaben ändern. Mit einer Datei gibt es nie eine frei. Die geführte Einrichtung fragt am Ende nach dem Lesen, auch dort zählt nur das eingetippte Kürzel.
+2. **Start immer im Lesemodus**, auch bei Freigabe `schreiben`. Der Schreibmodus wird eingeschaltet, gilt für die laufende Firma und endet mit dem Wechsel oder dem Beenden.
+3. **Ein einziger Weg zum Schreiben.** Der API-Client sendet POST, PUT und DELETE nur gegen eine Erlaubnis, die das Buchungstor nach der Bestätigung für genau diesen Plan ausstellt. Sie gilt einmal.
+4. **Vorschau und Bestätigung.** Bestätigt wird durch Eintippen des Firmenkürzels, damit eine Buchung nicht in den falschen Büchern landet. Vorher sucht das Programm nach Dubletten.
+5. **Nie wiederholen.** Vor dem Senden wird das Token mit einem GET geprüft. Der Schreibaufruf geht genau einmal hinaus, auch bei 401, 429 oder Abbruch der Verbindung.
+6. **Drei Ausgänge.** *gebucht*, *abgelehnt* (Zoho hat klar verneint oder es ging nichts hinaus), *unklar* (gesendet, Antwort fehlt oder ist nicht lesbar). Bei *unklar* sucht das Programm lesend nach der Buchung und sagt, was es findet.
+7. **Zurücklesen** und Feld für Feld vergleichen; Abweichungen stehen auf dem Ergebnis und im Protokoll.
+8. **Protokoll vor dem Senden.** Lässt sich die Zeile nicht schreiben, wird nicht gebucht. Token und Zugangsdaten stehen nie darin.
+
+Braucht ein Vorgang zwei Schreibaufrufe, etwa Rechnung und Beleg, bringt der erste Plan den zweiten mit (`Plan.then`). Er entsteht erst aus dem zurückgelesenen Datensatz und durchläuft alle Punkte noch einmal. Nach *abgelehnt* oder *unklar* gibt es keinen zweiten Schritt.
+
+Die Vorlage aus der letzten Eingangsrechnung lässt Preise und Kurs weg. Ein alter Betrag soll nie aus Versehen gebucht werden, ohne Preis lehnt die Maske ab.
+
+Bei Rechnungen vergleicht das Programm die letzten beiden des Kunden. Was die Maske nicht zeigt, die Zusatzfelder, kommt nur mit, wenn beide darin übereinstimmen: Die Bestellnummer gilt weiter, die Nummer eines Fiskalbelegs gehört zu einer einzigen Rechnung. Was die Maske zeigt, kommt immer mit und lässt sich ändern. War es zuletzt neu und steht unverändert da, nennt es die Vorschau. So braucht es keine Liste von Feldnamen, die bei jeder Firma anders heißen. Verknüpfungen mit erfassten Zeiten und Ausgaben bleiben weg, sie sind mit der alten Rechnung abgerechnet.
+
+Ein Journal für den nächsten Monat behält seine Beträge, weil sich dort viele Zeilen nie ändern und Soll und Haben sonst neu einzutippen wären. Dafür nennt die Vorschau jede Zeile, deren Betrag noch der alte ist. Den Monat in den Texten verschiebt `months.py` nur, wo er eindeutig ist: Ein volles Datum meint einen bestimmten Tag, `11/26` ohne Jahrhundert zählt nur mit Schrägstrich, und Namen wie `April` oder `May` ohne Jahr können Personen sein. Was stehen bleibt und nach einem anderen Monat aussieht, steht in der Vorschau. `November` heißt auf Deutsch und Englisch gleich, die Sprache kommt dann aus den Monatsnamen der übrigen Journale. Die Suche nach Dubletten lässt das Journal aus, aus dem das neue entsteht.
+
+## Zugang für jeden
+
+Wer das Programm für die eigenen Bücher benutzt, braucht einen eigenen Self Client bei Zoho. Ein gemeinsamer Client für alle wurde verworfen: Er bräuchte einen Server für die Rückleitung oder ein Geheimnis im Quelltext.
+
+- Der Self Client liefert einen Code, der wenige Minuten gilt. `guide.py` tauscht ihn genau einmal gegen das Refresh Token. Lehnt Zoho ab, fragt das Programm nach einem neuen Code.
+- Jedes Zoho-Konto liegt in einer Region mit eigenen Adressen für Anmeldung und Schnittstelle (`REGIONS` in `config.py`). Die Antwort auf den Code nennt die Adresse der Schnittstelle. Weicht sie von der Tabelle ab, bricht die Einrichtung ab, statt das Token an eine unbekannte Adresse zu schicken.
+- Der Zugang steht im Passwortspeicher des Systems, je Firma ein Eintrag unter `zoho-terminal`. Eine Datei gibt es nur nach ausdrücklicher Zustimmung und mit Rechten nur für den Benutzer.
+- Zuerst wird der Zugang gespeichert, dann die Firma. Ein Abbruch vorher hinterlässt nichts.
+
+## Eigenheiten der Zoho-API
+
+- Schreiben als JSON-Körper mit `Content-Type: application/json`.
+- `vendorpayments` braucht `bills[].amount_applied` und `paid_through_account_id`; mit `amount` oder `account_id` bucht Zoho still daneben.
+- Eine Rechnung versendet `POST invoices/{id}/email`. Was die Mail enthielte, sagt vorher ein GET auf denselben Pfad. Betreff, Text, Empfänger und Kopie gehen alle wieder mit hinaus, damit genau das versendet wird, was in der Vorschau stand. Ein leerer Aufruf würde die Vorlage im Augenblick des Sendens nehmen. `send_attachment` steht immer dabei, weil die Voreinstellung nicht dokumentiert ist. Ob der Aufruf das PDF weglassen kann, ist es ebenso wenig, deshalb ist das keine Auswahl.
+- Zurückgelesen wird `is_emailed`. War es schon vorher wahr, meldet das Programm „nicht prüfbar“, statt eine Übereinstimmung zu behaupten.
+- Eine Erinnerung versendet `POST invoices/{id}/paymentreminder`, den Inhalt nennt vorher ein GET auf denselben Pfad. Zoho nimmt sie nur für offene Rechnungen an. Einen Schalter für die Belege der Rechnung gibt es dort nicht. Zurückgelesen wird `reminders_sent`: Es genügt „mehr als vorher“, weil Zoho zugleich von selbst erinnern kann. Ob von Hand versendete Erinnerungen sofort mitzählen, ist am echten Zoho noch nicht geprüft. Den Sammelversand (`invoices/paymentreminder`) nutzt das Programm nicht, weil er keine Vorschau hat.
+- Zoho kann nach eigenen Regeln von selbst erinnern. Den nächsten Termin nennt `next_reminder_date_formatted`. Das Feld steht nicht in der Dokumentation, kommt aber mit der Rechnung.
+- Umbuchungen brauchen `currency_id`, sonst liest Zoho den Betrag als Basiswährung.
+- Eine Bill mit Vorsteuer braucht `is_inclusive_tax`, die Maske fragt deshalb immer brutto oder netto.
+- PUT auf Journale und Ausgaben ersetzt den Datensatz; alle Zeilen gehen mit `line_id` beziehungsweise `line_item_id` zurück.
+- Berichte brauchen `filter_by=TransactionDate.CustomDate`; danach wird der Zeitraum in `page_context` geprüft.
+- Die Saldenliste ist die Ausnahme: mit `filter_by` summiert Zoho nur die Bewegungen seit `from_date`, ohne kommen die Salden. Weil Zoho dann den Tag nicht nennt, vergleicht das Programm jedes Konto mit der Bilanz und zeigt die Liste bei Abweichungen nicht.
+- Sortiert wird im Programm nur, wenn alle Zeilen da sind. Fehlen welche, stünde sonst oben nicht der größte Betrag, sondern nur der größte der geladenen. Nach den Spalten in `sorts` sortiert dann Zoho, für die anderen werden die fehlenden Zeilen geladen.
+- Bei stornierten Belegen nennt Zoho in `balance` weiter den vollen Betrag. `owed` in `values.py` macht daraus 0, bevor eine Liste ihn zeigt oder exportiert, und `sums` lässt Storniertes ganz weg. Nach „Offen“ sortiert deshalb immer das Programm: Bei Zoho stünde eine stornierte Rechnung an der Stelle ihres vollen Betrags. F11 zeigt weiter, was Zoho liefert.
+- `Table.groups` sagt, welche Zeilen beim Sortieren die Plätze tauschen dürfen: die Konten eines Abschnitts untereinander, Überschriften, Summen und Bestände nie.
+- `reports/salesbycustomer` nennt in `currency_code` die Währung des Kunden, `sales` und `sales_with_tax` stehen aber in der Währung der Bücher. Das Programm zeigt deshalb diese an.
+- Der Start wartet auf nichts: Das Menü steht, bevor der Zugang gelesen und Zoho gefragt wird (`LateTokens`). Die Grafik beginnt erst, wenn die Verbindung steht, sonst würde eine falsche Anmeldung mehrmals gleichzeitig versucht. Zoho begrenzt Token-Anfragen.
+- Bei der Firmenauswahl lädt `Ahead` schon für jede freigegebene Firma. Wer früh wählt, schließt sich dem laufenden Abruf an, statt einen zweiten zu starten. `pass-cli` wird dabei nacheinander gefragt, Zoho je Firma gleichzeitig, denn die Grenzen gelten je Organisation.
+- Für den Verlauf des Geldbestands gibt es keinen Aufruf. Die Grafik fragt `reports/cashflow` einmal je Monat, vier Monate gleichzeitig (Zoho erlaubt fünf Abrufe zugleich, in bezahlten Tarifen zehn), und prüft, ob jeder Monat mit dem Endbestand des vorigen beginnt. Einnahmen und Ausgaben nennt dieser Bericht nicht getrennt.
+- Eine gemeinsame Liste (`JOINED` in `modules.py`) kennt Zoho nicht. `load_next` holt von jeder Liste eine Seite und zeigt nur die Tage, zu denen keine der Listen noch etwas nachliefern kann. Der Rest wartet bis zum nächsten F8. So steht jede Zeile an ihrem Tag, und keine fehlt.
+- Die Fälligkeiten (`whole` in `modules.py`) lädt das Programm vollständig und wählt selbst aus, was offen ist. Einen dokumentierten Filter für „alles Unbezahlte“ gibt es bei Eingangsrechnungen nicht, und eine übersehene Schuld wäre schlimmer als ein paar Abrufe mehr.
+- Ob ein Beleg anhängt, sagt `has_attachment` in jeder Zeile der Listen `bills` und `expenses`. Für Ausgaben nennt die Dokumentation das Feld nicht, dort steht nur `expense_receipt_name`; das Programm nimmt beide. Einen Filter danach gibt es nicht, deshalb lädt 2.10 den ganzen Zeitraum. Fehlen alle diese Felder, meldet das Programm einen Fehler, statt zu raten.
+- Die Berichte stehen nicht in der API-Dokumentation, ein Parameter für Spalten je Monat ist nicht bekannt. GuV nach Monaten fragt deshalb `reports/profitandloss` je Monat und einmal für den ganzen Zeitraum. Weil Zoho Konten ohne Buchung im Zeitraum weglässt, werden die Bäume über `account_id` zusammengelegt. Das Blättern tauscht ganze Spalten aus, statt zu schieben, weil ein abgeschnittener Betrag wie ein anderer Betrag aussieht.
+- Den Saldo eines Bankkontos nennt Zoho nur für heute (`balance` in `bankaccounts`, in der Währung des Kontos). Der Kontoauszug zieht davon alle Bewegungen seit dem Beginn ab, auch die nach dem Ende. In `banktransactions` ist `debit` ein Eingang und `credit` ein Ausgang, bei Kreditkarten ist `balance` die Schuld und hat das umgekehrte Vorzeichen. Fehlt eine Bewegung, passt der Anfangsbestand nicht zur Bilanz des Vortags, und das Programm sagt es. Konten ohne Saldo lässt Zoho in der Bilanz weg.
+- Die Nummer einer Bankbewegung ist bei Ausgaben, Zahlungen und Journalen die Nummer des Belegs, deshalb kann der Kontoauszug ihn öffnen.
+- Für die Kontoübersicht dokumentiert Zoho keinen brauchbaren Aufruf: Bei `contacts/{id}/statements` fehlt der Inhalt der Antwort. Das Programm lädt deshalb den Kontakt und alle seine Rechnungen, Gutschriften, Zahlungen und Ausgaben, rechnet den Saldo selbst und vergleicht ihn mit `outstanding_…_amount` abzüglich `unused_credits_…_amount`. Ausbuchungen und einbehaltene Steuer stehen nur in der einzelnen Rechnung, Erstattungen und Journale in keiner dieser Listen. Was fehlt, bekommt eine eigene Zeile, statt still zu fehlen. Den Tag einer Ausbuchung nennt auch die Rechnung nicht, nur `write_off_amount`. Er kommt aus `chartofaccounts/transactions` des Kontos „Bad Debt“, auf das Zoho laut Hilfe ausbucht. Der Betrag dort ist nicht verwendet, weil die Dokumentation seine Währung offen lässt. Wie eine solche Zeile ihre Rechnung nennt, ist nicht dokumentiert: Das Programm vergleicht `transaction_id`, `entry_number` und `reference_number` und lässt ohne Treffer die Zeile ohne Datum stehen. Gesucht wird nur, wenn der Saldo abweicht. Für Lieferantengutschriften ist kein Filter nach Lieferant dokumentiert, und einen unbekannten Filter übergeht Zoho ohne Fehler. Deshalb prüft das Programm in jeder Zeile, zu wem sie gehört.
+- Für das Zahlungsverhalten genügt die Liste der Rechnungen: `last_payment_date` steht in jeder Zeile. Einen Filter nach diesem Tag gibt es nicht, deshalb lädt das Programm alle Rechnungen. Gezählt wird nach dem Tag der Zahlung, nicht nach dem der Rechnung. Sonst sähen die jüngsten Monate zu gut aus, weil dort die langsamen Kunden noch nicht bezahlt haben. Fehlt das Feld in allen Zeilen, meldet das Programm einen Fehler, statt zu raten.
+- Die Liste der Zahlungen nennt keine Währung. Sie kommt aus dem Kontakt, denn Zoho bucht Zahlungen in dessen Währung.
+- Kontakte, Artikel, Kontenplan und Währungsanpassungen brauchen ihren `filter_by`, sonst fehlt still etwas.
+- TIN, VRN und Tax Number sind Zusatzfelder, erkannt an den Wörtern ihres Namens. Ihre Nummern kommen aus `settings/fields`, für Lieferanten mit `entity=vendor`, für Kunden mit `entity=contact`.
+- Eine Bankverbindung entsteht mit `POST contacts/{id}/bankaccount`. Die Dokumentation beschreibt sie nur für den Einzug bei Kunden und nennt keine Antwortfelder. Zurückgelesen wird deshalb `bank_accounts` am Kontakt, verglichen werden notfalls nur die letzten vier Stellen.
+- `expenses` mit Datum und `filter_by` zusammen ignoriert das Datum; das Programm schickt nie beides und prüft die Zeilen selbst nach.
+- Ein GET mit leerem Körper darf wiederholt werden, ein Schreibaufruf nie.
+- Zoho Expense: jede Auslage ist erstattungsfähig, liegt in einem Entwurf und wird nie eingereicht.
+- Unter 300 verbleibenden Abrufen am Tag hört das Programm auf, damit andere Programme am selben Zugang Luft behalten.

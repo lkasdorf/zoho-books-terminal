@@ -1,0 +1,953 @@
+"""Lists, single records, receipts and the global search."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
+from datetime import date
+
+from rich.markup import escape
+from rich.text import Text
+from textual.containers import VerticalScroll
+from textual.widgets import DataTable, Static
+
+from ..cashflow import spans
+from ..export import free_path, save
+from ..forms import FORMS, FormSpec, delete_plan, for_month, load, no_change, status_plan
+from ..i18n import language, t
+from ..mail import MAIL, PATHS, REMINDER
+from ..masters import Choice
+from ..modules import GLOBAL_SEARCH, MODULES, Column, Module, label_of, module_of, parts_of
+from ..months import Month, spoken
+from ..session import Listing, Query, load_next, load_page, load_record, load_rest
+from ..tables import Table, falls, from_list, from_records
+from ..values import InputError, days_until, dig, is_void, owed, show, show_amount, show_date, to_decimal, unpaid
+from .base import BaseScreen, append_rows, count, fill_table, key
+from .booking import FormScreen, MailScreen, PreviewScreen, attach
+from .dialogs import MenuDialog, QueryDialog
+
+SOON = 7  # days
+SUMMED = ("total", "amount", "balance", "total|amount")
+CODES = {
+    "2": "Ändern",
+    "3": "Kopieren",
+    "4": "Löschen",
+    "5": "Anzeigen",
+    "6": "Kontoübersicht",
+    "7": "Mail senden",
+    "8": "Belege",
+    "9": "Erinnern",
+    "N": "Nächster Monat",
+}
+ACCOUNTS = {"vendors": "vendoraccount", "customers": "customeraccount"}
+
+
+def export(screen: BaseScreen, make: Callable[[], Table]) -> None:
+    """Ask for the format, then save the table."""
+    session = screen.session
+
+    def chosen(kind: str | None) -> None:
+        if kind:
+            screen.job(
+                lambda: save(make(), session.settings.export_path, session.company.key, kind),
+                lambda path: screen.say(t("Gespeichert: {}", path), "good"),
+                t("Export läuft ..."),
+            )
+
+    screen.app.push_screen(MenuDialog(t("Export"), [("xlsx", "Excel"), ("csv", "CSV")]), chosen)
+
+
+def sums(rows: list[dict], key: str) -> str:
+    """One sum per currency, void ones left out."""
+    found: dict[str, object] = {}
+    for row in rows:
+        if is_void(row):
+            continue
+        code = row.get("currency_code") or ""
+        found[code] = found.get(code, 0) + (to_decimal(dig(row, key)) or 0)
+    return "  ".join(f"{show_amount(v)} {k}".strip() for k, v in sorted(found.items()) if v)
+
+
+def due_sums(module: Module, rows: list[dict]) -> list[str]:
+    """What is open on each side: overdue, within the next days, later."""
+    lines = []
+    for label in module.labels:
+        mine = [(days_until(r.get(module.dates)) or 0, r) for r in rows if label_of(module, r) == label]
+        spans = (
+            (t("überfällig"), [r for days, r in mine if days < 0]),
+            (t("nächste {} Tage", SOON), [r for days, r in mine if 0 <= days <= SOON]),
+            (t("später"), [r for days, r in mine if days > SOON]),
+        )
+        shown = [f"{name} {sums(some, 'balance')}" for name, some in spans if some]
+        if len(shown) > 1:
+            shown.append(t("zusammen {}", sums([r for _, r in mine], "balance")))
+        if shown:
+            lines.append(f"{label}: {' | '.join(shown)}")
+    return lines
+
+
+class RecordActions:
+    """What can be done with one record, from the list as well as from its own screen."""
+
+    module: Module
+    rows: list[dict] = []
+    month: Month | None = None  # the month that code N works for, once it is chosen
+    place = ""
+
+    def run_code(self, code: str, row: dict, after: Callable) -> None:
+        module = module_of(self.module, row)
+        if code == "5":
+            self.app.push_screen(RecordScreen(module, row), after)
+        elif code == "6" and module.key in ACCOUNTS:
+            contact = Choice(str(row["contact_id"]), str(row.get("contact_name") or ""), row)
+            self.app.open_statement(contact, ACCOUNTS[module.key], after)
+        elif code == "6":
+            self.say(t("Eine Kontoübersicht gibt es nur bei Lieferanten und Kunden"), "warn")
+            after(None)
+        elif code == "7" and module.mail:
+            self.write_mail(module, row, after)
+        elif code == "9" and module.mail and unpaid(row):
+            self.write_mail(module, row, after, REMINDER)
+        elif code == "9":
+            self.say(t("Erinnern lässt sich nur an offene Rechnungen"), "warn")
+            after(None)
+        elif code == "7":
+            self.say(t("Per Mail gehen von hier nur Rechnungen hinaus"), "warn")
+            after(None)
+        elif code == "N" and module.key != "journals":
+            self.say(t("Für den nächsten Monat anlegen lassen sich nur Journale"), "warn")
+            after(None)
+        elif code == "N" and self.month:
+            self.once_more(module, row, self.month, after)
+        elif code == "N":
+            self.ask_month([row], lambda month: self.once_more(module, row, month, after))
+        elif code == "8" and self.module.key == "noreceipt":
+            self.job(
+                lambda: load_record(self.session, module, row), lambda record: self.first_receipt(module, record, after)
+            )
+        elif code == "8":
+            self.app.push_screen(ReceiptScreen(module, row), after)
+        elif code in ("2", "3", "4"):
+            self.job(
+                lambda: load_record(self.session, module, row),
+                lambda record: self.start_code(module, code, record, after),
+            )
+        else:
+            self.status_code(code, row, after)
+
+    def ask_month(self, rows: list[dict], then: Callable[[Month], None]) -> None:
+        """One month for all of these journals. The one after the newest of them stands first."""
+        newest = max(Month.of(row["journal_date"]) for row in rows)
+        months = [newest.plus(n) for n in range(1, 7)]
+
+        def chosen(number: str | None) -> None:
+            if number is not None:
+                then(months[int(number)])
+
+        actions = [(str(i), month.title) for i, month in enumerate(months)]
+        self.app.push_screen(MenuDialog(t("Für welchen Monat anlegen?"), actions), chosen)
+
+    def once_more(self, module: Module, row: dict, month: Month, after: Callable) -> None:
+        """The form with this journal in it, moved to another month."""
+        session, seen, place = self.session, self.rows, self.place
+
+        def texts(rows: list[dict]) -> list[str]:
+            return [str(r.get(key) or "") for r in rows for key in ("reference_number", "notes")]
+
+        def prepare() -> tuple[dict, tuple[dict, list[dict]]]:
+            record = load_record(session, module, row)
+            # November is the same word in German and English, the other journals tell which one is meant
+            code = spoken(texts([record])) or spoken(texts(seen))
+            code = code or spoken(texts(load_page(session, module, Query()).rows)) or language()
+            return record, for_month(record, month, session.masters, code)
+
+        def ready(found: tuple[dict, tuple[dict, list[dict]]]) -> None:
+            record, (values, lines) = found
+            origin = t(
+                "nach {} vom {} über {} {}",
+                record.get("entry_number"),
+                show_date(record.get("journal_date")),
+                show_amount(record.get("total")),
+                record.get("currency_code") or "",
+            )
+            self.app.push_screen(FormScreen(module.form, values, lines, origin=origin, place=place), after)
+
+        self.job(prepare, ready, t("Auswahllisten werden geladen ..."))
+
+    def write_mail(self, module: Module, row: dict, after: Callable, form: FormSpec = MAIL) -> None:
+        """The mail as Zoho has prepared it, to be checked and sent."""
+
+        def fetch() -> tuple[dict, dict]:
+            record = load_record(self.session, module, row)
+            path = f"{module.path}/{row[module.id_field]}/{PATHS[form.key]}"
+            return record, self.session.client.get(path, product=module.product).get("data") or {}
+
+        self.job(
+            fetch,
+            lambda found: self.app.push_screen(MailScreen(module, *found, form), after),
+            t("Zoho bereitet die Mail vor ..."),
+        )
+
+    def first_receipt(self, module: Module, record: dict, after: Callable) -> None:
+        """Ask for the missing file, unless one has come in since the list was loaded."""
+        if record.get("documents"):
+            self.app.push_screen(ReceiptScreen(module, record), lambda _=None: after(True))
+        else:
+            attach(self, module, record, after)
+
+    def start_code(self, module: Module, code: str, record: dict, after: Callable) -> None:
+        session = self.session
+        try:
+            if code == "4":
+                self.app.push_screen(PreviewScreen(delete_plan(module, record, session.company), module), after)
+                return
+            form = FORMS.get(module.form)
+            if form is None:
+                raise InputError(t("{} lassen sich hier nicht erfassen", module.title))
+            if code == "2" and not form.editable:
+                raise InputError(no_change(form))
+        except InputError as exc:
+            self.say(str(exc), "error")
+            after(None)
+            return
+        copy = code == "3"
+
+        def open_form(loaded: tuple[dict, list[dict]]) -> None:
+            self.app.push_screen(FormScreen(form.key, *loaded, old=None if copy else record), after)
+
+        self.job(lambda: load(form, record, session.masters, copy), open_form, t("Auswahllisten werden geladen ..."))
+
+    def status_code(self, name: str, row: dict, after: Callable) -> None:
+        module = module_of(self.module, row)
+        action = next(a for a in module.actions if a.key == name)
+
+        def ready(record: dict) -> None:
+            try:
+                plan = status_plan(module, action, record, self.session.company)
+            except InputError as exc:
+                self.say(str(exc), "error")
+                after(None)
+                return
+            self.app.push_screen(PreviewScreen(plan, module), after)
+
+        self.job(lambda: load_record(self.session, module, row), ready)
+
+    def pay(self, record: dict, after: Callable) -> None:
+        """Payment form with this bill or invoice already in it."""
+        bill = module_of(self.module, record).key == "bills"
+        doc, party, kind = ("bill", "vendor", "vendors") if bill else ("invoice", "customer", "customers")
+        masters = self.session.masters
+
+        def prepare() -> tuple[dict, list[dict]]:
+            who = masters.by_id(kind, record[f"{party}_id"], record.get(f"{party}_name") or "")
+            currency = masters.by_id("currencies", record.get("currency_id"), record.get("currency_code") or "")
+            wanted = [c for c in masters.choices(f"open_{doc}s", {party: who}) if c.id == str(record[f"{doc}_id"])]
+            if not wanted:
+                raise InputError(t("Diese Rechnung ist nicht offen"))
+            values = {party: who, "currency": currency}
+            if (
+                (rate := to_decimal(record.get("exchange_rate")))
+                and currency
+                and not currency.data.get("is_base_currency")
+            ):
+                values["exchange_rate"] = rate
+            return values, [{doc: wanted[0], "amount_applied": to_decimal(wanted[0].data.get("balance"))}]
+
+        self.job(prepare, lambda made: self.app.push_screen(FormScreen(f"{party}payment", *made), after))
+
+    def action_list(self, module: Module, row: dict) -> list[tuple[str, str]]:
+        form = FORMS.get(module.form)
+        out = [("statement", t("Kontoauszug"))] if module.key == "bankaccounts" else []
+        out.append(("5", t("Anzeigen")))
+        if module.key in ACCOUNTS:
+            out.append(("6", t("Kontoübersicht")))
+        if form and form.editable:
+            out.append(("2", t("Ändern")))
+        if form:
+            out.append(("3", t("Kopieren")))
+        if module.key == "journals":
+            out.append(("N", t("Für den nächsten Monat anlegen")))
+        out += [(a.key, a.title) for a in module.actions if a.fits(row)]
+        if module.key in ("bills", "invoices") and unpaid(row):
+            out.append(("pay", t("Zahlung erfassen")))
+        if module.attachment:
+            out.append(("8", self.receipt_word()))
+        if module.pdf:
+            out.append(("pdf", "PDF speichern"))
+        if module.mail and row.get("status") != "void":
+            out.append(("7", t(CODES["7"])))
+        if module.mail and (unpaid(row) or not row):  # without a row: what the list can do at all
+            out.append(("9", t("Zahlungserinnerung senden")))
+        if module.deletable:
+            out.append(("4", t("Löschen")))
+        return out
+
+    def receipt_word(self) -> str:
+        return t("Beleg anhängen") if self.module.key == "noreceipt" else t(CODES["8"])
+
+    def open_actions(self, row: dict, after: Callable) -> None:
+        module = module_of(self.module, row)
+
+        def chosen(code: str | None) -> None:
+            if code == "pay":
+                self.job(lambda: load_record(self.session, module, row), lambda record: self.pay(record, after))
+            elif code == "pdf":
+                self.save_pdf(module, row)
+            elif code == "statement":
+                self.open_statement(row)
+            elif code:
+                self.run_code(code, row, after)
+
+        self.month, self.place = None, ""  # a run that broke off may have left them
+        name = show(row.get(module.name_field))
+        self.app.push_screen(MenuDialog(f"{module.single} {name}", self.action_list(module, row)), chosen)
+
+    def open_statement(self, row: dict) -> None:
+        self.app.open_statement(Choice(str(row["account_id"]), str(row.get("account_name") or ""), row))
+
+    def save_pdf(self, module: Module, row: dict) -> None:
+        session = self.session
+
+        def fetch():
+            content, name = session.client.get_file(
+                module.record_path().format(id=row[module.id_field]), {"accept": "pdf"}, module.product
+            )
+            path = free_path(session.settings.export_path, name or f"{row.get(module.name_field) or module.single}.pdf")
+            path.write_bytes(content)
+            return path
+
+        self.job(fetch, lambda path: self.say(t("Gespeichert: {}", path), "good"), t("PDF wird geholt ..."))
+
+
+SORT = key("s", "sort", "Sortierung", "S")  # Textual takes no bindings from a class that is no widget
+
+
+class Sortable:
+    """Key S, or a click on a heading. The same column once more turns the order around."""
+
+    loaded: Table | None = None  # as it came
+    table_: Table | None = None  # as it stands on the screen
+    order: tuple[str, bool] | None = None  # the column it is sorted by, True is downwards
+    remark = ""  # what one has to know about the order
+
+    def put(self, table: Table) -> None:
+        """Show a table, in the order chosen before."""
+        self.loaded = table
+        if self.order and self.order[0] not in [c.key for c in table.columns]:
+            self.order = None  # the months of another period
+        self.places = table.ranking(*self.order) if self.order else [*range(len(table.rows))]
+        self.table_ = table.arranged(*self.order) if self.order else table
+        self.draw()
+
+    def draw(self) -> None:
+        fill_table(self.query_one("#table", DataTable), self.table_)
+
+    def unsorted(self) -> Table | None:
+        """The table to be sorted, or None after saying why there is nothing to sort."""
+        if self.working:
+            self.say(t("Bitte warten, es läuft noch eine Abfrage"), "warn")
+        elif not self.loaded or not self.loaded.rows:
+            self.say(t("Die Liste ist leer"), "warn")
+        else:
+            return self.loaded
+        return None
+
+    def now(self) -> tuple[str, bool] | None:
+        """The column the rows are sorted by at the moment, and whether downwards."""
+        return self.order
+
+    def sort_by(self, column: Column | None, down: bool = False) -> None:
+        self.order = (column.key, down) if column else None
+        self.query_one("#table", DataTable).move_cursor(row=0)
+        self.put(self.loaded)
+        if not self.loaded.notes:  # a warning about the figures is worth more
+            self.say_order(column, down)
+
+    def action_sort(self) -> None:
+        if (table := self.unsorted()) is None:
+            return
+        shown = [str(c.key.value) for c in self.query_one("#table", DataTable).ordered_columns]
+        headed = replace(table, order=self.now())
+        columns = [(c.key, headed.heading(i)) for i, c in enumerate(table.columns) if c.key in shown]
+        if self.table_ and self.order:
+            columns.append(("", t("Ursprüngliche Reihenfolge")))
+        self.app.push_screen(
+            MenuDialog(t("Sortieren"), columns), lambda key: self.turn(table, key) if key is not None else None
+        )
+
+    def on_data_table_header_selected(self, event: DataTable.HeaderSelected) -> None:
+        if event.column_key.value != "mark" and (table := self.unsorted()) is not None:
+            self.turn(table, str(event.column_key.value))
+
+    def turn(self, table: Table, key: str) -> None:
+        column, now = next((c for c in table.columns if c.key == key), None), self.now()
+        self.sort_by(column, bool(column) and (not now[1] if now and now[0] == key else falls(column)))
+
+    def say_order(self, column: Column | None, down: bool) -> None:
+        if not column:
+            self.say(t("Ursprüngliche Reihenfolge"))
+            return
+        text = t("Sortiert nach {}, absteigend", column.title) if down else t("Sortiert nach {}", column.title)
+        self.say(text + self.remark)
+
+
+class ListScreen(Sortable, RecordActions, BaseScreen):
+    """A list of one module with codes in front of its rows."""
+
+    BINDINGS = [
+        *key("f5", "reload", "Neu laden", "ctrl+r"),
+        *key("f6", "new", "Neu"),
+        *key("f7", "query", "Suchen", "ctrl+f"),
+        *SORT,
+        *key("f8", "more", "Mehr", "ctrl+b"),
+        *key("f9", "actions", "Aktionen", "ctrl+a"),
+        *key("f10", "receipts", "Belege", "ctrl+t"),
+        *key("ctrl+e", "export", "Export"),
+    ]
+
+    def __init__(self, module: Module, query: Query | None = None):
+        super().__init__()
+        self.module, self.query_ = module, query or Query()
+        if module.months:
+            today = date.today()
+            self.query_.start = spans(today, module.months - 1)[0][0].isoformat()
+            self.query_.end = today.isoformat()
+        self.rows: list[dict] = []
+        self.codes: dict[int, str] = {}
+        self.last: Listing | None = None  # loaded last, the next rows follow it
+        self.more, self.dropped = False, 0
+        self.used: list[int] = []
+        self.batch = 0  # journals that code N works through
+
+    def headline(self) -> str:
+        query, parts = self.query_, [self.module.title]
+        if self.module.filters and query.filter_index:
+            parts.append(self.module.filters[query.filter_index][0])
+        if query.start or query.end:
+            parts.append(t("{} bis {}", show_date(query.start) or "...", show_date(query.end) or "..."))
+        if query.text:
+            parts.append(f'"{query.text}"')
+        return " | ".join(parts)
+
+    def body(self) -> list:
+        return [
+            DataTable(id="table", cursor_type="row", zebra_stripes=True),
+            Static(id="sums"),
+            Static(self.code_line(), id="codes"),
+        ]
+
+    def on_mount(self) -> None:
+        super().on_mount()
+        self.query_one("#table").focus()
+        self.action_reload()
+
+    def code_line(self) -> str:
+        codes = {code for part in parts_of(self.module) for code, _ in self.action_list(part, {})} & set(CODES)
+        enter = t("Enter öffnet den Kontoauszug") if self.module.key == "bankaccounts" else t("Enter führt aus")
+        words = {**{c: t(CODES[c]) for c in codes}, "8": self.receipt_word()}
+        return t("Codes: ") + "  ".join(f"{c} {words[c]}" for c in sorted(codes)) + t("  X Markieren. {}", enter)
+
+    # --- loading ---
+
+    def action_reload(self) -> None:
+        def show_first(listing: Listing) -> None:
+            self.rows, self.codes, self.dropped = list(listing.rows), {}, listing.dropped
+            self.last, self.more = listing, listing.more
+            self.show_rows(self.query_one("#table", DataTable).cursor_row)
+            self.refresh_top()
+            self.tell()
+
+        # sorted here it needs all rows, of a part of them the order would mislead
+        some = load_rest if self.order else load_next
+        self.job(lambda: some(self.session, self.module, self.query_), show_first)
+
+    def show_rows(self, place: int = 0) -> None:
+        """All rows that are loaded, in the chosen order. Their codes move with them."""
+        table, made = self.query_one("#table", DataTable), from_list(self.module, self.rows)
+        if self.order:
+            new = made.ranking(*self.order)
+            made, self.rows = made.arranged(*self.order), [self.rows[n] for n in new]
+            self.codes = {new.index(n): code for n, code in self.codes.items()}
+        elif self.query_.sort:
+            made.order = self.now()
+        text = made.text()
+        self.used = [i for i in range(len(made.columns)) if not text or any(row[i] for row in text)]
+        fill_table(table, made, marks=True)
+        for row, code in self.codes.items():
+            self.mark(row, code)
+        table.move_cursor(row=min(max(place, 0), max(len(self.rows) - 1, 0)))
+
+    def unsorted(self) -> Table | None:
+        if self.current() is None:
+            return None
+        if self.working:
+            self.say(t("Bitte warten, es läuft noch eine Abfrage"), "warn")
+            return None
+        return from_list(self.module, self.rows)
+
+    def now(self) -> tuple[str, bool] | None:
+        query, (column, way) = self.query_, self.module.order
+        return self.order or ((query.sort, query.descending) if query.sort else (column, way == "D"))
+
+    def sort_by(self, column: Column, down: bool) -> None:
+        """While rows are missing, Zoho sorts if it can. Else, or if codes would get lost, the others are loaded.
+
+        What is open is always sorted here: Zoho puts a void one where its whole amount belongs.
+        """
+
+        def sort(rest: Listing | None = None) -> None:
+            if rest:
+                self.rows += rest.rows
+                self.last, self.more, self.dropped = rest, False, self.dropped + rest.dropped
+            self.order = column.key, down
+            self.show_rows()
+            self.show_sums()
+            self.say_order(column, down)
+
+        if not self.more:
+            sort()
+        elif column.key in dict(self.module.sorts) and column.key != "balance" and not self.codes:
+            self.query_ = replace(self.query_, sort=column.key, descending=down)
+            self.query_one("#table", DataTable).move_cursor(row=0)
+            self.action_reload()
+        else:
+            busy = t("Alle Zeilen werden geladen ...")
+            self.job(lambda: load_rest(self.session, self.module, self.query_, self.last), sort, busy)
+
+    def action_more(self) -> None:
+        if not self.more:
+            self.say(t("Es sind schon alle Zeilen geladen"))
+            return
+
+        def add(listing: Listing) -> None:
+            made = from_list(self.module, listing.rows)
+            append_rows(self.query_one("#table", DataTable), made, made.text(), self.used, len(self.rows), True)
+            self.rows += listing.rows
+            self.last, self.more, self.dropped = listing, listing.more, self.dropped + listing.dropped
+            self.tell()
+
+        self.job(lambda: load_next(self.session, self.module, self.query_, self.last), add)
+
+    def tell(self) -> None:
+        text = count(len(self.rows), "Zeile", "Zeilen") + (t(", weitere mit F8") if self.more else "")
+        hidden = self.dropped if not self.module.where or self.query_.start or self.query_.end else 0
+        if hidden:
+            text += t(". {} unpassende Zeilen von Zoho weggelassen", hidden)
+        elif not self.rows and not self.query_.text and self.module.key == "noreceipt":
+            text += t(". Es fehlt kein Beleg")
+        elif not self.rows and not self.query_.text and not self.query_.start:
+            text += t(". Es ist nichts offen") if self.module.whole else t(". Zoho hat nichts geliefert")
+        self.say(text)
+        self.show_sums()
+
+    def show_sums(self) -> None:
+        """Sums of the marked rows, else of all loaded ones, per currency."""
+        marked = [self.rows[i] for i, code in self.codes.items() if code == "X"]
+        rows, parts = marked or self.rows, []
+        head = t("{} markiert. ", len(marked)) if marked else ""
+        if self.module.key == "due":
+            self.query_one("#sums", Static).update(escape(head + "\n".join(due_sums(self.module, rows))))
+            return
+        for column in [c for c in self.module.columns if c.key in SUMMED and c.kind == "amount"]:
+            shown = sums(rows, column.key)
+            if shown and self.module.key != "banktransactions":
+                parts.append(f"{column.title}: {shown}")
+        self.query_one("#sums", Static).update(escape(head + "   ".join(parts)))
+
+    # --- codes in front of the rows ---
+
+    def on_key(self, event) -> None:
+        table = self.query_one("#table", DataTable)
+        if not table.has_focus or not self.rows:
+            return
+        row = table.cursor_row
+        if event.character and event.character.upper() in (*CODES, "X"):
+            code = event.character.upper()
+            self.set_code(row, "" if code == "X" and self.codes.get(row) == "X" else code)
+            table.move_cursor(row=min(row + 1, len(self.rows) - 1))
+        elif event.key in ("backspace", "delete", "space"):
+            self.set_code(row, "")
+        else:
+            return
+        event.stop()
+
+    def set_code(self, row: int, code: str) -> None:
+        if code:
+            self.codes[row] = code
+        else:
+            self.codes.pop(row, None)
+        self.mark(row, code)
+        self.show_sums()
+
+    def mark(self, row: int, code: str) -> None:
+        self.query_one("#table", DataTable).update_cell(str(row), "mark", Text(code or " ", style="bold yellow"))
+
+    def on_data_table_row_selected(self, event: DataTable.RowSelected) -> None:
+        if not self.rows or self.working:
+            return
+        if any(code != "X" for code in self.codes.values()):
+            self.start_codes()
+        elif self.module.key == "bankaccounts":
+            self.open_statement(self.rows[event.cursor_row])
+        else:
+            self.run_code("5", self.rows[event.cursor_row], self.after_one)
+
+    def start_codes(self) -> None:
+        """Journals for another month: it is asked once for all of them, before the first one opens."""
+        rows = [self.rows[i] for i, code in self.codes.items() if code == "N"]
+
+        def go(month: Month) -> None:
+            self.month, self.batch, self.place = month, len(rows), ""
+            self.next_code(False)
+
+        if rows and self.module.key == "journals":
+            self.ask_month(rows, go)
+        else:
+            self.next_code(False)
+
+    def next_code(self, changed: bool) -> None:
+        """Work through the codes from the top, one record after the other."""
+        waiting = sorted(i for i, code in self.codes.items() if code != "X")
+        if not waiting:
+            self.month, self.place = None, ""
+            if changed:
+                self.action_reload()
+            return
+        row = waiting[0]
+        code = self.codes[row]
+        if code == "N" and self.batch > 1:
+            left = sum(1 for i in waiting if self.codes[i] == "N")
+            self.place = t("{} von {}", self.batch - left + 1, self.batch)
+        self.set_code(row, "")
+        self.query_one("#table", DataTable).move_cursor(row=row)
+        self.run_code(code, self.rows[row], lambda result=None: self.next_code(changed or bool(result)))
+
+    def after_one(self, result=None) -> None:
+        if result:
+            self.action_reload()
+
+    # --- keys ---
+
+    def current(self) -> dict | None:
+        if not self.rows:
+            self.say(t("Die Liste ist leer"), "warn")
+            return None
+        return self.rows[self.query_one("#table", DataTable).cursor_row]
+
+    def action_new(self) -> None:
+        if self.module.parts:
+            forms = [(part.form, part.single) for part in parts_of(self.module)]
+            self.app.push_screen(
+                MenuDialog(t("Neu"), forms),
+                lambda form: form and self.app.push_screen(FormScreen(form), self.after_one),
+            )
+        elif self.module.form:
+            self.app.push_screen(FormScreen(self.module.form), self.after_one)
+        else:
+            self.say(t("{} lassen sich hier nicht erfassen", self.module.title), "warn")
+
+    def action_query(self) -> None:
+        def chosen(query: Query | None) -> None:
+            if query is not None:
+                self.query_ = query
+                self.order = ("balance", query.descending) if query.sort == "balance" else None  # see sort_by
+                self.query_one("#table", DataTable).move_cursor(row=0)
+                self.action_reload()
+
+        self.app.push_screen(QueryDialog(self.module, self.query_), chosen)
+
+    def action_actions(self) -> None:
+        if (row := self.current()) is not None:
+            self.open_actions(row, self.after_one)
+
+    def action_receipts(self) -> None:
+        if (row := self.current()) is not None:
+            self.run_code("8", row, self.after_one)
+
+    def action_export(self) -> None:
+        marked = [self.rows[i] for i, code in sorted(self.codes.items()) if code == "X"]
+        session, module, query = self.session, self.module, self.query_
+
+        def make(last: Listing | None = self.last) -> Table:
+            rest = [] if marked or not self.more else load_rest(session, module, query, last).rows
+            table = from_list(module, [*(marked or self.rows), *rest])
+            table.subtitle = f"{session.company.name}, {self.headline()}"
+            return table
+
+        export(self, make)
+
+
+class RecordScreen(RecordActions, BaseScreen):
+    """One record: main fields, its tables, and all fields with F11."""
+
+    BINDINGS = [
+        *key("f2", "edit", "Ändern", "ctrl+s"),
+        *key("f5", "reload", "Neu laden", "ctrl+r"),
+        *key("f9", "actions", "Aktionen", "ctrl+a"),
+        *key("f10", "receipts", "Belege", "ctrl+t"),
+        *key("f11", "all", "Alle Felder", "ctrl+w"),
+    ]
+
+    def __init__(self, module: Module, row: dict):
+        super().__init__()
+        self.module, self.row, self.record = module, row, dict(row)
+        self.changed = False
+        self.everything = False
+
+    def headline(self) -> str:
+        return f"{self.module.single} {show(self.record.get(self.module.name_field))}".strip()
+
+    def body(self) -> list:
+        return [
+            VerticalScroll(
+                Static(id="head"),
+                *[
+                    part
+                    for i, s in enumerate(self.module.sections)
+                    for part in (
+                        Static(escape(s.title), id=f"title-{i}", classes="section"),
+                        DataTable(id=f"section-{i}", cursor_type="row"),
+                    )
+                ],
+                Static(id="all-fields"),
+                id="record",
+            )
+        ]
+
+    def on_mount(self) -> None:
+        super().on_mount()
+        self.show_record()
+        self.query_one("#record").focus()
+        self.action_reload()
+
+    def action_reload(self) -> None:
+        def loaded(record: dict) -> None:
+            self.record = record
+            self.show_record()
+            self.refresh_top()
+
+        self.job(lambda: load_record(self.session, self.module, self.row), loaded)
+
+    def show_record(self) -> None:
+        module, record = self.module, self.record
+        columns, main = module.head or module.columns, owed(record)
+        fields = [
+            (c.title, show(main.get(c.key), c.kind)) for c in columns if main.get(c.key) not in (None, "", [], {})
+        ]
+        self.query_one("#head", Static).update(two_columns(fields, self.app.size.width))
+        for i, section in enumerate(module.sections):
+            rows = record.get(section.key)
+            rows = [r for r in rows if isinstance(r, dict)] if isinstance(rows, list) else []
+            table = self.query_one(f"#section-{i}", DataTable)
+            table.display = self.query_one(f"#title-{i}").display = bool(rows) and not self.everything
+            if rows:
+                fill_table(table, from_records(section.title, section.columns, rows))
+        view = self.query_one("#all-fields", Static)
+        view.display, self.query_one("#head").display = self.everything, not self.everything
+        if self.everything:
+            view.update("\n".join(f"[dim]{escape(name)}[/] {escape(value)}" for name, value in flat(record)))
+
+    def action_all(self) -> None:
+        self.everything = not self.everything
+        self.show_record()
+
+    def after(self, result=None) -> None:
+        if result:
+            self.changed = True
+            if getattr(result, "gone", False):
+                self.dismiss(True)
+            else:
+                self.action_reload()
+
+    def action_edit(self) -> None:
+        if self.module.form:
+            self.run_code("2", self.row, self.after)
+        else:
+            self.say(t("{} lassen sich hier nicht ändern", self.module.title), "warn")
+
+    def action_actions(self) -> None:
+        self.open_actions({**self.row, **self.record}, self.after)
+
+    def action_receipts(self) -> None:
+        self.run_code("8", self.row, self.after)
+
+    def action_back(self) -> None:
+        self.dismiss(self.changed)
+
+
+def two_columns(fields: list[tuple[str, str]], width: int) -> str:
+    """Label . . . : value, in two columns when there is room; long values get a line of their own."""
+    half = max(width // 2 - 2, 38)
+    label = max((len(name) for name, _ in fields), default=0) + 2
+    cells, lines = [], []
+
+    def flush() -> None:
+        for i in range(0, len(cells), 2):
+            left, right = cells[i], cells[i + 1] if i + 1 < len(cells) else None
+            text = f"[dim]{escape(left[0].ljust(label, '.'))}[/] {escape(left[1])}"
+            if right:
+                gap = " " * max(half - label - 1 - len(left[1]), 1)
+                text += f"{gap}[dim]{escape(right[0].ljust(label, '.'))}[/] {escape(right[1])}"
+            lines.append(text)
+        cells.clear()
+
+    for name, value in fields:
+        if width < 90 or label + len(value) + 2 > half:
+            flush()
+            lines.append(f"[dim]{escape(name.ljust(label, '.'))}[/] {escape(value)}")
+        else:
+            cells.append((name, value))
+    flush()
+    return "\n".join(lines)
+
+
+def flat(node, name: str = "") -> list[tuple[str, str]]:
+    """Every field of a record with its path."""
+    if isinstance(node, dict):
+        return [pair for k, v in sorted(node.items()) for pair in flat(v, f"{name}.{k}" if name else k)]
+    if isinstance(node, list):
+        return [pair for i, v in enumerate(node, 1) for pair in flat(v, f"{name}[{i}]")]
+    return [(name, str(node))] if node not in (None, "") else []
+
+
+class ReceiptScreen(Sortable, BaseScreen):
+    """The files of a record: save them, attach another."""
+
+    BINDINGS = [*key("f6", "attach", "Anhängen"), *key("f5", "reload", "Neu laden", "ctrl+r"), *SORT]
+
+    def __init__(self, module: Module, row: dict):
+        super().__init__()
+        self.module, self.row = module, row
+        self.record: dict = {}
+        self.changed = False
+
+    def headline(self) -> str:
+        return t("Belege: {} {}", self.module.single, show(self.row.get(self.module.name_field)))
+
+    def body(self) -> list:
+        return [
+            DataTable(id="table", cursor_type="row"),
+            Static(t("Enter speichert die Datei, F6 hängt eine an"), id="codes"),
+        ]
+
+    def on_mount(self) -> None:
+        super().on_mount()
+        self.query_one("#table").focus()
+        self.action_reload()
+
+    def documents(self) -> list[dict]:
+        return [d for d in self.record.get("documents") or [] if isinstance(d, dict)]
+
+    def action_reload(self) -> None:
+        def loaded(record: dict) -> None:
+            self.record = record
+            columns = (Column("file_name", "Datei", 70), Column("file_size_formatted", "Größe", 12, "size"))
+            self.put(from_records(t("Belege"), columns, self.documents()))
+            self.say(count(len(self.documents()), "Beleg", "Belege"))
+
+        self.job(lambda: load_record(self.session, self.module, self.row), loaded)
+
+    def on_data_table_row_selected(self, event: DataTable.RowSelected) -> None:
+        documents, module, session = self.documents(), self.module, self.session
+        if not documents:
+            return
+        if not module.attachment:
+            self.say(t("Diese Belege gibt Zoho über die API nicht heraus"), "warn")
+            return
+        place = self.places[event.cursor_row]
+        document, base = documents[place], module.record_path().format(id=self.row[module.id_field])
+        # only these two have a path per file, the others hand out one file per record
+        single = module.key in ("invoices", "ze_expenses")
+        if not single and place:
+            self.say(t("Zoho gibt hier über die API nur die erste Datei heraus"), "warn")
+            return
+        path = f"{base}/documents/{document.get('document_id')}" if single else f"{base}/{module.attachment}"
+
+        def fetch():
+            content, name = session.client.get_file(path, product=module.product)
+            target = free_path(session.settings.export_path, str(document.get("file_name") or name or t("Beleg")))
+            target.write_bytes(content)
+            return target
+
+        self.job(fetch, lambda target: self.say(t("Gespeichert: {}", target), "good"), t("Datei wird geholt ..."))
+
+    def action_attach(self) -> None:
+        if not self.module.attachment:
+            self.say(t("{} nehmen hier keine Belege an", self.module.title), "warn")
+        elif self.record:
+            attach(self, self.module, self.record, self.after)
+
+    def after(self, result=None) -> None:
+        if result:
+            self.changed = True
+            self.action_reload()
+
+    def action_back(self) -> None:
+        self.dismiss(self.changed)
+
+
+class SearchScreen(Sortable, BaseScreen):
+    """One word in all important lists at once."""
+
+    BINDINGS = SORT
+    COLUMNS = (
+        Column("module", "Bereich", 20),
+        Column("day", "Datum", 10, "date"),
+        Column("name", "Nummer oder Name", 30),
+        Column("who", "Kontakt", 30),
+        Column("status", "Status", 12, "status"),
+        Column("currency", "Whg", 4),
+        Column("total", "Betrag", 18, "amount"),
+    )
+
+    def __init__(self, text: str):
+        super().__init__()
+        self.text = text
+        self.hits: list[tuple[Module, dict]] = []
+
+    def headline(self) -> str:
+        return t('Suche "{}"', self.text)
+
+    def body(self) -> list:
+        return [DataTable(id="table", cursor_type="row", zebra_stripes=True)]
+
+    def on_mount(self) -> None:
+        super().on_mount()
+        self.query_one("#table").focus()
+        session, text = self.session, self.text
+
+        def look() -> list[tuple[Module, Listing]]:
+            modules = [MODULES[k] for k in GLOBAL_SEARCH]
+            # three at a time, Zoho allows few calls at once
+            with ThreadPoolExecutor(3) as pool:
+                found = pool.map(lambda m: load_page(session, m, Query(text=text)), modules)
+                return list(zip(modules, found, strict=True))
+
+        self.job(look, self.found, t("In allen Bereichen wird gesucht ..."))
+
+    def found(self, results: list[tuple[Module, Listing]]) -> None:
+        self.hits = [(module, row) for module, listing in results for row in listing.rows]
+        rows = [
+            [
+                module.title,
+                row.get("date") or row.get("journal_date"),
+                show(row.get(module.name_field)),
+                row.get("customer_name") or row.get("vendor_name") or row.get("notes") or row.get("account_type"),
+                row.get("status"),
+                row.get("currency_code"),
+                row.get("total") or row.get("amount"),
+            ]
+            for module, row in self.hits
+        ]
+        self.put(Table(t("Suche"), self.COLUMNS, rows))
+        more = [module.title for module, listing in results if listing.more]
+        self.remark = t(", noch mehr in: {}", ", ".join(more)) if more else ""
+        self.say(t("{} Treffer", len(self.hits)) + self.remark)
+
+    def on_data_table_row_selected(self, event: DataTable.RowSelected) -> None:
+        if self.hits:
+            self.app.push_screen(RecordScreen(*self.hits[self.places[event.cursor_row]]))
+
+
+__all__ = ["Choice", "ListScreen", "RecordScreen", "ReceiptScreen", "SearchScreen", "export"]

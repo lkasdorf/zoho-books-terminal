@@ -1,0 +1,67 @@
+Screen { background: $background; color: $foreground; }
+#top { height: 1; background: $secondary; color: $background; text-style: bold; }
+#top.writing { background: $error; color: $background; }
+#body { height: 1fr; padding: 0 1; }
+#message { height: 1; padding: 0 1; background: $panel; }
+#message.error { color: $error; text-style: bold; }
+#message.warn, #message.busy { color: $warning; }
+#message.good { color: $success; }
+#codes { height: auto; max-height: 2; color: $secondary; }
+#sums { height: auto; max-height: 4; color: $accent; }
+
+DataTable { background: $background; height: 1fr; scrollbar-size-vertical: 1; scrollbar-size-horizontal: 1; }
+DataTable > .datatable--header { background: $panel; color: $accent; text-style: bold; }
+DataTable > .datatable--cursor { background: $secondary 45%; color: $foreground; text-style: bold; }
+DataTable > .datatable--even-row { background: $surface; }
+
+Input { background: $surface; }
+Input:focus { background: $panel; }
+Input.wrong { background: $error 30%; }
+.row { height: 1; }
+.label { width: 22; color: $secondary; }
+.row Input, .row Select { width: 1fr; }
+Select { height: auto; }
+
+#welcome { height: 3; content-align: center middle; text-style: bold; color: $accent; }
+#companies { height: auto; width: 76; background: $surface; border: round $secondary; }
+CompanyScreen #body { align: center middle; }
+CompanyScreen Center { height: auto; }
+CompanyScreen #codes, CompanyScreen #welcome { height: auto; margin: 1 0; text-align: center; }
+
+#logo { width: 100%; height: auto; content-align: center middle; }
+#start { height: auto; layout: horizontal; }
+#start.stacked { layout: vertical; }
+#start #logo { width: auto; margin: 0 0 1 4; }
+#start.stacked #logo { width: 100%; margin: 0 0 1 0; }
+#cash { width: 1fr; height: 12; margin-bottom: 1; }
+#start.stacked #cash { width: 100%; }
+#menu { grid-size: 4; grid-gutter: 1 2; height: 1fr; grid-rows: auto; padding: 0 0 1 0; overflow-y: auto; }
+.-narrow #menu { grid-size: 2; }
+.group { height: auto; text-wrap: nowrap; text-overflow: ellipsis; link-style: none; link-color: $foreground; }
+#command-line { height: 1; }
+#command-line Label { width: 28; color: $accent; }
+
+#fields { height: auto; max-height: 60%; }
+FormScreen #lines { height: 1fr; min-height: 4; }
+#line-title, .section { color: $accent; text-style: bold; margin-top: 1; height: 1; }
+RecordScreen DataTable, #plan-lines { height: auto; max-height: 24; }
+#head, #fields-view, #warnings, #technical, #all-fields, #plan-text, #mail-text { height: auto; }
+#warnings, #plan-lines, #technical { margin-top: 1; }
+#plan-text { margin-top: 1; padding: 0 1; background: $surface; }
+#mail { height: 1fr; margin-top: 1; padding: 0 1; background: $surface; }
+MailScreen #fields { height: auto; }
+MailScreen #line-title, MailScreen #sums { display: none; }
+#technical { color: $secondary; }
+#confirm { height: 1; background: $panel; }
+#ask { width: auto; margin-right: 1; }
+#word { width: 30; }
+
+ModalScreen { align: center middle; background: $background 60%; }
+.box { width: 84; max-width: 96%; height: auto; max-height: 90%; background: $surface; border: round $accent; padding: 0 1; }
+.box.tall { height: 80%; }
+.box TextArea { height: auto; min-height: 5; max-height: 18; background: $panel; }
+.box.wide { width: 112; height: 90%; }
+.box-title { color: $accent; text-style: bold; }
+.hint { color: $secondary; height: auto; margin-top: 1; }
+.box OptionList { height: auto; max-height: 16; background: $surface; border: none; }
+.box.tall OptionList { height: 1fr; max-height: 100%; }

@@ -1,0 +1,390 @@
+"""The gate: the only way from a form to a booking in Zoho.
+
+Plan (what would be sent) -> review (duplicates, earlier bookings) -> confirmation typed by
+the person -> log -> one request -> verdict -> read back and compare -> log.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from decimal import Decimal
+
+from .api import _ISSUER, ApiError, Permit, Reply, Request, ZohoClient
+from .config import WRITE
+from .i18n import t
+from .journal import BookingLog, LogError
+from .token import TokenError
+from .values import show_amount, to_decimal
+
+BOOKED, REFUSED, UNCLEAR = "gebucht", "abgelehnt", "unklar"
+
+LABELS = {
+    "date": "Datum",
+    "journal_date": "Datum",
+    "due_date": "Fällig",
+    "total": "Gesamt",
+    "amount": "Betrag",
+    "vendor_id": "Lieferant",
+    "customer_id": "Kunde",
+    "account_id": "Konto",
+    "bill_number": "Rechnungsnummer",
+    "paid_through_account_id": "Bezahlt über",
+    "currency_id": "Währung",
+    "exchange_rate": "Kurs",
+    "reference_number": "Referenz",
+    "line_items": "Zeilen",
+    "bills": "Eingangsrechnungen",
+    "invoices": "Rechnungen",
+    "amount_applied": "Angerechnet",
+    "tax_id": "Steuer",
+    "description": "Beschreibung",
+    "status": "Status",
+    "contact_name": "Name",
+    "payment_terms": "Zahlungsziel",
+    "custom_fields": "Zusatzfelder",
+    "bank_accounts": "Bankverbindung",
+    "documents": "Belege",
+    "debit_or_credit": "Soll/Haben",
+    "report_id": "Bericht",
+    "merchant_id": "Händler",
+    "category_id": "Kategorie",
+    "rate": "Preis",
+    "quantity": "Menge",
+    "from_account_id": "Von Konto",
+    "to_account_id": "Nach Konto",
+    "is_reimbursable": "Erstattungsfähig",
+    "notes": "Notiz",
+    "payment_mode": "Zahlart",
+    "contact_type": "Art",
+    "item_total": "Zeilenbetrag",
+    "project_id": "Projekt",
+    "terms": "Bedingungen",
+    "is_emailed": "Per Mail versendet",
+    "reminders_sent": "Erinnerungen",
+}
+
+
+class GateError(RuntimeError):
+    """The gate refuses; nothing was sent."""
+
+
+@dataclass(frozen=True)
+class Target:
+    """Where the booked record can be read: path with {id}, the key around it, its id field."""
+
+    path: str
+    wrapper: str
+    id_field: str
+    product: str = "books"
+
+
+@dataclass(frozen=True)
+class Search:
+    """A read-only look for records that say the same as the plan."""
+
+    path: str
+    key: str
+    params: dict
+    match: Callable[[dict], bool]
+    describe: Callable[[dict], str]
+    product: str = "books"
+
+
+@dataclass(frozen=True)
+class Plan:
+    company: str  # key of the company the plan was made for
+    action: str  # "Bill anlegen"
+    request: Request
+    preview: tuple[tuple[str, str], ...]  # label and value, as the person reads it
+    table: tuple[tuple[str, ...], ...] = ()  # line items, first row is the head
+    target: Target | None = None
+    record_id: str = ""  # known for changes, empty for a new record
+    expect: dict = field(default_factory=dict)  # what the read-back must show
+    before: dict | None = None  # the record as it was, kept in the log
+    search: Search | None = None
+    notes: tuple[str, ...] = ()  # shown in the preview as a warning
+    deletes: bool = False
+    sends: bool = False  # a mail leaves the house
+    text: str = ""  # the mail to read in the preview
+    # the next booking, made from the record this one left; it gets its own preview and confirmation
+    then: Callable[[dict], Plan] | None = None
+
+    @property
+    def digest(self) -> str:
+        req = self.request
+        content = [self.company, req.method, req.product, req.path, req.params, req.body]
+        if req.upload:
+            content += [req.upload.name, hashlib.sha256(req.upload.content).hexdigest()]
+        text = json.dumps(content, sort_keys=True, ensure_ascii=False, default=str)
+        return hashlib.sha256(text.encode()).hexdigest()
+
+
+@dataclass
+class Review:
+    digest: str
+    word: str  # what must be typed
+    duplicates: list[str]
+    earlier: list[str]
+    spent: bool = False
+
+
+@dataclass
+class Outcome:
+    status: str
+    message: str
+    record_id: str = ""
+    record: dict | None = None
+    differences: list[str] = field(default_factory=list)
+    check: str = ""  # what the read-back found
+    gone: bool = False  # deleted, and Zoho no longer has it
+    number: str = ""  # number of the booking in the log
+    next_plan: Plan | None = None  # what plan.then made of the record
+
+
+def normalise(typed: str) -> str:
+    return " ".join(typed.upper().replace("Ö", "OE").split())
+
+
+def differences(expected, found, label: str = "") -> list[str]:
+    """What the record says differently from the plan. Only fields named in the plan are compared."""
+    if callable(expected):
+        problem = expected(found)
+        return [f"{label}: {problem}"] if problem else []
+    if isinstance(expected, dict):
+        if not isinstance(found, dict):
+            return [t("{} fehlt", label or t("Datensatz"))]
+        out = []
+        for key, value in expected.items():
+            name = t(LABELS.get(key, key))
+            out += differences(value, found.get(key), f"{label} {name}".strip())
+        return out
+    if isinstance(expected, (list, tuple)):
+        rows = found if isinstance(found, list) else []
+        if len(rows) != len(expected):
+            return [t("{}: {} erwartet, {} gefunden", label, len(expected), len(rows))]
+        out = []
+        for number, (want, have) in enumerate(zip(expected, rows, strict=True), 1):
+            out += differences(want, have, f"{label} {number}")
+        return out
+    if isinstance(expected, bool):
+        return [] if bool(found) is expected else [t("{}: {} erwartet, {} gefunden", label, expected, found)]
+    if isinstance(expected, (int, float, Decimal)):
+        have = to_decimal(found)
+        # half a cent, and a relative part for exchange rates that Zoho rounds
+        if have is not None and abs(have - Decimal(str(expected))) <= Decimal("0.005"):
+            return []
+        shown = show_amount(found) if have is not None else (found or t("leer"))
+        return [t("{}: {} erwartet, {} gefunden", label, show_amount(expected), shown)]
+    want, have = " ".join(str(expected or "").split()), " ".join(str(found or "").split())
+    return [] if want == have else [t("{}: '{}' erwartet, '{}' gefunden", label, want, have or t("leer"))]
+
+
+def judge(reply: Reply) -> tuple[str, str]:
+    """Booked, refused or unclear, and why. Doubt always means unclear."""
+    if not reply.sent:
+        return REFUSED, t("Keine Verbindung zu Zoho ({}). Es ging nichts hinaus.", reply.error)
+    if reply.error:
+        return UNCLEAR, t("Gesendet, aber keine Antwort erhalten ({}).", reply.error)
+    body = reply.body
+    if body is None or "code" not in body:
+        return UNCLEAR, t("HTTP {} ohne lesbare Antwort.", reply.status)
+    text = t("{} (HTTP {}, Code {})", body.get("message") or t("ohne Meldung"), reply.status, body["code"])
+    if reply.status >= 500 or 300 <= reply.status < 400:
+        return UNCLEAR, text
+    if 200 <= reply.status < 300 and str(body["code"]) == "0":
+        return BOOKED, text
+    return REFUSED, text
+
+
+def booked_record(body: dict | None, target: Target) -> dict:
+    """The record in the answer; Zoho Expense wraps a new expense in a list."""
+    for key in (target.wrapper, target.wrapper + "s"):
+        node = (body or {}).get(key)
+        if isinstance(node, list) and len(node) == 1:
+            node = node[0]
+        if isinstance(node, dict):
+            return node
+    return {}
+
+
+class Gate:
+    def __init__(self, client: ZohoClient, log: BookingLog, level: Callable[[], str]):
+        self.client, self.log, self._level = client, log, level
+        self.write_mode = False
+
+    # --- the switch ---
+
+    def switch_on(self) -> None:
+        if self._level() != WRITE:
+            raise GateError(t("{} ist auf diesem Rechner nicht zum Schreiben freigegeben.", self.client.company.name))
+        self.write_mode = True
+
+    def switch_off(self) -> None:
+        self.write_mode = False
+
+    def _check_open(self, plan: Plan) -> None:
+        if not self.write_mode or self._level() != WRITE:
+            raise GateError(t("Lesemodus: Es wird nichts gebucht."))
+        if plan.company != self.client.company.key:
+            raise GateError(t("Der Plan gehört zu einer anderen Firma."))
+
+    # --- before ---
+
+    def _look(self, search: Search) -> list[dict]:
+        rows = self.client.pages(search.path, search.key, search.params, search.product)
+        return [row for row in rows if search.match(row)]
+
+    def review(self, plan: Plan) -> Review:
+        """Look for the same booking in Zoho and in the log. Reads only."""
+        found = self._look(plan.search) if plan.search else []
+        duplicates = [plan.search.describe(row) for row in found]
+        earlier = [
+            f"{row['zeit'][:16].replace('T', ' ')} {row['aktion']}: {t(row['ergebnis'])}"
+            for row in self.log.earlier(plan.digest)
+        ]
+        word = self.client.company.word
+        if plan.deletes:
+            word += t(" LÖSCHEN")
+        elif duplicates or earlier:
+            word += t(" DOPPELT")
+        elif plan.sends:
+            word += t(" SENDEN")
+        return Review(plan.digest, word, duplicates, earlier)
+
+    # --- the booking ---
+
+    def execute(self, plan: Plan, review: Review, typed: str) -> Outcome:
+        self._check_open(plan)
+        if review.digest != plan.digest:
+            raise GateError(t("Der Plan hat sich seit der Vorschau geändert."))
+        if review.spent:
+            raise GateError(t("Diese Vorschau ist verbraucht. Eine Buchung wird nie wiederholt."))
+        if normalise(typed) != normalise(review.word):
+            raise GateError(t("Zur Bestätigung bitte {} eintippen.", review.word))
+        review.spent = True
+        try:
+            token = self.client.prepare()
+            self._still_the_same(plan)
+        except (ApiError, TokenError) as exc:
+            raise GateError(t("Vor dem Senden abgebrochen, es ging nichts hinaus: {}", exc)) from exc
+
+        req = plan.request
+        number = f"{plan.digest[:8]}-{self._next_number(plan.digest)}"
+        common = {"vorgang": number, "firma": plan.company, "aktion": plan.action, "fingerabdruck": plan.digest}
+        upload = None
+        if req.upload:
+            upload = {
+                "name": req.upload.name,
+                "bytes": len(req.upload.content),
+                "sha256": hashlib.sha256(req.upload.content).hexdigest(),
+            }
+        try:
+            self.log.write(
+                "gesendet",
+                **common,
+                anfrage={
+                    "methode": req.method,
+                    "produkt": req.product,
+                    "pfad": req.path,
+                    "parameter": req.params,
+                    "inhalt": req.body,
+                    "datei": upload,
+                },
+                vorher=plan.before,
+                hinweise=review.duplicates + review.earlier,
+            )
+        except LogError as exc:
+            raise GateError(t("{}. Ohne Protokoll wird nicht gebucht.", exc)) from exc
+
+        reply = self.client.transmit(Permit(_ISSUER, req), token)
+        status, message = judge(reply)
+        outcome = Outcome(status, message, plan.record_id, number=number)
+        if status == BOOKED and plan.target and not outcome.record_id:
+            outcome.record_id = str(booked_record(reply.body, plan.target).get(plan.target.id_field) or "")
+        self._log_after(
+            "ergebnis", outcome, **common, status=status, meldung=message, http=reply.status, id=outcome.record_id
+        )
+        self._read_back(plan, outcome, review)
+        self._log_after(
+            "zurückgelesen",
+            outcome,
+            **common,
+            id=outcome.record_id,
+            kontrolle=outcome.check,
+            abweichungen=outcome.differences,
+        )
+        return outcome
+
+    def _next_number(self, digest: str) -> int:
+        return 1 + sum(1 for row in self.log.bookings() if row.get("fingerabdruck") == digest)
+
+    def _log_after(self, step: str, outcome: Outcome, **fields) -> None:
+        # the booking has happened: a full disk must not hide its result
+        try:
+            self.log.write(step, **fields)
+        except LogError as exc:
+            outcome.message += t(" ACHTUNG: {}", exc)
+
+    def _still_the_same(self, plan: Plan) -> None:
+        """A change replaces the whole record, so nobody else may have touched it meanwhile."""
+        if not (plan.before and plan.target and plan.record_id):
+            return
+        now = self._fetch(plan.target, plan.record_id)
+        seen, current = plan.before.get("last_modified_time"), now.get("last_modified_time")
+        if seen and current and seen != current:
+            raise GateError(t("Der Datensatz wurde in Zoho inzwischen geändert. Bitte neu laden."))
+
+    def _fetch(self, target: Target, record_id: str) -> dict:
+        body = self.client.get(target.path.format(id=record_id), product=target.product, essential=True)
+        return booked_record(body, target)
+
+    def _read_back(self, plan: Plan, outcome: Outcome, review: Review) -> None:
+        if outcome.status == REFUSED:
+            outcome.check = t("nichts gebucht")
+            return
+        try:
+            if plan.target and outcome.record_id and (plan.expect or not plan.sends):
+                self._read_record(plan, outcome)
+            elif plan.search:
+                fresh = [
+                    text for text in map(plan.search.describe, self._look(plan.search)) if text not in review.duplicates
+                ]
+                outcome.check = (
+                    t("in Zoho gefunden: ") + "; ".join(fresh)
+                    if fresh
+                    else t("in Zoho nicht gefunden, bitte dort nachsehen, bevor neu gebucht wird")
+                )
+            else:
+                outcome.check = t("nicht prüfbar, bitte in Zoho nachsehen")
+        except Exception as exc:  # the request is out: whatever Zoho answers now must not hide its result
+            outcome.check = t("Zurücklesen fehlgeschlagen: {}", exc or type(exc).__name__)
+
+    def _read_record(self, plan: Plan, outcome: Outcome) -> None:
+        try:
+            outcome.record = self._fetch(plan.target, outcome.record_id)
+        except ApiError as exc:
+            gone = exc.status in (400, 404)
+            if plan.deletes and gone:
+                outcome.check, outcome.gone = t("gelöscht, in Zoho nicht mehr vorhanden"), True
+                return
+            raise
+        if plan.deletes:
+            outcome.check = t("in Zoho noch vorhanden")
+            if outcome.status == BOOKED:
+                outcome.differences = [t("Datensatz ist noch vorhanden")]
+            return
+        outcome.differences = differences(plan.expect, outcome.record)
+        outcome.check = t("weicht ab") if outcome.differences else t("zurückgelesen, stimmt überein")
+
+
+_SPACES = re.compile(r"[\s\-_/.]+")
+
+
+def same_text(left, right) -> bool:
+    """Document numbers compared without spaces, dashes, dots and case."""
+    a, b = (_SPACES.sub("", str(v or "")).casefold() for v in (left, right))
+    return bool(a) and a == b

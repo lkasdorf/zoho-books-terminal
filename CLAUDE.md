@@ -1,0 +1,24 @@
+# zoho-terminal
+
+Terminal-Oberfläche für Zoho Books und Zoho Expense. Bedienung: `README.md`, Aufbau und Gründe: `docs/entwurf.md`.
+
+## Regeln
+
+- **Echte Bücher nur nach dem ausdrücklichen Wort des Nutzers**, auch lesend. Nie `zoho-terminal freigabe` für ihn ausführen, nie ohne `--demo` starten, wenn er es nicht verlangt hat.
+- Tests laufen nur gegen `src/zohoterm/demo/server.py` mit erfundenen Daten. `tests/conftest.py` sperrt jedes andere Ziel. Keine echten Firmen, Namen, Beträge oder IDs in Code, Tests, Bildern oder Commits. Eigenes gehört nach `lokal/`, das bleibt aus dem Repo.
+- Geschrieben wird ausschließlich über `Gate` in `writes.py`. Kein zweiter Weg, keine Wiederholung eines Schreibaufrufs, kein Abschalten von Protokoll, Bestätigung oder Zurücklesen.
+- Den Token-Cache können andere Programme mitbenutzen. Format, Sperrdatei und Grenzwerte in `token.py` nicht einseitig ändern.
+- Zugangsdaten kommen aus dem Passwortspeicher des Rechners oder über `pass-cli` aus Proton Pass. Geschrieben werden sie nur in `secrets.py`, nach der geführten Einrichtung. Nie ausgeben, protokollieren oder in die Einstellungsdatei schreiben.
+- Oberfläche in Deutsch und Englisch, Standard Englisch: deutscher Text im Code mit `t("…")` oder als Feld vom Typ `Text`, der englische dazu in `english.py`. Nie übersetzen: Anfragen an Zoho, die Wörter der Einstellungsdatei, Schritte und Ergebnisse im Protokoll. Doku deutsch, Code-Kommentare englisch.
+- Jede Änderung, die ein Nutzer merkt, kommt im selben Commit nach `CHANGELOG.md` unter `Unreleased` ([Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/)). Mit einer neuen Version wird daraus ein Abschnitt mit Nummer und Datum, gleiche Nummer in `pyproject.toml` und `src/zohoterm/__init__.py`.
+
+## Arbeiten
+
+```
+.venv\Scripts\python -m pytest -n 6
+.venv\Scripts\python -m ruff check src tests
+.venv\Scripts\python -m ruff format src tests
+.venv\Scripts\zoho-terminal --demo
+```
+
+Ein neues Zoho-Modul: Eintrag in `modules.py`, erfundene Daten in `demo/data.py`, Menüpunkt in `MENU`. Eine neue Maske: `FormSpec` und Umsetzung in `forms.py`, Fall in `tests/test_forms.py`. Zu jedem neuen Text gehört der englische in `english.py`, sonst schlägt `tests/test_i18n.py` an.

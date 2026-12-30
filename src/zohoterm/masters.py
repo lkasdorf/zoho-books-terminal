@@ -1,0 +1,289 @@
+"""The lists a form chooses from: accounts, contacts, taxes, open bills and so on."""
+
+from __future__ import annotations
+
+import re
+import threading
+import unicodedata
+from dataclasses import dataclass, field
+
+from .api import ApiError, ZohoClient
+from .i18n import t
+from .values import InputError, show_amount, show_date, unpaid
+
+# accounts money can come from or go to
+BANK_TYPES = ("bank", "cash", "credit_card", "payment_clearing")  # what Zoho lists under its bank accounts
+MONEY_TYPES = {
+    "cash",
+    "bank",
+    "credit_card",
+    "payment_clearing",
+    "other_current_asset",
+    "other_current_liability",
+    "long_term_liability",
+    "equity",
+    "loan",
+    "other_liability",
+}
+
+
+@dataclass(frozen=True)
+class Choice:
+    id: str
+    label: str
+    data: dict = field(default_factory=dict, compare=False, repr=False)
+
+
+def fold(text) -> str:
+    """Lower case without accents, for searching."""
+    plain = unicodedata.normalize("NFKD", str(text or "").casefold())
+    return "".join(ch for ch in plain if not unicodedata.combining(ch))
+
+
+def label_words(label) -> list[str]:
+    """The words of a field name: "TIN No" gives tin and no."""
+    return re.findall(r"[a-z0-9]+", fold(label))
+
+
+# custom fields of a contact, found in Zoho by the words of their label
+OWN_FIELDS = {"tin": "TIN", "vrn": "VRN", "tax_number": "Tax Number"}
+
+
+def own_name(label) -> str | None:
+    """Which of OWN_FIELDS a custom field is. The first fits, so none of them is ever two at once."""
+    words = set(label_words(label))
+    return next((name for name in OWN_FIELDS if words.issuperset(name.split("_"))), None)
+
+
+class Masters:
+    """Loads each list once per session; reload() forgets them."""
+
+    def __init__(self, client: ZohoClient):
+        self.client = client
+        self._cache: dict[str, list[Choice]] = {}
+        self._lock = threading.RLock()
+
+    def reload(self, kind: str = "") -> None:
+        with self._lock:
+            if kind:
+                self._cache.pop(kind, None)
+            else:
+                self._cache.clear()
+
+    def choices(self, kind: str, values: dict | None = None) -> list[Choice]:
+        """The choices for a lookup. Lists that depend on the form (open bills) are never kept."""
+        if kind in ("open_bills", "open_invoices"):
+            return self._open(kind, values or {})
+        with self._lock:
+            if kind not in self._cache:
+                self._cache[kind] = getattr(self, f"_load_{kind}")()
+            rows = self._cache[kind]
+        who = (values or {}).get("customer")
+        if kind == "projects" and isinstance(who, Choice):
+            return [c for c in rows if str(c.data.get("customer_id")) == who.id]
+        return rows
+
+    def find(self, kind: str, text: str, values: dict | None = None) -> Choice:
+        """The one choice a typed text means: id, whole label, account code or a unique beginning or part."""
+        rows, needle = self.choices(kind, values), fold(text.strip())
+        exact = [c for c in rows if needle in (fold(c.id), fold(c.label), fold(c.data.get("account_code")))]
+        starts = [c for c in rows if fold(c.label).startswith(needle)]
+        parts = [c for c in rows if needle in fold(c.label)]
+        for hits in (exact, starts, parts):
+            if len(hits) == 1:
+                return hits[0]
+            if hits:
+                raise InputError(t("'{}' ist nicht eindeutig ({} Treffer), F4 zeigt die Auswahl", text, len(hits)))
+        raise InputError(t("'{}' nicht gefunden, F4 zeigt die Auswahl", text))
+
+    def by_id(self, kind: str, record_id, label: str = "", values: dict | None = None) -> Choice | None:
+        """The choice with this id. An id that is not in the list keeps its label, so nothing gets lost."""
+        if not record_id:
+            return None
+        for choice in self.choices(kind, values):
+            if choice.id == str(record_id):
+                return choice
+        return Choice(str(record_id), label or str(record_id))
+
+    # --- the lists ---
+
+    def _rows(self, path: str, key: str, params: dict | None = None, product: str = "books") -> list[dict]:
+        return list(self.client.pages(path, key, params, product))
+
+    def _load_accounts(self) -> list[Choice]:
+        rows = self._rows("chartofaccounts", "chartofaccounts", {"filter_by": "AccountType.All"})
+        found = [
+            Choice(str(r["account_id"]), str(r.get("account_name") or ""), r) for r in rows if r.get("is_active", True)
+        ]
+        return sorted(found, key=lambda c: fold(c.label))
+
+    def _load_money(self) -> list[Choice]:
+        rank = {"bank": 0, "cash": 0, "credit_card": 1}
+        money = [c for c in self.choices("accounts") if c.data.get("account_type") in MONEY_TYPES]
+        return sorted(money, key=lambda c: (rank.get(c.data.get("account_type"), 2), fold(c.label)))
+
+    def _load_banks(self) -> list[Choice]:
+        return [c for c in self.choices("money") if c.data.get("account_type") in BANK_TYPES]
+
+    def _contacts(self, kind: str) -> list[Choice]:
+        rows = self._rows("contacts", "contacts", {"contact_type": kind, "filter_by": "Status.Active"})
+        found = [
+            Choice(str(r["contact_id"]), str(r.get("contact_name") or ""), r)
+            for r in rows
+            if r.get("contact_type", kind) == kind
+        ]
+        return sorted(found, key=lambda c: fold(c.label))
+
+    def _load_vendors(self) -> list[Choice]:
+        return self._contacts("vendor")
+
+    def _load_customers(self) -> list[Choice]:
+        return self._contacts("customer")
+
+    def _load_vendor_fields(self) -> list[Choice]:
+        return self._own_fields("vendor")
+
+    def _load_customer_fields(self) -> list[Choice]:
+        return self._own_fields("contact")  # what Zoho calls customers here
+
+    def _own_fields(self, entity: str) -> list[Choice]:
+        rows = self._rows("settings/fields", "fields", {"entity": entity, "filter_custom_fields": "true"})
+        return [Choice(str(r["field_id"]), str(r.get("label") or ""), r) for r in rows if r.get("is_active", True)]
+
+    def own_field(self, kind: str, name: str) -> str:
+        """Id of the custom field called TIN, VRN or Tax Number. Vendors and customers have fields of their own."""
+        hits = [c.id for c in self.choices(f"{kind}_fields") if own_name(c.label) == name]
+        if len(hits) != 1:
+            whose = t("Lieferanten") if kind == "vendor" else t("Kunden")
+            what = t("gibt es mehrfach") if hits else t("gibt es bei dieser Firma in Zoho nicht")
+            raise InputError(t("Das Zusatzfeld {} {} ({})", OWN_FIELDS[name], what, whose))
+        return hits[0]
+
+    def _load_taxes(self) -> list[Choice]:
+        return [
+            Choice(str(r["tax_id"]), f"{r.get('tax_name')} ({show_amount(r.get('tax_percentage'), 0)} %)", r)
+            for r in self._rows("settings/taxes", "taxes")
+            if r.get("status", "Active").lower() == "active"
+        ]
+
+    def _load_ze_taxes(self) -> list[Choice]:
+        # Books and Expense share the organisation and its tax ids
+        return self.choices("taxes")
+
+    def _load_currencies(self) -> list[Choice]:
+        return [
+            Choice(str(r["currency_id"]), str(r.get("currency_code") or ""), r)
+            for r in self._rows("settings/currencies", "currencies")
+        ]
+
+    def _load_items(self) -> list[Choice]:
+        return [
+            Choice(str(r["item_id"]), str(r.get("name") or ""), r)
+            for r in self._rows("items", "items", {"filter_by": "Status.Active"})
+        ]
+
+    def _load_projects(self) -> list[Choice]:
+        try:
+            rows = self._rows("projects", "projects", {"filter_by": "Status.Active"})
+        except ApiError as exc:
+            if exc.code != 57:
+                raise
+            return []  # a token without this right can still write invoices
+        found = [Choice(str(r["project_id"]), str(r.get("project_name") or ""), r) for r in rows]
+        return sorted(found, key=lambda c: fold(c.label))
+
+    def _load_merchants(self) -> list[Choice]:
+        found = [
+            Choice(str(r["merchant_id"]), str(r.get("merchant_name") or ""), r)
+            for r in self._rows("merchants", "merchants", product="expense")
+        ]
+        return sorted(found, key=lambda c: fold(c.label))
+
+    def _load_categories(self) -> list[Choice]:
+        found = [
+            Choice(str(r["category_id"]), str(r.get("category_name") or ""), r)
+            for r in self._rows("expensecategories", "expense_accounts", product="expense")
+            if str(r.get("status") or "active").lower() == "active"
+        ]
+        return sorted(found, key=lambda c: fold(c.label))
+
+    def _load_draft_reports(self) -> list[Choice]:
+        rows = self._rows("expensereports", "expense_reports", {"filter_by": "Status.Draft"}, "expense")
+        return [
+            Choice(
+                str(r["report_id"]),
+                t(
+                    "{} {} ({} bis {}, {})",
+                    r.get("report_number"),
+                    r.get("report_name") or "",
+                    show_date(r.get("start_date")),
+                    show_date(r.get("end_date")),
+                    r.get("submitter_name") or t("ohne Namen"),
+                ),
+                r,
+            )
+            for r in rows
+            if r.get("status") == "draft"
+        ]
+
+    def _open(self, kind: str, values: dict) -> list[Choice]:
+        """Unpaid bills of the chosen vendor or unpaid invoices of the chosen customer."""
+        path, party, number = (
+            ("bills", "vendor", "bill_number") if kind == "open_bills" else ("invoices", "customer", "invoice_number")
+        )
+        who = values.get(party)
+        if not isinstance(who, Choice):
+            raise InputError(t("Zuerst den Lieferanten wählen") if party == "vendor" else t("Zuerst den Kunden wählen"))
+        rows = self._rows(path, path, {f"{party}_id": who.id, "sort_column": "date", "sort_order": "A"})
+        return [
+            Choice(
+                str(r[f"{path[:-1]}_id"]),
+                t(
+                    "{} vom {}, offen {} {}",
+                    r.get(number),
+                    show_date(r.get("date")),
+                    show_amount(r.get("balance")),
+                    r.get("currency_code") or "",
+                ).strip(),
+                r,
+            )
+            for r in rows
+            if unpaid(r)
+        ]
+
+    # --- single facts ---
+
+    def contact_currency(self, contact_id) -> str:
+        """Currency code of a contact, also of an inactive one."""
+        for choice in self.choices("contact_currencies"):
+            if choice.id == str(contact_id):
+                return choice.label
+        return ""
+
+    def _load_contact_currencies(self) -> list[Choice]:
+        rows = self._rows("contacts", "contacts", {"filter_by": "Status.All"})
+        return [Choice(str(r["contact_id"]), str(r.get("currency_code") or "")) for r in rows]
+
+    def last(self, doc: str, contact_id: str, count: int = 1) -> list[dict]:
+        """The newest bills of a vendor or invoices of a customer with their lines, void ones left out."""
+        path, party = f"{doc}s", "vendor_id" if doc == "bill" else "customer_id"
+        rows, _ = self.client.page(path, path, {party: contact_id, "sort_column": "date", "sort_order": "D"}, size=50)
+        rows = [r for r in rows if r.get("status") != "void" and str(r.get(party)) == contact_id]
+        rows.sort(key=lambda r: (str(r.get("date") or ""), str(r.get("created_time") or "")), reverse=True)
+        return [self.client.get(f"{path}/{r[f'{doc}_id']}")[doc] for r in rows[:count]]
+
+    def base_currency(self) -> Choice:
+        for choice in self.choices("currencies"):
+            if choice.data.get("is_base_currency"):
+                return choice
+        return self.find("currencies", self.client.company.currency)
+
+
+class Prepared(Masters):
+    """The same lists plus some that were fetched beforehand, so typing never waits for Zoho."""
+
+    def __init__(self, masters: Masters, ready: dict[str, list[Choice]]):
+        self.client, self._cache, self._lock, self._ready = masters.client, masters._cache, masters._lock, ready
+
+    def choices(self, kind: str, values: dict | None = None) -> list[Choice]:
+        return self._ready[kind] if kind in self._ready else super().choices(kind, values)

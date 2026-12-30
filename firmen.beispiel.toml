@@ -1,0 +1,26 @@
+# Vorlage für Firmen, deren Zugang in Proton Pass liegt. Einfacher geht es ohne Datei:
+#   zoho-terminal einrichten
+# Mit Datei: kopieren, ausfüllen, dann
+#   zoho-terminal einrichten meine-firmen.toml
+# Geheimnisse gehören nicht hierher. Sie stehen in Proton Pass in den Feldern
+# "Client ID", "Secret" und "Refresh Token" des genannten Eintrags.
+
+[firmen.muster]
+name = "Muster GmbH"
+kuerzel = "MUSTER"              # wird zum Bestätigen einer Buchung eingetippt
+organisation = "1234567890"     # Zoho: Einstellungen, Organisationsprofil
+waehrung = "EUR"                # Basiswährung der Bücher
+tresor = "Buchhaltung"          # Tresor in Proton Pass
+eintrag = "Zoho API"            # Eintrag in diesem Tresor
+expense = false                 # true, wenn die Firma Zoho Expense nutzt
+# region = "eu"                 # com (ohne Angabe), eu, in, au, jp, ca, sa oder uk
+# logo = "muster.ans"           # Bild aus farbigem Text für den Start, siehe README
+
+# Nur nötig, wenn andere Programme dasselbe Token benutzen. Ein relativer Pfad zählt
+# ab %LOCALAPPDATA% (Windows) oder ~/.local/share (Linux).
+# [token]
+# cache = "zoho-terminal/zoho_token.json"
+
+# [ordner]
+# export = ""
+# protokoll = ""

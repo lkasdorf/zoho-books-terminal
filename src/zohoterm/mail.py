@@ -1,0 +1,236 @@
+"""Invoices and reminders by mail. Zoho writes and sends the mail, here it is only read, checked and released."""
+
+from __future__ import annotations
+
+import re
+from html.parser import HTMLParser
+from urllib.parse import urlsplit
+
+from .api import Request
+from .config import Company
+from .forms import FormField, FormSpec, _need, target_of, write_field
+from .i18n import t
+from .modules import Module
+from .values import InputError, days_until, find_mails, show_amount, show_date, show_days, unpaid
+from .writes import Plan
+
+MAIL = FormSpec(
+    "mail",
+    "Mail",
+    "invoices",
+    (
+        FormField("to", "An", "mails", True, hint="F4 Auswahl, mehrere mit Komma"),
+        FormField("cc", "Kopie an", "mails", hint="F4 Auswahl, mehrere mit Komma"),
+        FormField("subject", "Betreff", required=True),
+        FormField("files", "Belege mitsenden", "choice", True, choices=(("true", "ja"), ("false", "nein"))),
+    ),
+    editable=False,
+)
+REMINDER = FormSpec("reminder", "Zahlungserinnerung", "invoices", MAIL.fields[:3], editable=False)
+LETTERS = {form.key: form for form in (MAIL, REMINDER)}
+PATHS = {"mail": "email", "reminder": "paymentreminder"}  # under the invoice, to read as well as to send
+RECENT = 7  # days in which a second reminder is worth a warning
+
+
+class _Plain(HTMLParser):
+    BREAKS = {"br", "p", "div", "tr", "table", "ul", "ol", "li", "hr", "h1", "h2", "h3", "h4", "h5", "h6"}
+    HIDDEN = {"style", "script", "title"}
+
+    def __init__(self):
+        super().__init__()
+        self.parts: list[str] = []
+        self.hidden, self.link = 0, ""
+
+    def handle_starttag(self, tag, attrs):
+        if tag in self.HIDDEN:
+            self.hidden += 1
+        elif tag in self.BREAKS:
+            self.parts.append("\n")
+        elif tag == "td":
+            self.parts.append(" ")
+        elif tag == "a":
+            self.link = dict(attrs).get("href") or ""
+
+    def handle_endtag(self, tag):
+        if tag in self.HIDDEN:
+            self.hidden = max(self.hidden - 1, 0)
+        elif tag in self.BREAKS:
+            self.parts.append("\n")
+        elif tag == "a":
+            if self.link.startswith("http"):
+                self.parts.append(f" [{urlsplit(self.link).netloc}]")
+            self.link = ""
+
+    def handle_data(self, data):
+        if not self.hidden:
+            self.parts.append(re.sub(r"\s+", " ", data))
+
+
+def plain(html: str) -> str:
+    """The mail as text to read, with the host behind each link."""
+    parser = _Plain()
+    parser.feed(html)
+    parser.close()
+    lines = [" ".join(line.split()) for line in "".join(parser.parts).split("\n")]
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
+
+
+def files_of(record: dict) -> list[str]:
+    """The files of the invoice that Zoho may send along."""
+    return [
+        str(d.get("file_name")) for d in record.get("documents") or [] if d.get("can_send_in_mail", True) is not False
+    ]
+
+
+def people(draft: dict) -> list[tuple[str, str]]:
+    """Addresses that Zoho offers for this invoice, with their names."""
+    found = {}
+    for person in [*(draft.get("to_contacts") or []), *(draft.get("cc_mails_list") or [])]:
+        if mail := person.get("email"):
+            name = person.get("user_name") or f"{person.get('first_name') or ''} {person.get('last_name') or ''}"
+            found.setdefault(mail, " ".join(name.split()))
+    return list(found.items())
+
+
+def start(record: dict, draft: dict) -> dict:
+    """The fields as Zoho would send the mail."""
+    chosen = [p["email"] for p in draft.get("to_contacts") or [] if p.get("selected") and p.get("email")]
+    return {
+        "to": tuple(chosen) or find_mails(draft.get("to_mails_str")),
+        "cc": find_mails(draft.get("cc_mails_str")),
+        "subject": str(draft.get("subject") or ""),
+        "files": "true" if files_of(record) and record.get("can_send_in_mail") else "false",
+    }
+
+
+def _sender(draft: dict) -> str:
+    chosen = next((p for p in draft.get("from_emails") or [] if p.get("selected")), {})
+    return str(chosen.get("email") or draft.get("from_email") or draft.get("from_address") or t("nennt Zoho nicht"))
+
+
+def _letter(form: FormSpec, module: Module, record: dict, draft: dict, values: dict, company: Company, **parts) -> Plan:
+    """What was read in the preview is what goes out: subject, text and recipients are all sent along."""
+    record_id = str(record[module.id_field])
+    hidden = draft.get("bcc_mails_str") or ", ".join(map(str, draft.get("bcc_mails") or []))
+    preview = [
+        *((f.label, write_field(f, values.get(f.key))) for f in form.fields if f.key != "files" and values.get(f.key)),
+        (t("Absender"), _sender(draft)),
+        *([(t("Blindkopie laut Zoho"), str(hidden))] if hidden else []),
+        (t("Anhänge"), ", ".join(parts["attached"]) or t("keine")),
+        (t("Rechnung"), f"{record.get(module.name_field)}, {record.get('customer_name')}"),
+        *parts["facts"],
+    ]
+    return Plan(
+        company.key,
+        parts["action"],
+        Request(
+            "POST",
+            f"{module.path}/{record_id}/{PATHS[form.key]}",
+            module.product,
+            parts.get("params", {}),
+            {
+                "to_mail_ids": list(values["to"]),
+                "cc_mail_ids": list(values.get("cc") or ()),
+                "subject": values["subject"],
+                "body": draft["body"],
+            },
+        ),
+        tuple(preview),
+        target=target_of(module),
+        record_id=record_id,
+        expect=parts["expect"],
+        before=record,
+        notes=(*(str(e) for e in draft.get("error_list") or []), *parts["notes"]),
+        text=plain(draft["body"]),
+        sends=True,
+    )
+
+
+def _pdf(draft: dict) -> list[str]:
+    return [str(draft.get("file_name") or t("PDF der Rechnung"))] if draft.get("attach_pdf", True) else []
+
+
+def _money(record: dict, name: str) -> str:
+    return f"{show_amount(record.get(name))} {record.get('currency_code') or ''}".strip()
+
+
+def letter_plan(form: FormSpec, *what) -> Plan:
+    return (reminder_plan if form is REMINDER else mail_plan)(*what)
+
+
+def mail_plan(module: Module, record: dict, draft: dict, values: dict, company: Company) -> Plan:
+    if record.get("status") == "void":
+        raise InputError(t("Eine stornierte Rechnung wird nicht versendet"))
+    if not draft.get("body"):
+        raise InputError(t("Zoho hat keinen Mailtext geliefert"))
+    _need(MAIL, values, [])
+    names = files_of(record)
+    with_files = values["files"] == "true"
+    if with_files and not names:
+        raise InputError(t("Diese Rechnung hat keine Belege zum Mitsenden"))
+    before, attached, notes = bool(record.get("is_emailed")), _pdf(draft), []
+    if not attached:
+        notes.append(t("Nach der Einstellung in Zoho hängt kein PDF an dieser Mail."))
+    if record.get("status") == "draft":
+        notes.append(t("Die Rechnung ist noch ein Entwurf. Mit dem Versand wird sie gültig und zählt in den Büchern."))
+    if before:
+        notes.append(t("Diese Rechnung ging schon einmal per Mail hinaus."))
+
+    def released(found) -> str:
+        return t("die Rechnung ist noch ein Entwurf") if found == "draft" else ""
+
+    return _letter(
+        MAIL,
+        module,
+        record,
+        draft,
+        values,
+        company,
+        action=t("{} per Mail senden", module.single),
+        params={"send_attachment": values["files"]},
+        attached=attached + (names if with_files else []),
+        facts=((t("Gesamt"), _money(record, "total")), (t("Fällig"), show_date(record.get("due_date")))),
+        # after an earlier mail the record says the same whether this one went out or not
+        expect={} if before else {"is_emailed": True, "status": released},
+        notes=notes,
+    )
+
+
+def reminder_plan(module: Module, record: dict, draft: dict, values: dict, company: Company) -> Plan:
+    """Zoho counts the reminders of an invoice, so one more shows that this one went out."""
+    if not unpaid(record):
+        raise InputError(t("Erinnern lässt sich nur an offene Rechnungen"))
+    if not draft.get("body"):
+        raise InputError(t("Zoho hat keinen Mailtext geliefert"))
+    _need(REMINDER, values, [])
+    left, due = days_until(record.get("due_date")), show_date(record.get("due_date"))
+    sent, last = record.get("reminders_sent"), record.get("last_reminder_sent_date")
+    notes = []
+    if left is not None and left >= 0:
+        notes.append(t("Diese Rechnung ist noch nicht überfällig."))
+    if last and (days_until(last) or 0) > -RECENT:
+        notes.append(t("Die letzte Erinnerung ging erst am {} hinaus.", show_date(last)))
+    if planned := record.get("next_reminder_date_formatted"):
+        notes.append(t("Zoho erinnert auch von selbst, am {}.", planned))
+
+    def counted(found) -> str:
+        return "" if int(found or 0) > int(sent) else t("Zoho zählt keine neue Erinnerung")
+
+    earlier = t("noch nie") if not sent else t("{} Mal, zuletzt am {}", sent, show_date(last) or "?")
+    return _letter(
+        REMINDER,
+        module,
+        record,
+        draft,
+        values,
+        company,
+        action=t("Zahlungserinnerung senden"),
+        attached=_pdf(draft),
+        facts=(
+            (t("Offen"), _money(record, "balance")),
+            (t("Fällig"), due if left is None else f"{due}, {show_days(left)}"),
+            (t("Bisher erinnert"), t("nennt Zoho nicht") if sent is None else earlier),
+        ),
+        expect={} if sent is None else {"reminders_sent": counted},
+        notes=notes,
+    )

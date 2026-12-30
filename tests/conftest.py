@@ -1,0 +1,95 @@
+"""No test reaches further than this machine, and none sees the real cache, settings or books."""
+
+import socket
+from datetime import date
+
+import keyring
+import pytest
+from keyring.backend import KeyringBackend
+
+from zohoterm.config import Company, Settings, save_settings
+from zohoterm.demo.server import FakeZoho
+from zohoterm.i18n import use
+from zohoterm.session import DemoWorld
+
+TODAY = date(2026, 6, 15)
+COMPANIES = {
+    "muster": Company("muster", "Muster GmbH", "MUSTER", "1111", "EUR", "Tresor A", "Zoho A", ("books", "expense")),
+    "beispiel": Company("beispiel", "Beispiel AG", "BEISPIEL", "2222", "USD", "Tresor B", "Zoho B", ("books",)),
+}
+_connect = socket.socket.connect
+
+
+class Store(KeyringBackend):
+    """The password store of the system, only for one test."""
+
+    priority = 1
+
+    def __init__(self):
+        super().__init__()
+        self.found, self.broken = {}, False
+
+    def _check(self) -> None:
+        if self.broken:
+            raise keyring.errors.NoKeyringError("no store here")
+
+    def get_password(self, service, username):
+        self._check()
+        return self.found.get((service, username))
+
+    def set_password(self, service, username, password):
+        self._check()
+        self.found[service, username] = password
+
+    def delete_password(self, service, username):
+        del self.found[service, username]
+
+
+def _only_local(self, address):
+    if isinstance(address, tuple) and address[0] not in ("127.0.0.1", "::1", "localhost"):
+        raise AssertionError(f"Test wollte ins Netz: {address}")
+    return _connect(self, address)
+
+
+@pytest.fixture(autouse=True)
+def sealed(monkeypatch, tmp_path):
+    monkeypatch.setattr(socket.socket, "connect", _only_local)
+    monkeypatch.setenv("ZOHOTERM_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("ZOHOTERM_PASS_CLI", str(tmp_path / "kein-pass-cli.exe"))
+    keyring.set_keyring(Store())
+    use("de")  # most tests read the German texts, test_i18n.py is about the English ones
+
+
+@pytest.fixture
+def store(sealed) -> Store:
+    return keyring.get_keyring()
+
+
+@pytest.fixture
+def companies(sealed):
+    """Two companies in the settings file of this test, both locked."""
+    save_settings(Settings(companies=COMPANIES, language="de"))
+    return COMPANIES
+
+
+@pytest.fixture
+def world(tmp_path):
+    demo = DemoWorld(FakeZoho(TODAY).start(), tmp_path / "demo")
+    yield demo
+    demo.close()
+
+
+@pytest.fixture
+def zoho(world):
+    return world.server
+
+
+@pytest.fixture
+def muster(world):
+    return world.open("muster")
+
+
+@pytest.fixture
+def writer(muster):
+    muster.gate.switch_on()
+    return muster

@@ -1,0 +1,1315 @@
+"""The rebuilt Zoho: an HTTP server on 127.0.0.1 that behaves like the API, traps included.
+
+It copies what is known about the real one:
+- vendorpayments counts only bills[].amount_applied and paid_through_account_id
+- a transfer without currency_id is read in the base currency
+- expenses with dates and filter_by together ignores the dates
+- PUT replaces the record
+- deleting a payment reopens its bills
+Faults can be switched on for the tests, see Fault.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import threading
+import time
+from dataclasses import dataclass, field
+from datetime import date
+from email.parser import BytesParser
+from email.policy import HTTP
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from socketserver import TCPServer
+from urllib.parse import parse_qs, urlsplit
+
+from ..config import Company
+from ..modules import MODULES
+from ..secrets import Credentials
+from . import data
+
+LOGOS = str(Path(__file__).parent) + "/"
+# invented companies with invented organisations, so a slip could never reach real books
+COMPANIES = {
+    "muster": Company(
+        "muster",
+        "Muster Trading Ltd (Demo)",
+        "MUSTER",
+        "1000001",
+        "TZS",
+        "Demo",
+        "Demo",
+        ("books", "expense"),
+        LOGOS + "muster.ans",
+    ),
+    "beispiel": Company(
+        "beispiel",
+        "Beispiel LLC (Demo)",
+        "BEISPIEL",
+        "1000002",
+        "USD",
+        "Demo",
+        "Demo",
+        ("books",),
+        LOGOS + "beispiel.ans",
+    ),
+}
+CREDENTIALS = {key: Credentials(f"demo-client-{key}", "demo-secret", f"demo-refresh-{key}") for key in COMPANIES}
+PDF = b"%PDF-1.4\n% Demo\n%%EOF\n"
+# fields only the single record has, not the row in a list
+# where the kinds of bookings keep their id, the others are called like their kind
+NUMBERS = {
+    "vendor_payment": "payment_id",
+    "customer_payment": "payment_id",
+    "transfer_fund": "transaction_id",
+    "write_off": "invoice_id",  # a guess, as Zoho does not document how the ledger shows it
+}
+DETAIL_ONLY = (
+    "line_items",
+    "documents",
+    "payments",
+    "contact_persons",
+    "billing_address",
+    "custom_fields",
+    "bank_accounts",
+    "terms",
+    "bills",
+    "is_inclusive_tax",
+    "sub_total",
+    "tax_total",
+    "write_off_amount",
+    "write_off_day",
+)
+SEARCHED = (
+    "invoice_number",
+    "bill_number",
+    "reference_number",
+    "customer_name",
+    "vendor_name",
+    "description",
+    "contact_name",
+    "account_name",
+    "account_code",
+    "notes",
+    "name",
+    "payee",
+    "report_name",
+    "estimate_number",
+)
+
+
+@dataclass
+class Fault:
+    """What goes wrong with the next matching request.
+
+    drop: connection closed before anything is done; lost: done, but the answer never arrives;
+    html, empty, http_500, http_429, http_401: that answer, nothing done.
+    """
+
+    kind: str
+    method: str = "GET"
+    path: str = ""
+    times: int = 1
+
+
+class Refusal(Exception):
+    def __init__(self, status: int, code: int, message: str):
+        super().__init__(message)
+        self.status, self.code = status, code
+
+
+@dataclass
+class Seen:
+    method: str
+    path: str
+    params: dict
+    body: dict | None
+    product: str
+    files: dict = field(default_factory=dict)
+
+
+def _num(value) -> float:
+    try:
+        return float(value or 0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+class Books:
+    """The records of one organisation and what Zoho works out from them."""
+
+    def __init__(self, company: str, today: date):
+        self.company = company
+        self.base = COMPANIES[company].currency
+        self.today = today
+        self.next_id = 5000
+        self.clock = 0
+        self.files: dict[tuple[str, str], list[tuple[str, bytes]]] = {}
+        self.mails: list[dict] = []
+        self.store: dict[tuple[str, str], dict[str, dict]] = {}
+        ids = {(m.product, m.path): m.id_field for m in MODULES.values()}
+        ids[("books", "settings/fields")] = "field_id"
+        self.ids = ids
+        sources = [("books", data.books(company, today))]
+        if company == "muster":
+            sources.append(("expense", data.expense(today)))
+        for product, tables in sources:
+            for path, rows in tables.items():
+                self.store[(product, path)] = {}
+                for row in rows:
+                    row = dict(row)
+                    if ids[(product, path)] in row:
+                        self.store[(product, path)][row[ids[(product, path)]]] = row
+                        continue
+                    if "pay" in row:
+                        self._fill_payment(path, row)
+                    wish, written_off = row.get("status"), row.pop("written_off", "")
+                    record = self.create(product, path, row)
+                    if wish and path in ("invoices", "bills"):
+                        record["status"] = wish
+                        self._settle(path, record)
+                    if written_off:
+                        self.write_off(record["invoices"][0]["invoice_id"], written_off)
+                    if record["documents"]:
+                        self.files[(path, record[ids[(product, path)]])] = [
+                            (d["file_name"], PDF) for d in record["documents"]
+                        ]
+
+    def table(self, product: str, path: str) -> dict[str, dict]:
+        return self.store.setdefault((product, path), {})
+
+    def _fill_payment(self, path: str, row: dict) -> None:
+        doc = "invoice" if path == "customerpayments" else "bill"
+        paid = list(self.table("books", doc + "s").values())[row.pop("pay")]
+        row["amount"] = round(paid["total"] - row.pop("short", 0), 2)
+        row[doc + "s"] = [{f"{doc}_id": paid[f"{doc}_id"], "amount_applied": row["amount"]}]
+
+    def write_off(self, invoice_id: str, day: str) -> None:
+        """Give up what is still open of an invoice. Only the ledger says when, as in the real one."""
+        invoice = self.table("books", "invoices")[invoice_id]
+        invoice.update(write_off_amount=invoice["balance"], write_off_day=day, balance=0.0)
+        self._settle("invoices", invoice)
+
+    # --- helpers ---
+
+    def _stamp(self) -> str:
+        self.clock += 1
+        return f"2026-06-01T{self.clock // 3600 % 24:02}:{self.clock // 60 % 60:02}:{self.clock % 60:02}+0300"
+
+    def _name(self, path: str, record_id, key: str, product: str = "books") -> str:
+        return str(self.table(product, path).get(str(record_id or ""), {}).get(key) or "")
+
+    def _must(self, body: dict, *keys: str) -> None:
+        for key in keys:
+            if body.get(key) in (None, "", []):
+                raise Refusal(400, 4, f"Invalid value passed for {key}")
+
+    def _known(self, path: str, record_id, what: str, product: str = "books") -> None:
+        if record_id and str(record_id) not in self.table(product, path):
+            raise Refusal(400, 1002, f"{what} does not exist.")
+
+    def _overdue(self, record: dict) -> bool:
+        return str(record.get("due_date") or "9") < self.today.isoformat()
+
+    def _settle(self, path: str, record: dict) -> None:
+        """Status and balance after a payment or a change."""
+        if record.get("status") in ("draft", "void"):
+            return
+        if record["balance"] <= 0.005:
+            record["balance"], record["status"] = 0.0, "paid"
+        elif record["balance"] < record["total"] - 0.005:
+            record["status"] = "partially_paid"
+        else:
+            record["status"] = "overdue" if self._overdue(record) else ("open" if path == "bills" else "sent")
+
+    def _last_payment(self, record: dict) -> None:
+        record["last_payment_date"] = max((p["date"] for p in record["payments"]), default="")
+
+    # --- writing ---
+
+    def create(self, product: str, path: str, body: dict) -> dict:
+        self.next_id += 1
+        id_field = self.ids[(product, path)]
+        record = self._shape(product, path, dict(body), None)
+        record[id_field] = str(self.next_id)
+        record["created_time"] = record["last_modified_time"] = self._stamp()
+        record.setdefault("documents", [])
+        self.table(product, path)[record[id_field]] = record
+        return record
+
+    def change(self, product: str, path: str, record_id: str, body: dict) -> dict:
+        old = self.record(product, path, record_id)
+        record = self._shape(product, path, dict(body), old)
+        id_field = self.ids[(product, path)]
+        record[id_field], record["documents"] = record_id, old.get("documents", [])
+        record["created_time"], record["last_modified_time"] = old.get("created_time"), self._stamp()
+        self.table(product, path)[record_id] = record
+        return record
+
+    def record(self, product: str, path: str, record_id: str) -> dict:
+        record = self.table(product, path).get(record_id)
+        if record is None:
+            raise Refusal(404, 1002, "Resource does not exist.")
+        return record
+
+    def delete(self, product: str, path: str, record_id: str) -> None:
+        record = self.record(product, path, record_id)
+        if path in ("bills", "invoices") and record["balance"] < record["total"] - 0.005:
+            raise Refusal(400, 1040, "Payments are recorded for this transaction. It cannot be deleted.")
+        for doc in ("bill", "invoice"):
+            for part in record.get(doc + "s") or [] if path in ("vendorpayments", "customerpayments") else []:
+                paid = self.record("books", doc + "s", part[f"{doc}_id"])
+                paid["balance"] = round(paid["balance"] + part["amount_applied"], 2)
+                paid["status"] = "open"
+                paid["payments"] = [p for p in paid.get("payments", []) if p["payment_id"] != record_id]
+                self._last_payment(paid)
+                self._settle(doc + "s", paid)
+        del self.table(product, path)[record_id]
+
+    def set_status(self, path: str, record_id: str, action: str) -> None:
+        record = self.record("books", path, record_id)
+        record["status"] = {
+            "open": "open",
+            "void": "void",
+            "sent": "sent",
+            "active": "active",
+            "inactive": "inactive",
+            "accepted": "accepted",
+            "declined": "declined",
+        }[action]
+        if path in ("bills", "invoices") and action != "void":
+            self._settle(path, record)
+        record["last_modified_time"] = self._stamp()
+
+    # --- mail: nothing leaves this machine, it is only noted ---
+
+    def mail_draft(self, invoice: dict) -> dict:
+        number, company = invoice["invoice_number"], COMPANIES[self.company].name
+        persons = self.table("books", "contacts")[invoice["customer_id"]]["contact_persons"]
+        amount = f"{invoice['currency_code']} {invoice['total']:,.2f}"
+        return {
+            "subject": f"Invoice {number} from {company}",
+            "body": "<style>p {color: #333}</style>"
+            f"<p>Dear {persons[0]['first_name']} {persons[0]['last_name']},</p><p>Thank you for your business. "
+            f"Invoice <b>{number}</b> is attached.</p><table><tr><td>Amount:</td><td>{amount}</td></tr>"
+            f"<tr><td>Due date:</td><td>{invoice['due_date']}</td></tr></table>"
+            f'<p><a href="https://portal.terminal.example/{invoice["invoice_id"]}">View invoice</a></p>'
+            f"<p>Regards,<br>{company}</p>",
+            "to_contacts": [{**p, "selected": p["is_primary_contact"]} for p in persons],
+            "to_mails_str": ", ".join(p["email"] for p in persons if p["is_primary_contact"]),
+            "cc_mails_list": [{"user_name": "Erika Beispiel", "email": "erika@terminal.example"}],
+            "cc_mails_str": "",
+            "bcc_mails": [],
+            "from_emails": [{"user_name": company, "email": "demo@terminal.example", "selected": True}],
+            "attach_pdf": True,
+            "file_name": f"{number}.pdf",
+            "error_list": [],
+        }
+
+    def reminder_draft(self, invoice: dict) -> dict:
+        self._remindable(invoice)
+        draft, number = self.mail_draft(invoice), invoice["invoice_number"]
+        amount = f"{invoice['currency_code']} {invoice['balance']:,.2f}"
+        greeting = draft["body"][draft["body"].index("<p>Dear") : draft["body"].index("</p>") + 4]
+        return draft | {
+            "subject": f"Payment reminder for invoice {number}",
+            "body": f"{greeting}<p>You might have missed the payment date. Invoice <b>{number}</b> was due on "
+            f"{invoice['due_date']}.</p><p>Open amount: {amount}</p>"
+            "<p>If you have already paid, please ignore this reminder.</p>"
+            f"<p>Regards,<br>{COMPANIES[self.company].name}</p>",
+        }
+
+    @staticmethod
+    def _remindable(invoice: dict) -> None:
+        if invoice["status"] in ("draft", "void", "paid"):
+            raise Refusal(400, 4003, "Reminders can be sent only for open or overdue invoices.")
+
+    def remind(self, invoice: dict, body: dict) -> None:
+        self._remindable(invoice)
+        self._must(body, "to_mail_ids")
+        self.mails.append({**body, "invoice_number": invoice["invoice_number"], "reminder": True})
+        invoice["reminders_sent"] = invoice.get("reminders_sent", 0) + 1
+        invoice["last_reminder_sent_date"] = date.today().isoformat()
+        invoice["last_modified_time"] = self._stamp()
+
+    def send_mail(self, invoice: dict, body: dict, files: bool) -> None:
+        self._must(body, "to_mail_ids")
+        names = [d["file_name"] for d in invoice["documents"]] if files else []
+        self.mails.append({**body, "invoice_number": invoice["invoice_number"], "files": names})
+        invoice["is_emailed"] = True
+        if invoice["status"] == "draft":
+            self.set_status("invoices", invoice["invoice_id"], "sent")
+        invoice["last_modified_time"] = self._stamp()
+
+    # --- what a stored record looks like ---
+
+    def _shape(self, product: str, path: str, body: dict, old: dict | None) -> dict:
+        if product == "expense":
+            if path != "expenses":
+                raise Refusal(400, 57, "You are not authorized to perform this operation")
+            return self._ze_expense(body, old)
+        maker = {
+            "contacts": self._contact,
+            "invoices": self._document,
+            "bills": self._document,
+            "expenses": self._expense,
+            "journals": self._journal,
+            "vendorpayments": self._payment,
+            "customerpayments": self._payment,
+            "banktransactions": self._transfer,
+        }.get(path)
+        if maker is None:
+            raise Refusal(400, 5, "Invalid URL Passed")
+        currency = body.get("currency_id") or f"C-{self.base}"
+        self._known("settings/currencies", currency, "Currency")
+        body["currency_id"], body["currency_code"] = (
+            currency,
+            self._name("settings/currencies", currency, "currency_code"),
+        )
+        body["exchange_rate"] = _num(body.get("exchange_rate")) or 1.0
+        return maker(path, body, old)
+
+    def _number(self, path: str) -> int:
+        return len(self.table("books", path)) + 1
+
+    def _contact(self, path: str, body: dict, old: dict | None) -> dict:
+        self._must(body, "contact_name", "contact_type")
+        for row in self.table("books", "contacts").values():
+            if (
+                row is not old
+                and row["contact_name"] == body["contact_name"]
+                and row["contact_type"] == body["contact_type"]
+            ):
+                raise Refusal(400, 3062, f'The {body["contact_type"]} "{body["contact_name"]}" already exists.')
+        main = next((p for p in body.get("contact_persons") or [] if p.get("is_primary_contact")), {})
+        return {
+            **body,
+            "status": (old or {}).get("status", "active"),
+            "payment_terms": body.get("payment_terms", 0),
+            "payment_terms_label": body.get("payment_terms_label", "Due on Receipt"),
+            "custom_fields": self._own_fields(body, "vendor" if body["contact_type"] == "vendor" else "contact"),
+            "bank_accounts": (old or {}).get("bank_accounts", []),
+            "email": main.get("email", ""),
+            "phone": main.get("phone", ""),
+            "outstanding_receivable_amount": 0,
+            "outstanding_payable_amount": 0,
+        }
+
+    def owed(self, contact: dict) -> dict:
+        """What is open with a contact and what of its payments and credits is not used yet."""
+
+        def of(path: str, key: str) -> float:
+            who = contact["contact_id"]
+            mine = (r for r in self.table("books", path).values() if who in (r.get("vendor_id"), r.get("customer_id")))
+            return round(sum(r.get(key) or 0 for r in mine if r.get("status") not in ("draft", "void")), 2)
+
+        return {
+            "outstanding_receivable_amount": of("invoices", "balance"),
+            "outstanding_payable_amount": of("bills", "balance"),
+            "unused_credits_receivable_amount": of("customerpayments", "unused_amount") + of("creditnotes", "balance"),
+            "unused_credits_payable_amount": of("vendorpayments", "balance") + of("vendorcredits", "balance"),
+        }
+
+    def _own_fields(self, body: dict, entity: str) -> list[dict]:
+        """Custom fields come back with their label, empty ones not at all."""
+        known, out = self.table("books", "settings/fields"), []
+        for row in body.get("custom_fields") or []:
+            spec = known.get(row["customfield_id"])
+            if spec is None or spec["entity"] != entity:
+                raise Refusal(400, 15, "Invalid custom field.")
+            if spec["data_type"] == "number" and row["value"] and not str(row["value"]).isdigit():
+                raise Refusal(400, 15, f"Please enter a valid value for {spec['label']}.")
+            if row["value"]:
+                out.append({**row, "label": spec["label"]})
+        return out
+
+    def bank_account(self, record: dict, account_id: str, body: dict) -> None:
+        self._must(body, "account_number")
+        accounts = record.setdefault("bank_accounts", [])
+        if account_id:
+            account = next((a for a in accounts if a["bank_account_id"] == account_id), None)
+            if account is None:
+                raise Refusal(404, 1002, "Resource does not exist.")
+            account.update(body)
+        else:
+            self.next_id += 1
+            accounts.append({**body, "bank_account_id": str(self.next_id)})
+        record["last_modified_time"] = self._stamp()
+
+    def _lines(self, body: dict, key: str, id_key: str = "line_item_id") -> tuple[float, float]:
+        """Fill in the lines; returns net and tax."""
+        self._must(body, "line_items")
+        net = tax = 0.0
+        gross = bool(body.get("is_inclusive_tax"))
+        lines = []
+        for order, line in enumerate(body["line_items"], 1):
+            line = dict(line)
+            self._known("chartofaccounts", line.get("account_id"), "Account")
+            self._known("settings/taxes", line.get("tax_id"), "Tax")
+            amount = (
+                _num(line.get("amount")) if key == "amount" else _num(line.get("rate")) * _num(line.get("quantity", 1))
+            )
+            percent = _num(
+                self.table("books", "settings/taxes").get(line.get("tax_id") or "", {}).get("tax_percentage")
+            )
+            part = amount * percent / (100 + percent) if gross else amount * percent / 100
+            part = round(part, 2)
+            line.setdefault(id_key, f"L{self.next_id}{order:02}")
+            if line.get("project_id"):
+                self._known("projects", line["project_id"], "Project")
+                line["project_name"] = self._name("projects", line["project_id"], "project_name")
+            if any(tag["tag_id"] != data.TAG["tag_id"] for tag in line.get("tags") or []):
+                raise Refusal(400, 11, "Invalid reporting tag.")
+            if line.get("tags"):
+                line["tags"] = [dict(data.TAG)]  # names come back even if only ids were sent
+            line.update(
+                account_name=self._name("chartofaccounts", line.get("account_id"), "account_name"),
+                account_code=self._name("chartofaccounts", line.get("account_id"), "account_code"),
+                tax_name=self._name("settings/taxes", line.get("tax_id"), "tax_name"),
+                tax_percentage=percent,
+                item_total=round(amount - part if gross and key != "amount" else amount, 2),
+            )
+            net += amount - part if gross else amount
+            tax += part
+            lines.append(line)
+        body["line_items"] = lines
+        return round(net, 2), round(tax, 2)
+
+    def _document(self, path: str, body: dict, old: dict | None) -> dict:
+        party, number = ("customer", "invoice_number") if path == "invoices" else ("vendor", "bill_number")
+        self._must(body, f"{party}_id", "date")
+        self._known("contacts", body[f"{party}_id"], party.capitalize())
+        if path == "invoices" and not body.get(number):
+            body[number] = (old or {}).get(number) or f"RE-AUTO-{self._number(path):03}"
+        self._must(body, number)
+        for row in self.table("books", path).values():
+            if row is not old and row[number] == body[number] and row[f"{party}_id"] == body[f"{party}_id"]:
+                raise Refusal(400, 13011, f"{body[number]} has already been used.")
+        net, tax = self._lines(body, "rate")
+        paid = round(old["total"] - old["balance"], 2) if old else 0.0
+        body.update(
+            {
+                f"{party}_name": self._name("contacts", body[f"{party}_id"], "contact_name"),
+                "sub_total": net,
+                "tax_total": tax,
+                "total": round(net + tax, 2),
+                "due_date": body.get("due_date") or body["date"],
+            }
+        )
+        body["balance"] = round(body["total"] - paid, 2)
+        body["payments"] = (old or {}).get("payments", [])
+        body["status"] = (old or {}).get("status") or ("open" if path == "bills" else "draft")
+        if path == "invoices":
+            body["last_payment_date"] = (old or {}).get("last_payment_date", "")
+            body["custom_fields"] = self._own_fields(body, "invoice")
+            body["template_name"] = "Standard" if body.get("template_id") else ""
+            body["payment_terms"] = (date.fromisoformat(body["due_date"]) - date.fromisoformat(body["date"])).days
+            for name, start in (("reminders_sent", 0), ("last_reminder_sent_date", ""), ("is_emailed", False)):
+                body[name] = (old or body).get(name, start)
+        self._settle(path, body)
+        return body
+
+    def _expense(self, path: str, body: dict, old: dict | None) -> dict:
+        self._must(body, "date", "paid_through_account_id")
+        self._known("chartofaccounts", body["paid_through_account_id"], "Account")
+        net, tax = self._lines(body, "amount")
+        first = body["line_items"][0]
+        several = len(body["line_items"]) > 1
+        body.update(
+            account_id=first["account_id"],
+            account_name="Split" if several else first["account_name"],
+            paid_through_account_name=self._name("chartofaccounts", body["paid_through_account_id"], "account_name"),
+            vendor_name=self._name("contacts", body.get("vendor_id"), "contact_name"),
+            sub_total=net,
+            tax_amount=tax,
+            tax_name=first["tax_name"],
+            total=round(net + tax, 2),
+            status="nonbillable",
+            bcy_total=round((net + tax) * body["exchange_rate"], 2),
+        )
+        return body
+
+    def _journal(self, path: str, body: dict, old: dict | None) -> dict:
+        self._must(body, "journal_date", "line_items")
+        lines = [dict(line) for line in body["line_items"]]
+        sums = {
+            side: round(sum(_num(ln["amount"]) for ln in lines if ln["debit_or_credit"] == side), 2)
+            for side in ("debit", "credit")
+        }
+        if sums["debit"] != sums["credit"]:
+            raise Refusal(400, 11002, "Please ensure that the debit and credits are equal.")
+        for order, line in enumerate(lines, 1):
+            self._known("chartofaccounts", line.get("account_id"), "Account")
+            line.setdefault("line_id", f"J{self.next_id}{order:02}")
+            line["account_name"] = self._name("chartofaccounts", line["account_id"], "account_name")
+        return {
+            **body,
+            "line_items": lines,
+            "total": sums["debit"],
+            "status": "published",
+            "journal_type": "both",
+            "entry_number": (old or {}).get("entry_number") or str(self._number(path)),
+        }
+
+    def _payment(self, path: str, body: dict, old: dict | None) -> dict:
+        doc, party = ("invoice", "customer") if path == "customerpayments" else ("bill", "vendor")
+        self._must(body, f"{party}_id", "date", "amount")
+        self._known("contacts", body[f"{party}_id"], party.capitalize())
+        payment_id, amount, parts = str(self.next_id), _num(body["amount"]), []
+        for part in body.get(doc + "s") or []:
+            paid = self.record("books", doc + "s", str(part.get(f"{doc}_id")))
+            # as the real one: any other name than amount_applied counts as nothing
+            applied = _num(part.get("amount_applied"))
+            if applied > paid["balance"] + 0.005:
+                raise Refusal(400, 24016, "The amount entered is more than the balance due.")
+            parts.append(
+                {
+                    f"{doc}_id": paid[f"{doc}_id"],
+                    f"{doc}_number": paid[f"{doc}_number"],
+                    "amount_applied": applied,
+                    "total": paid["total"],
+                    "balance": round(paid["balance"] - applied, 2),
+                }
+            )
+        for part in parts:
+            paid = self.record("books", doc + "s", part[f"{doc}_id"])
+            paid["balance"] = part["balance"]
+            paid.setdefault("payments", []).append(
+                {
+                    "payment_id": payment_id,
+                    "date": body["date"],
+                    "amount": part["amount_applied"],
+                    "payment_mode": body.get("payment_mode"),
+                    "paid_through_account_name": self._name(
+                        "chartofaccounts", body.get("paid_through_account_id"), "account_name"
+                    ),
+                }
+            )
+            self._last_payment(paid)
+            self._settle(doc + "s", paid)
+        rest = round(amount - sum(p["amount_applied"] for p in parts), 2)
+        account = body.get("paid_through_account_id" if doc == "bill" else "account_id") or "A1003"
+        body.update(
+            {
+                f"{party}_name": self._name("contacts", body[f"{party}_id"], "contact_name"),
+                doc + "s": parts,
+                f"{doc}_numbers": ", ".join(p[f"{doc}_number"] for p in parts),
+                "amount": amount,
+                "payment_number": str(self._number(path)),
+                "balance": rest,
+                "unused_amount": rest,
+            }
+        )
+        if doc == "bill":
+            body.pop("account_id", None)
+            body.update(
+                paid_through_account_id=account,
+                paid_through_account_name=self._name("chartofaccounts", account, "account_name"),
+            )
+        else:
+            body.update(account_id=account, account_name=self._name("chartofaccounts", account, "account_name"))
+        return body
+
+    def _transfer(self, path: str, body: dict, old: dict | None) -> dict:
+        if body.get("transaction_type") != "transfer_fund":
+            raise Refusal(400, 4, "Invalid value passed for transaction_type")
+        self._must(body, "from_account_id", "to_account_id", "amount", "date")
+        for key in ("from_account", "to_account"):
+            self._known("chartofaccounts", body[f"{key}_id"], "Account")
+            body[f"{key}_name"] = self._name("chartofaccounts", body[f"{key}_id"], "account_name")
+        return {
+            **body,
+            "account_id": body["from_account_id"],
+            "account_name": body["from_account_name"],
+            "payee": "",
+            "offset_account_name": body["to_account_name"],
+            "status": "manually_added",
+            "debit_or_credit": "credit",
+        }
+
+    def _ze_expense(self, body: dict, old: dict | None) -> dict:
+        self._must(body, "date", "merchant_id", "line_items")
+        report = self.table("expense", "expensereports").get(str(body.get("report_id") or ""), {})
+        lines, total, tax_total = [], 0.0, 0.0
+        for order, line in enumerate(body["line_items"], 1):
+            self._known("expensecategories", line.get("category_id"), "Category", "expense")
+            percent = _num(
+                self.table("books", "settings/taxes").get(line.get("tax_id") or "", {}).get("tax_percentage")
+            )
+            amount = _num(line["amount"])
+            tax = 0.0 if body.get("is_inclusive_tax") else round(amount * percent / 100, 2)
+            total, tax_total = total + amount, tax_total + tax
+            lines.append(
+                {
+                    "line_item_id": f"Z{self.next_id}{order:02}",
+                    **line,
+                    "item_total": amount,
+                    "category_name": self._name("expensecategories", line["category_id"], "category_name", "expense"),
+                    "tax_name": self._name("settings/taxes", line.get("tax_id"), "tax_name"),
+                }
+            )
+        return {
+            **body,
+            "line_items": lines,
+            "total": round(total + tax_total, 2),
+            "sub_total": round(total, 2),
+            "merchant_name": self._name("merchants", body["merchant_id"], "merchant_name", "expense"),
+            "category_name": lines[0]["category_name"],
+            "category_id": lines[0]["category_id"],
+            "currency_code": self._name("settings/currencies", body.get("currency_id"), "currency_code"),
+            "report_name": report.get("report_name", ""),
+            "report_number": report.get("report_number", ""),
+            "status": report.get("status", "unreported"),
+        }
+
+    # --- the ledger behind the reports ---
+
+    def postings(self) -> list[dict]:
+        """Every document as debit and credit in the base currency."""
+        out: list[dict] = []
+
+        def post(record: dict, day: str, kind: str, number: str, contact: str, parts: list[tuple[str, float]]) -> None:
+            rate = _num(record.get("exchange_rate")) or 1.0
+            names = [self._name("chartofaccounts", a, "account_name") for a, _ in parts]
+            for i, (account, amount) in enumerate(parts):
+                value = round(amount * rate, 2)
+                if value:
+                    out.append(
+                        {
+                            "account_id": account,
+                            "transaction_id": record[NUMBERS.get(kind, f"{kind}_id")],
+                            "transaction_date": day,
+                            "transaction_type": kind,
+                            "entry_number": number,
+                            "payee": contact,
+                            "description": record.get("description") or record.get("notes") or "",
+                            "offset_account_name": names[0] if i else names[-1],
+                            "reference_number": record.get("reference_number", ""),
+                            "debit_amount": max(value, 0.0),
+                            "credit_amount": max(-value, 0.0),
+                        }
+                    )
+
+        for r in self.table("books", "invoices").values():
+            if r["status"] not in ("draft", "void"):
+                parts = [(ln["account_id"], -ln["item_total"]) for ln in r["line_items"]]
+                post(
+                    r,
+                    r["date"],
+                    "invoice",
+                    r["invoice_number"],
+                    r["customer_name"],
+                    [("A1200", r["total"]), *parts, ("A3020", -r["tax_total"])],
+                )
+            if amount := r.get("write_off_amount"):
+                post(
+                    r,
+                    r["write_off_day"],
+                    "write_off",
+                    r["invoice_number"],
+                    r["customer_name"],
+                    [("A1200", -amount), ("A2096", amount)],
+                )
+        for r in self.table("books", "bills").values():
+            if r["status"] not in ("draft", "void"):
+                parts = [(ln["account_id"], ln["item_total"]) for ln in r["line_items"]]
+                post(
+                    r,
+                    r["date"],
+                    "bill",
+                    r["bill_number"],
+                    r["vendor_name"],
+                    [("A3000", -r["total"]), *parts, ("A3020", r["tax_total"])],
+                )
+        for r in self.table("books", "expenses").values():
+            share = r["sub_total"] / (sum(_num(ln["amount"]) for ln in r["line_items"]) or 1)
+            parts = [(ln["account_id"], round(_num(ln["amount"]) * share, 2)) for ln in r["line_items"]]
+            post(
+                r,
+                r["date"],
+                "expense",
+                "",
+                r["vendor_name"],
+                [(r["paid_through_account_id"], -r["total"]), *parts, ("A3020", r["tax_amount"])],
+            )
+        for r in self.table("books", "journals").values():
+            post(
+                r,
+                r["journal_date"],
+                "journal",
+                r["entry_number"],
+                "",
+                [
+                    (ln["account_id"], _num(ln["amount"]) * (1 if ln["debit_or_credit"] == "debit" else -1))
+                    for ln in r["line_items"]
+                ],
+            )
+        for r in self.table("books", "vendorpayments").values():
+            post(
+                r,
+                r["date"],
+                "vendor_payment",
+                r["payment_number"],
+                r["vendor_name"],
+                [("A3000", r["amount"]), (r["paid_through_account_id"], -r["amount"])],
+            )
+        for r in self.table("books", "customerpayments").values():
+            post(
+                r,
+                r["date"],
+                "customer_payment",
+                r["payment_number"],
+                r["customer_name"],
+                [("A1200", -r["amount"]), (r["account_id"], r["amount"])],
+            )
+        for r in self.table("books", "banktransactions").values():
+            post(
+                r,
+                r["date"],
+                "transfer_fund",
+                "",
+                "",
+                [(r["to_account_id"], r["amount"]), (r["from_account_id"], -r["amount"])],
+            )
+        return out
+
+    def movements(self, account_id: str) -> list[dict]:
+        """What went in and out of a bank account, in its own currency."""
+        account = self.table("books", "chartofaccounts")[account_id]
+        currency = self.table("books", "settings/currencies")[account["currency_id"]]
+        rate = 1.0 if currency["is_base_currency"] else currency["exchange_rate"]
+        return [
+            {
+                "transaction_id": p["transaction_id"],
+                "date": p["transaction_date"],
+                "transaction_type": p["transaction_type"],
+                "status": "manually_added",
+                "account_id": account_id,
+                "account_name": account["account_name"],
+                "currency_code": account["currency_code"],
+                "amount": round((p["debit_amount"] + p["credit_amount"]) / rate, 2),
+                "debit_or_credit": "debit" if p["debit_amount"] else "credit",
+                "payee": p["payee"],
+                "description": p["description"],
+                "offset_account_name": p["offset_account_name"],
+                "reference_number": p["reference_number"],
+            }
+            for p in self.postings()
+            if p["account_id"] == account_id
+        ]
+
+    def _balances(self, start: str, end: str) -> dict[str, float]:
+        sums: dict[str, float] = {}
+        for p in self.postings():
+            if start <= p["transaction_date"] <= end:
+                sums[p["account_id"]] = sums.get(p["account_id"], 0.0) + p["debit_amount"] - p["credit_amount"]
+        return {k: round(v, 2) for k, v in sums.items()}
+
+    def _section(
+        self, name: str, sums: dict[str, float], kinds: tuple[str, ...], sign: int, extra: list | None = None
+    ) -> dict:
+        rows = [
+            {
+                "name": a["account_name"],
+                "account_code": a["account_code"],
+                "account_id": a["account_id"],
+                "total": round(sign * sums.get(a["account_id"], 0.0), 2),
+            }
+            for a in self.table("books", "chartofaccounts").values()
+            if a["account_type"] in kinds and sums.get(a["account_id"])
+        ] + (extra or [])
+        return {
+            "name": name,
+            "total_label": f"Summe {name}",
+            "total": round(sum(r["total"] for r in rows), 2),
+            "account_transactions": rows,
+        }
+
+    def report(self, name: str, params: dict) -> dict:
+        start, end = params.get("from_date", ""), params.get("to_date", "")
+        custom = params.get("filter_by") == "TransactionDate.CustomDate"
+        if not custom and name != "trialbalance":
+            # as the real one: another period than asked for, without a word
+            start, end = self.today.replace(day=1).isoformat(), self.today.isoformat()
+        period, as_of = {"from_date": start, "to_date": end}, {"to_date": end}
+        money = ("bank", "cash", "credit_card")
+        if name == "profitandloss":
+            sums = self._balances(start, end)
+            income, cost = (
+                self._section("Erlöse", sums, ("income",), -1),
+                self._section("Aufwand", sums, ("expense",), 1),
+            )
+            total = round(income["total"] - cost["total"], 2)
+            return {
+                "profit_and_loss": [
+                    {"name": "", "total_label": "Ergebnis", "total": total, "account_transactions": [income, cost]}
+                ],
+                "page_context": period,
+            }
+        sums = self._balances("", end)
+        if name == "balancesheet":
+            result = {"name": "Laufendes Ergebnis", "total": round(-sum(v for k, v in sums.items() if k[1] in "24"), 2)}
+            assets = self._section("Vermögen", sums, (*money, "accounts_receivable", "fixed_asset"), 1)
+            debts = self._section("Schulden", sums, ("accounts_payable", "other_current_liability"), -1)
+            equity = self._section("Eigenkapital", sums, ("equity",), -1, [result])
+            return {
+                "balance_sheet": [
+                    assets,
+                    {
+                        "name": "Schulden und Eigenkapital",
+                        "total_label": "Summe Schulden und Eigenkapital",
+                        "total": round(debts["total"] + equity["total"], 2),
+                        "account_transactions": [debts, equity],
+                    },
+                ],
+                "page_context": as_of,
+            }
+        if name == "trialbalance":
+            if custom:  # as the real one: only what moved in the period
+                sums = self._balances(start, end)
+            groups: dict[str, list] = {}
+            for a in self.table("books", "chartofaccounts").values():
+                if value := sums.get(a["account_id"]):
+                    groups.setdefault(a["account_type"], []).append(
+                        {
+                            "name": a["account_name"],
+                            "account_code": a["account_code"],
+                            "net_debit_total": max(value, 0.0) or "",
+                            "net_credit_total": max(-value, 0.0) or "",
+                        }
+                    )
+            return {
+                "trialbalance": [
+                    {
+                        "name": "Summe Saldenliste",
+                        "net_debit_total": round(sum(max(v, 0) for v in sums.values()), 2),
+                        "net_credit_total": round(sum(max(-v, 0) for v in sums.values()), 2),
+                        "account_transactions": [{"name": k, "account_transactions": v} for k, v in groups.items()],
+                    }
+                ],
+                "page_context": period if custom else {},
+            }
+        if name == "cashflow":
+            flow = self._section("Zahlungsmittel", self._balances(start, end), money, 1)
+            after = self._section("", sums, money, 1)["total"]
+            return {
+                "cash_flow": [
+                    {"name": "Beginning Cash Balance", "total": round(after - flow["total"], 2)},
+                    {"name": "Net Change in cash", "total": flow["total"], "account_transactions": [flow]},
+                    {"name": "Ending Cash Balance", "total": after},
+                ],
+                "page_context": period,
+            }
+        if name == "salesbycustomer":
+            rows: dict[str, dict] = {}
+            for r in self.table("books", "invoices").values():
+                if r["status"] not in ("draft", "void") and start <= r["date"] <= end:
+                    row = rows.setdefault(
+                        r["customer_id"],
+                        {
+                            "customer_name": r["customer_name"],
+                            "count": 0,
+                            "sales": 0.0,
+                            "sales_with_tax": 0.0,
+                            "currency_code": r["currency_code"],
+                        },
+                    )
+                    row["count"] += 1  # as the real one: currency of the customer, amounts in the one of the books
+                    row["sales"] += r["sub_total"] * r["exchange_rate"]
+                    row["sales_with_tax"] += r["total"] * r["exchange_rate"]
+            return {"sales": list(rows.values()), "page_context": period}
+        if name == "taxsummary":
+            return {
+                "tax": [
+                    {**t, "transaction_amount": 0.0, "tax_amount": 0.0}
+                    for t in self.table("books", "settings/taxes").values()
+                ],
+                "page_context": period,
+            }
+        raise Refusal(404, 5, "Invalid URL Passed")
+
+
+class _Server(ThreadingHTTPServer):
+    def server_bind(self) -> None:
+        # HTTPServer also looks up the name of the address, which takes seconds on some machines
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
+
+class FakeZoho:
+    """The server. Use as a context manager or with start() and stop()."""
+
+    def __init__(self, today: date | None = None):
+        self.today = today or date.today()
+        self.lock = threading.RLock()
+        self.seen: list[Seen] = []
+        self.faults: list[Fault] = []
+        self.tokens: dict[str, str] = {}  # access token to company
+        self.token_requests = 0
+        self.token_answer: tuple[int, dict] | None = None
+        self.remaining = 4500
+        self.stopped = False
+        self.books = {c.org_id: Books(key, self.today) for key, c in COMPANIES.items()}
+        fake = self
+
+        class Handler(_Handler):
+            zoho = fake
+
+        self._server = _Server(("127.0.0.1", 0), Handler)
+        self._server.daemon_threads = True
+        self.url = f"http://127.0.0.1:{self._server.server_address[1]}"
+
+    def start(self) -> FakeZoho:
+        threading.Thread(target=self._server.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True).start()
+        return self
+
+    def stop(self) -> None:
+        if self.stopped:
+            return
+        self.stopped = True
+        self._server.shutdown()
+        self._server.server_close()
+
+    __enter__ = start
+
+    def __exit__(self, *_exc) -> None:
+        self.stop()
+
+    def of(self, company: str) -> Books:
+        return self.books[COMPANIES[company].org_id]
+
+    def writes(self) -> list[Seen]:
+        return [s for s in self.seen if s.method != "GET"]
+
+    def fault_for(self, method: str, path: str) -> str:
+        with self.lock:
+            for fault in self.faults:
+                if fault.times > 0 and fault.method == method and fault.path in path:
+                    fault.times -= 1
+                    return fault.kind
+        return ""
+
+
+class _Handler(BaseHTTPRequestHandler):
+    zoho: FakeZoho
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *_args) -> None:
+        pass
+
+    def _answer(self, status: int, body, kind: str = "application/json;charset=UTF-8", name: str = "") -> None:
+        content = body if isinstance(body, bytes) else json.dumps(body).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(content)))
+        self.send_header("X-Rate-Limit-Remaining", str(self.zoho.remaining))
+        if name:
+            self.send_header("Content-Disposition", f'attachment; filename="{name}"')
+        self.end_headers()
+        self.wfile.write(content)
+
+    def _hang_up(self) -> None:
+        self.close_connection = True
+        import socket
+
+        self.connection.shutdown(socket.SHUT_RDWR)
+
+    def _payload(self) -> tuple[dict | None, dict]:
+        raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        kind = self.headers.get("Content-Type", "")
+        if kind.startswith("application/json"):
+            return json.loads(raw), {}
+        if kind.startswith("multipart/form-data"):
+            message = BytesParser(policy=HTTP).parsebytes(f"Content-Type: {kind}\r\n\r\n".encode() + raw)
+            return None, {
+                part.get_param("name", header="content-disposition"): (
+                    part.get_filename(),
+                    part.get_payload(decode=True),
+                )
+                for part in message.iter_parts()
+            }
+        if kind.startswith("application/x-www-form-urlencoded"):
+            return {k: v[0] for k, v in parse_qs(raw.decode()).items()}, {}
+        return None, {}
+
+    def _handle(self) -> None:
+        if self.zoho.stopped:  # an old connection must not outlive the server
+            self._hang_up()
+            return
+        parts = urlsplit(self.path)
+        params = {k: v[0] for k, v in parse_qs(parts.query).items()}
+        body, files = self._payload()
+        if parts.path == "/oauth/v2/token":
+            self._token(body or {})
+            return
+        product = "expense" if parts.path.startswith("/expense/v1/") else "books"
+        path = re.sub(r"^/(books/v3|expense/v1)/", "", parts.path)
+        zoho = self.zoho
+        fault = zoho.fault_for(self.command, path)
+        with zoho.lock:
+            zoho.seen.append(Seen(self.command, path, params, body, product, files))
+            zoho.remaining -= 1
+        if fault == "drop":
+            self._hang_up()
+            return
+        if fault == "empty":
+            self._answer(200, b"")
+            return
+        if fault == "html":
+            self._answer(502, b"<html>Bad Gateway</html>", "text/html")
+            return
+        if fault.startswith("http_"):
+            self._answer(int(fault[5:]), {"code": 14 if fault == "http_401" else 1000, "message": "Fault for the test"})
+            return
+        try:
+            with zoho.lock:
+                status, answer, name = self._work(product, path, params, body, files)
+        except Refusal as exc:
+            status, answer, name = exc.status, {"code": exc.code, "message": str(exc)}, ""
+        if fault == "lost":
+            self._hang_up()
+        elif isinstance(answer, bytes):
+            self._answer(status, answer, "application/pdf", name)
+        else:
+            self._answer(status, answer)
+
+    do_GET = do_POST = do_PUT = do_DELETE = _handle
+
+    def _token(self, form: dict) -> None:
+        zoho = self.zoho
+        with zoho.lock:
+            zoho.token_requests += 1
+            if zoho.token_answer:
+                self._answer(*zoho.token_answer)
+                return
+            for key, creds in CREDENTIALS.items():
+                if (form.get("refresh_token"), form.get("client_id"), form.get("client_secret")) == (
+                    creds.refresh_token,
+                    creds.client_id,
+                    creds.client_secret,
+                ):
+                    token = f"demo-token-{key}-{zoho.token_requests}-{int(time.time())}"
+                    zoho.tokens[token] = key
+                    self._answer(200, {"access_token": token, "expires_in": 3600, "token_type": "Bearer"})
+                    return
+            self._answer(400, {"error": "invalid_client"})
+
+    def _work(self, product: str, path: str, params: dict, body: dict | None, files: dict) -> tuple[int, object, str]:
+        zoho = self.zoho
+        company = zoho.tokens.get(self.headers.get("Authorization", "").removeprefix("Zoho-oauthtoken "))
+        if company is None:
+            raise Refusal(401, 14, "Invalid value passed for authtoken.")
+        org = (
+            params.get("organization_id")
+            if product == "books"
+            else self.headers.get("X-com-zoho-expense-organizationid")
+        )
+        if org != COMPANIES[company].org_id:
+            raise Refusal(400, 6041, "This user is not associated with the CompanyID/CompanyName.")
+        books = zoho.books[org]
+        ok = {"code": 0, "message": "success"}
+        if path == "organizations":
+            return 200, {**ok, "organizations": [{"organization_id": org, "name": COMPANIES[company].name}]}, ""
+        if path.startswith("reports/"):
+            return 200, {**ok, **books.report(path.split("/")[1], params)}, ""
+        if path == "bankaccounts":
+            return 200, {**ok, "bankaccounts": self._bank_accounts(books), "page_context": {"has_more_page": False}}, ""
+        if path == "chartofaccounts/transactions":
+            rows = [
+                p
+                for p in books.postings()
+                if p["account_id"] == params.get("account_id")
+                and params.get("date_start", "") <= p["transaction_date"] <= params.get("date_end", "9")
+            ]
+            return (
+                200,
+                {**ok, **self._page(sorted(rows, key=lambda p: p["transaction_date"]), "transactions", params)},
+                "",
+            )
+        if path == "banktransactions" and self.command == "GET" and params.get("account_id"):
+            rows = [
+                r
+                for r in books.movements(params["account_id"])
+                if params.get("date_start", "") <= r["date"] <= params.get("date_end", "9")
+            ]
+            rows.sort(key=lambda r: r["date"], reverse=True)
+            return 200, {**ok, **self._page(rows, "banktransactions", params)}, ""
+        if path == "settings/fields" and self.command == "GET":
+            rows = [f for f in books.table("books", path).values() if f["entity"] == params.get("entity")]
+            return 200, {**ok, "fields": rows}, ""
+        module, rest = self._module(product, path)
+        if module is None:
+            raise Refusal(404, 5, "Invalid URL Passed")
+        if not rest:
+            if self.command == "GET":
+                return 200, {**ok, **self._list(books, module, params)}, ""
+            if self.command == "POST":
+                record = books.create(product, module.path, body or {})
+                answer = {"expenses": [record]} if product == "expense" else {module.wrapper: record}
+                return 201, {**ok, **answer}, ""
+            raise Refusal(405, 5, "Method not allowed")
+        record_id, action = rest[0], "/".join(rest[1:])
+        record = books.record(product, module.path, record_id)
+        if self.command == "GET" and not action:
+            if params.get("accept") == "pdf":
+                return 200, PDF, f"{record.get(module.name_field)}.pdf"
+            return 200, {**ok, module.wrapper: self._detail(books, module, record)}, ""
+        if self.command == "PUT" and not action:
+            return 200, {**ok, module.wrapper: books.change(product, module.path, record_id, body or {})}, ""
+        if self.command == "DELETE" and not action:
+            books.delete(product, module.path, record_id)
+            return 200, ok, ""
+        if module.path == "contacts" and action.split("/")[0] == "bankaccount":
+            account_id = action.partition("/")[2]
+            if self.command != ("PUT" if account_id else "POST"):
+                raise Refusal(405, 5, "Method not allowed")
+            books.bank_account(record, account_id, body or {})
+            return 200, ok, ""
+        if module.path == "invoices" and action == "email":
+            if self.command == "GET":
+                return 200, {**ok, "data": books.mail_draft(record)}, ""
+            books.send_mail(record, body or {}, params.get("send_attachment") == "true")
+            return 200, {**ok, "message": "Your invoice has been sent."}, ""
+        if module.path == "invoices" and action == "paymentreminder":
+            if self.command == "GET":
+                return 200, {**ok, "data": books.reminder_draft(record)}, ""
+            books.remind(record, body or {})
+            return 200, {**ok, "message": "Your payment reminder has been sent."}, ""
+        if action.split("/")[0] in ("attachment", "receipt", "documents"):
+            return self._attachment(books, module, record, action, files, ok)
+        if self.command == "POST" and action.removeprefix("status/") in (
+            "open",
+            "void",
+            "sent",
+            "accepted",
+            "declined",
+            "active",
+            "inactive",
+        ):
+            books.set_status(module.path, record_id, action.removeprefix("status/"))
+            return 200, ok, ""
+        raise Refusal(404, 5, "Invalid URL Passed")
+
+    @staticmethod
+    def _module(product: str, path: str):
+        for module in MODULES.values():
+            if module.product == product and (path == module.path or path.startswith(module.path + "/")):
+                rest = path[len(module.path) :].strip("/")
+                return module, rest.split("/") if rest else []
+        return None, []
+
+    @staticmethod
+    def _detail(books: Books, module, record: dict) -> dict:
+        if module.path == "expensereports":
+            rows = [e for e in books.table("expense", "expenses").values() if e.get("report_id") == record["report_id"]]
+            total = round(sum(e["total"] for e in rows), 2)
+            return {**record, "expenses": rows, "total": total, "reimbursable_total": total}
+        return {**record, **books.owed(record)} if module.path == "contacts" else record
+
+    def _attachment(
+        self, books: Books, module, record: dict, action: str, files: dict, ok: dict
+    ) -> tuple[int, object, str]:
+        kind = action.split("/")[0]
+        store = books.files.setdefault((module.path, record[module.id_field]), [])
+        if self.command == "GET":
+            if not store:
+                raise Refusal(404, 1002, "Attachment not found.")
+            wanted = action.split("/")[1] if "/" in action else "D1"
+            name, content = store[int(wanted[1:]) - 1]
+            return 200, content, name
+        name_of_field = "receipt" if kind == "receipt" else "attachment"
+        if name_of_field not in files:
+            raise Refusal(400, 4, f"Invalid value passed for {name_of_field}")
+        if kind == "receipt":
+            store.clear()
+        store.append(files[name_of_field])
+        record["documents"] = [
+            {"document_id": f"D{i}", "file_name": n, "file_size_formatted": f"{len(c)} B"}
+            for i, (n, c) in enumerate(store, 1)
+        ]
+        return 201, ok, ""
+
+    def _bank_accounts(self, books: Books) -> list[dict]:
+        sums = books._balances("", "9")
+        rows = [
+            a
+            for a in books.table("books", "chartofaccounts").values()
+            if a["account_type"] in ("bank", "cash", "credit_card")
+        ]
+
+        def balance(account: dict) -> float:
+            """In its own currency. What is owed on a credit card is positive, as in the real one."""
+            total = sum(
+                r["amount"] if r["debit_or_credit"] == "debit" else -r["amount"]
+                for r in books.movements(account["account_id"])
+            )
+            return round(-total if account["account_type"] == "credit_card" else total, 2) + 0.0  # no minus zero
+
+        return [
+            {
+                **a,
+                "balance": balance(a),
+                "bcy_balance": sums.get(a["account_id"], 0.0) * (-1 if a["account_type"] == "credit_card" else 1) + 0.0,
+                "uncategorized_transactions": 0,
+            }
+            for a in rows
+        ]
+
+    @staticmethod
+    def _page(rows: list[dict], key: str, params: dict) -> dict:
+        number, size = int(params.get("page", 1)), int(params.get("per_page", 200))
+        cut = rows[(number - 1) * size : number * size]
+        return {
+            key: cut,
+            "page_context": {"page": number, "per_page": size, "has_more_page": len(rows) > number * size},
+        }
+
+    def _list(self, books: Books, module, params: dict) -> dict:
+        rows = list(books.table(module.product, module.path).values())
+        if module.path == "expensereports":
+            rows = [{k: v for k, v in self._detail(books, module, r).items() if k != "expenses"} for r in rows]
+        if module.path == "contacts":
+            rows = [self._detail(books, module, r) for r in rows]
+        for key in ("contact_type", "vendor_id", "customer_id", "report_id"):
+            if params.get(key):
+                rows = [r for r in rows if str(r.get(key)) == params[key]]
+        if params.get("account_id"):
+            rows = [
+                r
+                for r in rows
+                if params["account_id"] in (r.get("account_id"), r.get("from_account_id"), r.get("to_account_id"))
+            ]
+        if params.get("contact_name_contains"):
+            rows = [r for r in rows if params["contact_name_contains"].lower() in r["contact_name"].lower()]
+        wanted = params.get("filter_by", "")
+        if module.path == "chartofaccounts" and wanted not in ("", "AccountType.All"):
+            kind = wanted.split(".")[1].lower()
+            rows = [
+                r
+                for r in rows
+                if (kind in ("active", "inactive") and r["is_active"] == (kind == "active"))
+                or kind in r["account_type"]
+            ]
+        elif wanted.startswith("Status.") and wanted != "Status.All":
+            name = {"overdue": "overdue", "partiallypaid": "partially_paid"}.get(wanted[7:].lower(), wanted[7:].lower())
+            if name == "unpaid":
+                rows = [r for r in rows if r.get("status") in ("sent", "overdue", "partially_paid")]
+            else:
+                rows = [r for r in rows if str(r.get("status")).lower() == name]
+        day = module.dates
+        if day and not (module.key == "expenses" and wanted):
+            rows = [r for r in rows if params.get("date_start", "") <= str(r.get(day)) <= params.get("date_end", "9")]
+        if params.get("search_text"):
+            needle = params["search_text"].lower()
+            rows = [r for r in rows if any(needle in str(r.get(k) or "").lower() for k in SEARCHED)]
+        if column := params.get("sort_column"):
+            rows.sort(
+                key=lambda r: (isinstance(r.get(column), str), r.get(column) or 0),
+                reverse=params.get("sort_order") == "D",
+            )
+        left_out = {*DETAIL_ONLY, "currency_code"} if module.party else DETAIL_ONLY
+        slim = [{k: v for k, v in r.items() if k not in left_out} for r in rows]
+        if module.key in ("bills", "expenses", "invoices"):
+            slim = [{**row, "has_attachment": bool(r["documents"])} for row, r in zip(slim, rows, strict=True)]
+        return self._page(slim, module.list_key, params)

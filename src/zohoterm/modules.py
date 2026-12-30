@@ -1,0 +1,486 @@
+"""What Zoho has, described in code: lists, columns, filters, sections and actions per module.
+
+Paths, list keys, id fields and field names are those of the Zoho Books v3 and Zoho Expense v1 API.
+"""
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass, field
+
+from .i18n import Text, each, firsts, many, seconds, t
+from .values import unpaid, without_receipt
+
+
+@dataclass(frozen=True)
+class Column:
+    key: str
+    title: str = Text()
+    width: int
+    kind: str = "text"      # text, amount, whole (amount shown without cents), rate, date, days, status
+
+
+@dataclass(frozen=True)
+class Section:
+    """A table inside a record, such as its lines or its payments."""
+    key: str
+    title: str = Text()
+    columns: tuple[Column, ...]
+
+
+@dataclass(frozen=True)
+class StatusAction:
+    key: str
+    title: str = Text()
+    path: str               # behind {path}/{id}/
+    result: dict            # what the read-back must show
+    when: tuple[str, ...]   # offered for these statuses
+    note: str = Text("")    # a warning in the preview
+    never: str = ""         # not offered if this field of the record is true
+
+    def fits(self, record: dict) -> bool:
+        return record.get("status") in self.when and not (self.never and record.get(self.never))
+
+
+@dataclass(frozen=True)
+class Module:
+    key: str
+    title: str = Text(read=many)  # plural, for lists
+    single: str = Text()
+    path: str
+    list_key: str
+    wrapper: str
+    id_field: str
+    name_field: str
+    columns: tuple[Column, ...]
+    head: tuple[Column, ...] = ()       # main fields of the record view, else the columns
+    sections: tuple[Section, ...] = ()
+    product: str = "books"
+    params: dict = field(default_factory=dict)          # always sent
+    filters: tuple[tuple[str, dict], ...] = Text((), firsts)    # choices of the status filter
+    where: Callable[[dict], bool] | None = None         # checked again on every row
+    dates: str = ""                     # field that date_start and date_end work on
+    dates_exclude_filter: bool = False  # Zoho drops the dates if filter_by comes along
+    search: str = "search_text"         # "" if the list has no search: then the loaded rows are searched
+    sorts: tuple[tuple[str, str], ...] = Text((), seconds)
+    order: tuple[str, str] = ("", "")   # default sort column and A or D
+    party: str = ""                     # contact whose currency counts, for lists that do not name one
+    form: str = ""                      # form for F6, 2 and 3
+    attachment: str = ""                # "attachment", "receipt" or "documents"
+    pdf: bool = False
+    mail: bool = False                  # Zoho sends it by mail
+    deletable: bool = False
+    actions: tuple[StatusAction, ...] = ()
+    detail: bool = True                 # False: the list row is all there is
+    parts: tuple[str, ...] = ()         # a joined list: the modules its rows come from
+    labels: tuple[str, ...] = Text((), each)    # what the rows of each part are called there
+    whole: bool = False                 # joined list that is fetched completely, chosen from and sorted here
+    months: int = 0                     # opens with this many months up to today, 0 is everything
+
+    def record_path(self) -> str:
+        return self.path + "/{id}"
+
+
+def _c(key: str, title: str, width: int, kind: str = "text") -> Column:
+    return Column(key, title, width, kind)
+
+
+def _status(*values: str) -> tuple[tuple[str, dict], ...]:
+    names = {"All": "Alle", "Draft": "Entwurf", "Sent": "Versendet", "OverDue": "Überfällig", "Overdue": "Überfällig",
+             "Paid": "Bezahlt", "PartiallyPaid": "Teilbezahlt", "Void": "Storniert", "Unpaid": "Offen", "Open": "Offen",
+             "Active": "Aktiv", "Inactive": "Inaktiv", "Invited": "Eingeladen", "Invoiced": "Abgerechnet", "Accepted": "Angenommen",
+             "Declined": "Abgelehnt", "Expired": "Abgelaufen", "Billable": "Berechenbar",
+             "Nonbillable": "Nicht berechenbar", "Reimbursed": "Erstattet", "Submitted": "Eingereicht",
+             "Approved": "Genehmigt", "Rejected": "Zurückgewiesen", "Uncategorized": "Nicht kategorisiert",
+             "Categorized": "Kategorisiert", "ManuallyAdded": "Manuell", "Matched": "Zugeordnet",
+             "Excluded": "Ausgeschlossen", "Closed": "Geschlossen"}
+    return tuple((names[v], {"filter_by": f"Status.{v}"}) for v in values)
+
+
+ALL = {"filter_by": "Status.All"}
+
+SALES_LINES = Section("line_items", "Positionen", (
+    _c("name", "Bezeichnung", 22), _c("description", "Beschreibung", 34), _c("account_name", "Konto", 22),
+    _c("quantity", "Menge", 9, "rate"), _c("rate", "Preis", 14, "amount"), _c("tax_name", "Steuer", 12),
+    _c("item_total", "Betrag", 16, "amount")))
+BILL_LINES = Section("line_items", "Positionen", (
+    _c("account_name", "Konto", 28), _c("description", "Beschreibung", 38), _c("quantity", "Menge", 9, "rate"),
+    _c("rate", "Preis", 14, "amount"), _c("tax_name", "Steuer", 12), _c("item_total", "Betrag", 16, "amount")))
+EXPENSE_LINES = Section("line_items", "Positionen", (
+    _c("account_name", "Konto", 28), _c("description", "Beschreibung", 38), _c("tax_name", "Steuer", 12),
+    _c("amount", "Betrag", 16, "amount")))
+JOURNAL_LINES = Section("line_items", "Buchungszeilen", (
+    _c("account_name", "Konto", 32), _c("description", "Beschreibung", 38), _c("debit_or_credit", "S/H", 7),
+    _c("amount", "Betrag", 16, "amount"), _c("customer_name", "Kontakt", 20)))
+DOCUMENTS = Section("documents", "Belege", (_c("file_name", "Datei", 60), _c("file_size_formatted", "Größe", 10)))
+
+MODULES: dict[str, Module] = {m.key: m for m in (
+    # --- sales ---
+    Module("invoices", "Rechnungen", "Rechnung", "invoices", "invoices", "invoice", "invoice_id", "invoice_number",
+           (_c("date", "Datum", 10, "date"), _c("invoice_number", "Nummer", 16), _c("customer_name", "Kunde", 30),
+            _c("reference_number", "Referenz", 16), _c("due_date", "Fällig", 10, "date"),
+            _c("status", "Status", 12, "status"), _c("currency_code", "Whg", 4),
+            _c("total", "Gesamt", 16, "amount"), _c("balance", "Offen", 16, "amount")),
+           head=(_c("invoice_number", "Nummer", 0), _c("customer_name", "Kunde", 0), _c("date", "Datum", 0, "date"),
+                 _c("due_date", "Fällig", 0, "date"), _c("status", "Status", 0, "status"),
+                 _c("reference_number", "Referenz", 0), _c("currency_code", "Währung", 0),
+                 _c("exchange_rate", "Kurs", 0, "rate"), _c("sub_total", "Netto", 0, "amount"),
+                 _c("tax_total", "Steuer", 0, "amount"), _c("total", "Gesamt", 0, "amount"),
+                 _c("balance", "Offen", 0, "amount"), _c("is_emailed", "Per Mail versendet", 0),
+                 _c("reminders_sent", "Erinnerungen", 0), _c("last_reminder_sent_date", "Zuletzt erinnert", 0, "date"),
+                 _c("subject_content", "Betreff", 0), _c("notes", "Notiz", 0)),
+           sections=(SALES_LINES, DOCUMENTS), filters=_status("All", "Draft", "Sent", "Unpaid", "OverDue", "PartiallyPaid", "Paid", "Void"),
+           dates="date", sorts=(("date", "Datum"), ("invoice_number", "Nummer"), ("customer_name", "Kunde"),
+                                ("due_date", "Fällig"), ("total", "Gesamt"), ("balance", "Offen")),
+           order=("date", "D"), form="invoice", attachment="attachment", pdf=True, mail=True, deletable=True,
+           actions=(StatusAction("sent", "Als versendet markieren (ohne Mail)", "status/sent", {"status": "sent"}, ("draft",)),
+                    StatusAction("void", "Stornieren", "status/void", {"status": "void"}, ("sent", "overdue", "unpaid")))),
+    Module("estimates", "Angebote", "Angebot", "estimates", "estimates", "estimate", "estimate_id", "estimate_number",
+           (_c("date", "Datum", 10, "date"), _c("estimate_number", "Nummer", 16), _c("customer_name", "Kunde", 30),
+            _c("reference_number", "Referenz", 16), _c("expiry_date", "Gültig bis", 10, "date"),
+            _c("status", "Status", 12, "status"), _c("currency_code", "Whg", 4), _c("total", "Gesamt", 16, "amount")),
+           sections=(SALES_LINES, DOCUMENTS), filters=_status("All", "Draft", "Sent", "Accepted", "Declined", "Invoiced", "Expired"),
+           dates="date", sorts=(("date", "Datum"), ("estimate_number", "Nummer"), ("customer_name", "Kunde"), ("total", "Gesamt")),
+           order=("date", "D"), pdf=True,
+           actions=(StatusAction("sent", "Als versendet markieren (ohne Mail)", "status/sent", {"status": "sent"}, ("draft",)),
+                    StatusAction("accepted", "Als angenommen markieren", "status/accepted", {"status": "accepted"}, ("sent",)),
+                    StatusAction("declined", "Als abgelehnt markieren", "status/declined", {"status": "declined"}, ("sent",)))),
+    Module("customerpayments", "Zahlungseingänge", "Zahlungseingang", "customerpayments", "customerpayments", "payment",
+           "payment_id", "payment_number",
+           (_c("date", "Datum", 10, "date"), _c("payment_number", "Nummer", 14), _c("customer_name", "Kunde", 30),
+            _c("reference_number", "Referenz", 20), _c("payment_mode", "Zahlart", 14), _c("invoice_numbers", "Rechnungen", 20),
+            _c("currency_code", "Whg", 4), _c("amount", "Betrag", 16, "amount"), _c("unused_amount", "Übrig", 14, "amount")),
+           head=(_c("payment_number", "Nummer", 0), _c("customer_name", "Kunde", 0), _c("date", "Datum", 0, "date"),
+                 _c("amount", "Betrag", 0, "amount"), _c("currency_code", "Währung", 0), _c("exchange_rate", "Kurs", 0, "rate"),
+                 _c("bank_charges", "Bankgebühr", 0, "amount"), _c("account_name", "Eingang auf", 0),
+                 _c("payment_mode", "Zahlart", 0), _c("reference_number", "Referenz", 0), _c("description", "Beschreibung", 0)),
+           sections=(Section("invoices", "Rechnungen", (
+               _c("invoice_number", "Nummer", 16), _c("total", "Gesamt", 16, "amount"),
+               _c("amount_applied", "Angerechnet", 16, "amount"), _c("balance", "Offen", 16, "amount"))), DOCUMENTS),
+           dates="date", order=("date", "D"), sorts=(("date", "Datum"),), party="customer_id", form="customerpayment",
+           deletable=True),
+    Module("creditnotes", "Gutschriften", "Gutschrift", "creditnotes", "creditnotes", "creditnote", "creditnote_id",
+           "creditnote_number",
+           (_c("date", "Datum", 10, "date"), _c("creditnote_number", "Nummer", 16), _c("customer_name", "Kunde", 30),
+            _c("reference_number", "Referenz", 16), _c("status", "Status", 12, "status"), _c("currency_code", "Whg", 4),
+            _c("total", "Gesamt", 16, "amount"), _c("balance", "Offen", 16, "amount")),
+           sections=(SALES_LINES, DOCUMENTS), params=ALL, dates="", pdf=True, attachment="attachment"),
+    Module("recurringinvoices", "Wiederkehrende Rechnungen", "Wiederkehrende Rechnung", "recurringinvoices",
+           "recurring_invoices", "recurring_invoice", "recurring_invoice_id", "recurrence_name",
+           (_c("recurrence_name", "Name", 28), _c("customer_name", "Kunde", 30), _c("recurrence_frequency", "Turnus", 10),
+            _c("next_invoice_date", "Nächste", 10, "date"), _c("status", "Status", 12, "status"),
+            _c("total", "Gesamt", 16, "amount")), sections=(SALES_LINES,)),
+    Module("customers", "Kunden", "Kunde", "contacts", "contacts", "contact", "contact_id", "contact_name",
+           (_c("contact_name", "Name", 34), _c("company_name", "Firma", 28), _c("email", "Mail", 28),
+            _c("phone", "Telefon", 18), _c("status", "Status", 9, "status"), _c("currency_code", "Whg", 4),
+            _c("outstanding_receivable_amount", "Offen", 16, "amount")),
+           head=(_c("contact_name", "Name", 0), _c("company_name", "Firma", 0), _c("email", "Mail", 0),
+                 _c("phone", "Telefon", 0), _c("mobile", "Mobil", 0), _c("website", "Internet", 0),
+                 _c("currency_code", "Währung", 0), _c("payment_terms_label", "Zahlungsziel", 0),
+                 _c("status", "Status", 0, "status"), _c("outstanding_receivable_amount", "Offen", 0, "amount"),
+                 _c("billing_address", "Anschrift", 0), _c("notes", "Notiz", 0)),
+           sections=(Section("contact_persons", "Ansprechpartner", (
+               _c("first_name", "Vorname", 18), _c("last_name", "Nachname", 20), _c("email", "Mail", 32),
+               _c("phone", "Telefon", 18))),
+               Section("custom_fields", "Zusatzfelder", (_c("label", "Feld", 24), _c("value", "Wert", 40)))),
+           params={"contact_type": "customer"}, filters=_status("All", "Active", "Inactive"),
+           where=lambda r: r.get("contact_type", "customer") == "customer",
+           sorts=(("contact_name", "Name"), ("outstanding_receivable_amount", "Offen"), ("created_time", "Angelegt")),
+           order=("contact_name", "A"), form="customer", deletable=True,
+           actions=(StatusAction("active", "Aktivieren", "active", {"status": "active"}, ("inactive",)),
+                    StatusAction("inactive", "Stilllegen", "inactive", {"status": "inactive"}, ("active",)))),
+    # --- purchases ---
+    Module("bills", "Eingangsrechnungen", "Eingangsrechnung", "bills", "bills", "bill", "bill_id", "bill_number",
+           (_c("date", "Datum", 10, "date"), _c("bill_number", "Nummer", 20), _c("vendor_name", "Lieferant", 30),
+            _c("reference_number", "Referenz", 14), _c("due_date", "Fällig", 10, "date"), _c("status", "Status", 12, "status"),
+            _c("currency_code", "Whg", 4), _c("total", "Gesamt", 16, "amount"), _c("balance", "Offen", 16, "amount")),
+           head=(_c("bill_number", "Nummer", 0), _c("vendor_name", "Lieferant", 0), _c("date", "Datum", 0, "date"),
+                 _c("due_date", "Fällig", 0, "date"), _c("status", "Status", 0, "status"),
+                 _c("reference_number", "Referenz", 0), _c("currency_code", "Währung", 0),
+                 _c("exchange_rate", "Kurs", 0, "rate"), _c("is_inclusive_tax", "Preise brutto", 0),
+                 _c("sub_total", "Netto", 0, "amount"), _c("tax_total", "Steuer", 0, "amount"),
+                 _c("total", "Gesamt", 0, "amount"), _c("balance", "Offen", 0, "amount"), _c("notes", "Notiz", 0)),
+           sections=(BILL_LINES, Section("payments", "Zahlungen", (
+               _c("date", "Datum", 10, "date"), _c("payment_mode", "Zahlart", 16),
+               _c("paid_through_account_name", "Bezahlt über", 32), _c("amount", "Betrag", 16, "amount"))), DOCUMENTS),
+           filters=_status("All", "Open", "Overdue", "PartiallyPaid", "Paid", "Void"), dates="date",
+           sorts=(("date", "Datum"), ("bill_number", "Nummer"), ("vendor_name", "Lieferant"), ("due_date", "Fällig"),
+                  ("total", "Gesamt"), ("balance", "Offen")),
+           order=("date", "D"), form="bill", attachment="attachment", deletable=True,
+           actions=(StatusAction("open", "Entwurf öffnen", "status/open", {"status": "open"}, ("draft", "void")),
+                    StatusAction("void", "Stornieren", "status/void", {"status": "void"}, ("open", "overdue")))),
+    Module("expenses", "Ausgaben", "Ausgabe", "expenses", "expenses", "expense", "expense_id", "reference_number",
+           (_c("date", "Datum", 10, "date"), _c("account_name", "Konto", 28), _c("vendor_name", "Lieferant", 22),
+            _c("reference_number", "Referenz", 18), _c("description", "Beschreibung", 30),
+            _c("paid_through_account_name", "Bezahlt über", 22), _c("currency_code", "Whg", 4),
+            _c("total", "Betrag", 16, "amount")),
+           head=(_c("date", "Datum", 0, "date"), _c("account_name", "Konto", 0), _c("vendor_name", "Lieferant", 0),
+                 _c("merchant_name", "Händler", 0), _c("paid_through_account_name", "Bezahlt über", 0),
+                 _c("payment_mode", "Zahlart", 0), _c("reference_number", "Referenz", 0),
+                 _c("currency_code", "Währung", 0), _c("exchange_rate", "Kurs", 0, "rate"),
+                 _c("is_inclusive_tax", "Betrag brutto", 0), _c("tax_name", "Steuer", 0),
+                 _c("tax_amount", "Steuerbetrag", 0, "amount"), _c("total", "Betrag", 0, "amount"),
+                 _c("status", "Status", 0, "status"), _c("description", "Beschreibung", 0)),
+           sections=(EXPENSE_LINES, DOCUMENTS), filters=_status("All", "Billable", "Nonbillable", "Reimbursed", "Invoiced"),
+           dates="date", dates_exclude_filter=True,
+           sorts=(("date", "Datum"), ("account_name", "Konto"), ("total", "Betrag"), ("reference_number", "Referenz")),
+           order=("date", "D"), form="expense", attachment="receipt", deletable=True),
+    Module("vendorpayments", "Zahlungsausgänge", "Zahlungsausgang", "vendorpayments", "vendorpayments", "vendorpayment",
+           "payment_id", "payment_number",
+           (_c("date", "Datum", 10, "date"), _c("payment_number", "Nummer", 14), _c("vendor_name", "Lieferant", 30),
+            _c("bill_numbers", "Eingangsrechnungen", 24), _c("reference_number", "Referenz", 18), _c("payment_mode", "Zahlart", 14),
+            _c("paid_through_account_name", "Bezahlt über", 24), _c("currency_code", "Whg", 4),
+            _c("amount", "Betrag", 16, "amount"), _c("balance", "Übrig", 14, "amount")),
+           head=(_c("payment_number", "Nummer", 0), _c("vendor_name", "Lieferant", 0), _c("date", "Datum", 0, "date"),
+                 _c("amount", "Betrag", 0, "amount"), _c("currency_code", "Währung", 0), _c("exchange_rate", "Kurs", 0, "rate"),
+                 _c("balance", "Nicht angerechnet", 0, "amount"), _c("paid_through_account_name", "Bezahlt über", 0),
+                 _c("payment_mode", "Zahlart", 0), _c("reference_number", "Referenz", 0), _c("description", "Beschreibung", 0)),
+           sections=(Section("bills", "Eingangsrechnungen", (
+               _c("bill_number", "Nummer", 20), _c("total", "Gesamt", 16, "amount"),
+               _c("amount_applied", "Angerechnet", 16, "amount"), _c("balance", "Offen", 16, "amount"))), DOCUMENTS),
+           dates="date", sorts=(("date", "Datum"), ("vendor_name", "Lieferant"), ("amount", "Betrag")), order=("date", "D"),
+           party="vendor_id", form="vendorpayment", attachment="attachment", deletable=True),
+    Module("vendors", "Lieferanten", "Lieferant", "contacts", "contacts", "contact", "contact_id", "contact_name",
+           (_c("contact_name", "Name", 34), _c("company_name", "Firma", 28), _c("email", "Mail", 28),
+            _c("phone", "Telefon", 18), _c("status", "Status", 9, "status"), _c("currency_code", "Whg", 4),
+            _c("outstanding_payable_amount", "Offen", 16, "amount")),
+           head=(_c("contact_name", "Name", 0), _c("company_name", "Firma", 0), _c("email", "Mail", 0),
+                 _c("phone", "Telefon", 0), _c("mobile", "Mobil", 0), _c("website", "Internet", 0),
+                 _c("currency_code", "Währung", 0), _c("payment_terms_label", "Zahlungsziel", 0),
+                 _c("status", "Status", 0, "status"), _c("outstanding_payable_amount", "Offen", 0, "amount"),
+                 _c("billing_address", "Anschrift", 0), _c("notes", "Notiz", 0)),
+           sections=(Section("contact_persons", "Ansprechpartner", (
+               _c("first_name", "Vorname", 18), _c("last_name", "Nachname", 20), _c("email", "Mail", 32),
+               _c("phone", "Telefon", 18))),
+               Section("custom_fields", "Zusatzfelder", (_c("label", "Feld", 24), _c("value", "Wert", 40))),
+               Section("bank_accounts", "Bankverbindung", (
+                   _c("bank_name", "Bank", 28), _c("account_number", "Kontonummer", 26),
+                   _c("beneficiary_name", "Kontoinhaber", 30), _c("routing_number", "SWIFT/Bankcode", 16)))),
+           params={"contact_type": "vendor"}, filters=_status("All", "Active", "Inactive"),
+           where=lambda r: r.get("contact_type", "vendor") == "vendor",
+           sorts=(("contact_name", "Name"), ("created_time", "Angelegt")), order=("contact_name", "A"),
+           form="vendor", deletable=True,
+           actions=(StatusAction("active", "Aktivieren", "active", {"status": "active"}, ("inactive",)),
+                    StatusAction("inactive", "Stilllegen", "inactive", {"status": "inactive"}, ("active",)))),
+    Module("vendorcredits", "Lieferantengutschriften", "Lieferantengutschrift", "vendorcredits", "vendor_credits",
+           "vendor_credit", "vendor_credit_id", "vendor_credit_number",
+           (_c("date", "Datum", 10, "date"), _c("vendor_credit_number", "Nummer", 18), _c("vendor_name", "Lieferant", 30),
+            _c("reference_number", "Referenz", 16), _c("status", "Status", 12, "status"), _c("currency_code", "Whg", 4),
+            _c("total", "Gesamt", 16, "amount"), _c("balance", "Offen", 16, "amount")), sections=(BILL_LINES, DOCUMENTS)),
+    Module("purchaseorders", "Bestellungen", "Bestellung", "purchaseorders", "purchaseorders", "purchaseorder",
+           "purchaseorder_id", "purchaseorder_number",
+           (_c("date", "Datum", 10, "date"), _c("purchaseorder_number", "Nummer", 18), _c("vendor_name", "Lieferant", 30),
+            _c("status", "Status", 12, "status"), _c("currency_code", "Whg", 4), _c("total", "Gesamt", 16, "amount")),
+           sections=(BILL_LINES, DOCUMENTS), attachment="attachment"),
+    Module("recurringbills", "Wiederkehrende Eingangsrechnungen", "Wiederkehrende Eingangsrechnung", "recurringbills",
+           "recurring_bills", "recurring_bill", "recurring_bill_id", "recurrence_name",
+           (_c("recurrence_name", "Name", 28), _c("vendor_name", "Lieferant", 30), _c("recurrence_frequency", "Turnus", 10),
+            _c("next_bill_date", "Nächste", 10, "date"), _c("status", "Status", 12, "status"),
+            _c("total", "Gesamt", 16, "amount")), sections=(BILL_LINES,)),
+    Module("recurringexpenses", "Wiederkehrende Ausgaben", "Wiederkehrende Ausgabe", "recurringexpenses",
+           "recurring_expenses", "recurring_expense", "recurring_expense_id", "recurrence_name",
+           (_c("recurrence_name", "Name", 28), _c("account_name", "Konto", 28), _c("recurrence_frequency", "Turnus", 10),
+            _c("next_expense_date", "Nächste", 10, "date"), _c("status", "Status", 12, "status"),
+            _c("total", "Betrag", 16, "amount"))),
+    # --- bank ---
+    Module("bankaccounts", "Bankkonten", "Bankkonto", "bankaccounts", "bankaccounts", "bankaccount", "account_id",
+           "account_name",
+           (_c("account_name", "Konto", 38), _c("account_code", "Code", 8), _c("account_type", "Art", 12),
+            _c("currency_code", "Whg", 4), _c("balance", "Saldo", 18, "amount"), _c("bcy_balance", "Saldo Basis", 18, "amount"),
+            _c("uncategorized_transactions", "Offen", 7)), params=ALL, search="", detail=False),
+    Module("banktransactions", "Bankbuchungen", "Bankbuchung", "banktransactions", "banktransactions", "banktransaction",
+           "transaction_id", "reference_number",
+           (_c("date", "Datum", 10, "date"), _c("account_name", "Konto", 28), _c("transaction_type", "Art", 18),
+            _c("payee", "Kontakt", 22), _c("description", "Beschreibung", 30), _c("reference_number", "Referenz", 16),
+            _c("status", "Status", 16, "status"), _c("debit_or_credit", "S/H", 7), _c("currency_code", "Whg", 4),
+            _c("amount", "Betrag", 16, "amount")),
+           filters=_status("All", "Uncategorized", "Categorized", "ManuallyAdded", "Matched", "Excluded"), dates="date",
+           sorts=(("date", "Datum"),), order=("date", "D"), form="transfer"),
+    # --- accounting ---
+    Module("journals", "Journale", "Journal", "journals", "journals", "journal", "journal_id", "entry_number",
+           (_c("journal_date", "Datum", 10, "date"), _c("entry_number", "Nummer", 10), _c("reference_number", "Referenz", 34),
+            _c("notes", "Notiz", 40), _c("status", "Status", 10, "status"), _c("total", "Betrag", 16, "amount")),
+           head=(_c("entry_number", "Nummer", 0), _c("journal_date", "Datum", 0, "date"), _c("reference_number", "Referenz", 0),
+                 _c("status", "Status", 0, "status"), _c("currency_code", "Währung", 0), _c("exchange_rate", "Kurs", 0, "rate"),
+                 _c("total", "Betrag", 0, "amount"), _c("notes", "Notiz", 0)),
+           sections=(JOURNAL_LINES, DOCUMENTS), dates="journal_date",
+           sorts=(("journal_date", "Datum"), ("entry_number", "Nummer"), ("reference_number", "Referenz"), ("total", "Betrag")),
+           order=("journal_date", "D"), form="journal", attachment="attachment", deletable=True),
+    Module("chartofaccounts", "Kontenplan", "Konto", "chartofaccounts", "chartofaccounts", "chart_of_account", "account_id",
+           "account_name",
+           (_c("account_code", "Code", 8), _c("account_name", "Konto", 42), _c("account_type", "Art", 24),
+            _c("parent_account_name", "Übergeordnet", 28), _c("currency_code", "Whg", 4), _c("is_active", "Aktiv", 6)),
+           filters=tuple((n, {"filter_by": f"AccountType.{v}"}) for n, v in (
+               ("Alle", "All"), ("Aktiv", "Active"), ("Inaktiv", "Inactive"), ("Vermögen", "Asset"),
+               ("Verbindlichkeiten", "Liability"), ("Eigenkapital", "Equity"), ("Ertrag", "Income"), ("Aufwand", "Expense"))),
+           sorts=(("account_name", "Name"), ("account_code", "Code"), ("account_type", "Art")), order=("account_name", "A")),
+    Module("taxes", "Steuersätze", "Steuersatz", "settings/taxes", "taxes", "tax", "tax_id", "tax_name",
+           (_c("tax_name", "Name", 30), _c("tax_percentage", "Prozent", 10, "rate"), _c("tax_type", "Art", 14),
+            _c("status", "Status", 10, "status")), search=""),
+    Module("currencies", "Währungen", "Währung", "settings/currencies", "currencies", "currency", "currency_id",
+           "currency_code",
+           (_c("currency_code", "Code", 6), _c("currency_name", "Name", 34), _c("exchange_rate", "Kurs", 16, "rate"),
+            _c("effective_date", "Gültig ab", 10, "date"), _c("is_base_currency", "Basis", 6)), search=""),
+    Module("fixedassets", "Anlagen", "Anlage", "fixedassets", "fixedassets", "fixedasset", "fixed_asset_id", "asset_name",
+           (_c("asset_number", "Nummer", 12), _c("asset_name", "Anlage", 34), _c("fixed_asset_type_name", "Art", 22),
+            _c("asset_purchase_date", "Gekauft", 10, "date"), _c("status", "Status", 12, "status"),
+            _c("asset_cost", "Anschaffung", 16, "amount"), _c("current_asset_value", "Buchwert", 16, "amount")), search=""),
+    # --- master data ---
+    Module("projects", "Projekte", "Projekt", "projects", "projects", "project", "project_id", "project_name",
+           (_c("project_name", "Projekt", 34), _c("customer_name", "Kunde", 30), _c("billing_type", "Abrechnung", 22),
+            _c("status", "Status", 10, "status"), _c("total_hours", "Stunden", 10), _c("rate", "Satz", 12, "amount")), params=ALL),
+    Module("items", "Artikel", "Artikel", "items", "items", "item", "item_id", "name",
+           (_c("name", "Name", 34), _c("description", "Beschreibung", 38), _c("unit", "Einheit", 8),
+            _c("status", "Status", 9, "status"), _c("rate", "Preis", 16, "amount")),
+           filters=_status("All", "Active", "Inactive"), sorts=(("name", "Name"), ("rate", "Preis")), order=("name", "A")),
+    Module("users", "Benutzer", "Benutzer", "users", "users", "user", "user_id", "name",
+           (_c("name", "Name", 30), _c("email", "Mail", 34), _c("user_role", "Rolle", 18), _c("status", "Status", 10, "status")),
+           filters=_status("All", "Active", "Inactive", "Invited"), search="",
+           actions=(StatusAction("active", "Aktivieren", "active", {"status": "active"}, ("inactive",),
+                                 "Der Benutzer kann sich danach mit seiner Rolle in Zoho anmelden."),
+                    # nobody locks out the user this program works with
+                    StatusAction("inactive", "Deaktivieren", "inactive", {"status": "inactive"}, ("active",),
+                                 "Der Benutzer kommt danach nicht mehr in diese Firma in Zoho.", "is_current_user"))),
+    # --- Zoho Expense ---
+    Module("ze_expenses", "Auslagen", "Auslage", "expenses", "expenses", "expense", "expense_id", "merchant_name",
+           (_c("date", "Datum", 10, "date"), _c("merchant_name", "Händler", 24), _c("category_name", "Kategorie", 24),
+            _c("payment_mode", "Zahlart", 14), _c("reference_number", "Referenz", 18), _c("report_name", "Bericht", 24),
+            _c("status", "Status", 12, "status"), _c("currency_code", "Whg", 4), _c("total", "Betrag", 16, "amount")),
+           head=(_c("date", "Datum", 0, "date"), _c("merchant_name", "Händler", 0), _c("category_name", "Kategorie", 0),
+                 _c("total", "Betrag", 0, "amount"), _c("currency_code", "Währung", 0), _c("exchange_rate", "Kurs", 0, "rate"),
+                 _c("payment_mode", "Zahlart", 0), _c("is_reimbursable", "Erstattungsfähig", 0),
+                 _c("reference_number", "Referenz", 0), _c("report_number", "Bericht", 0), _c("report_name", "Berichtsname", 0),
+                 _c("status", "Status", 0, "status"), _c("description", "Beschreibung", 0)),
+           sections=(Section("line_items", "Positionen", (
+               _c("category_name", "Kategorie", 28), _c("description", "Beschreibung", 38), _c("tax_name", "Steuer", 12),
+               _c("amount", "Betrag", 16, "amount"))), DOCUMENTS),
+           product="expense", dates="date", search="", form="ze_expense", attachment="documents"),
+    Module("ze_reports", "Expense-Berichte", "Expense-Bericht", "expensereports", "expense_reports", "expense_report",
+           "report_id", "report_name",
+           (_c("report_number", "Nummer", 14), _c("report_name", "Name", 34), _c("start_date", "Von", 10, "date"),
+            _c("end_date", "Bis", 10, "date"), _c("submitter_name", "Von wem", 20), _c("status", "Status", 12, "status"),
+            _c("currency_code", "Whg", 4), _c("total", "Gesamt", 16, "amount"),
+            _c("reimbursable_total", "Zu erstatten", 16, "amount")),
+           sections=(Section("expenses", "Auslagen", (
+               _c("date", "Datum", 10, "date"), _c("merchant_name", "Händler", 26), _c("category_name", "Kategorie", 26),
+               _c("payment_mode", "Zahlart", 14), _c("total", "Betrag", 16, "amount"))),),
+           product="expense", filters=_status("All", "Draft", "Submitted", "Approved", "Rejected", "Reimbursed"),
+           sorts=(("start_date", "Beginn"), ("report_number", "Nummer"), ("total", "Gesamt")), order=("start_date", "D")),
+    Module("ze_merchants", "Händler", "Händler", "merchants", "merchants", "merchant", "merchant_id", "merchant_name",
+           (_c("merchant_name", "Name", 50), _c("status", "Status", 10, "status")), product="expense", search="", detail=False),
+    Module("ze_categories", "Kategorien", "Kategorie", "expensecategories", "expense_accounts", "expense_account",
+           "category_id", "category_name",
+           (_c("category_name", "Name", 50), _c("status", "Status", 10, "status")), product="expense", search="", detail=False),
+    Module("ze_advances", "Vorschüsse", "Vorschuss", "advancepayments", "advances", "advance", "advance_payment_id",
+           "reference_number",
+           (_c("date", "Datum", 10, "date"), _c("user_name", "Wer", 24), _c("reference_number", "Referenz", 20),
+            _c("notes", "Notiz", 30), _c("status", "Status", 12, "status"), _c("currency_code", "Whg", 4),
+            _c("amount", "Betrag", 16, "amount"), _c("balance", "Übrig", 16, "amount")), product="expense", search="", detail=False),
+    Module("ze_trips", "Reisen", "Reise", "trips", "trips", "trip", "trip_id", "trip_number",
+           (_c("trip_number", "Nummer", 14), _c("trip_name", "Reise", 34), _c("start_date", "Von", 10, "date"),
+            _c("end_date", "Bis", 10, "date"), _c("status", "Status", 12, "status")), product="expense", search=""),
+)}
+
+# lists Zoho does not have: rows of several modules by date. "a|b" is a when it is there, else b
+JOINED: dict[str, Module] = {
+    "moneyout": Module(
+        "moneyout", "Geldausgänge", "Geldausgang", "", "", "", "", "",
+        (_c("date", "Datum", 10, "date"), _c("kind", "Art", 15), _c("vendor_name|merchant_name", "Empfänger", 28),
+         _c("account_name|bill_numbers", "Konto oder Rechnungen", 28), _c("reference_number|payment_number", "Referenz", 18),
+         _c("paid_through_account_name", "Bezahlt über", 22), _c("currency_code", "Whg", 4),
+         _c("total|amount", "Betrag", 16, "amount"), _c("description", "Beschreibung", 30)),
+        dates="date", sorts=(("date", "Datum"),), order=("date", "D"), parts=("expenses", "vendorpayments")),
+    "due": Module(
+        "due", "Fälligkeiten", "Fälligkeit", "", "", "", "", "",
+        (_c("due_date", "Fällig", 10, "date"), _c("days", "Tage", 14, "days"), _c("kind", "Art", 12),
+         _c("vendor_name|customer_name", "Kontakt", 34), _c("bill_number|invoice_number", "Nummer", 20),
+         _c("currency_code", "Whg", 4), _c("total", "Gesamt", 16, "amount"), _c("balance", "Offen", 16, "amount"),
+         _c("last_reminder_sent_date", "Erinnert", 10, "date")),
+        filters=(("Alles", {}), ("Zu zahlen", {"part": "bills"}), ("Zu erhalten", {"part": "invoices"})),
+        where=unpaid, dates="due_date", search="",
+        sorts=(("due_date", "Fällig"), ("vendor_name|customer_name", "Kontakt")), order=("due_date", "A"),
+        parts=("bills", "invoices"), labels=("Zu zahlen", "Zu erhalten"), whole=True),
+    "noreceipt": Module(
+        "noreceipt", "Fehlende Belege", "Fehlender Beleg", "", "", "", "", "",
+        (_c("date", "Datum", 10, "date"), _c("kind", "Art", 16), _c("vendor_name|merchant_name", "Empfänger", 28),
+         _c("account_name", "Konto", 26), _c("bill_number|reference_number", "Referenz", 18),
+         _c("currency_code", "Whg", 4), _c("total", "Betrag", 16, "amount"), _c("description", "Beschreibung", 30),
+         _c("paid_through_account_name", "Bezahlt über", 22)),
+        filters=(("Alles", {}), ("Ausgaben", {"part": "expenses"}), ("Eingangsrechnungen", {"part": "bills"})),
+        where=without_receipt, dates="date", search="",
+        sorts=(("date", "Datum"), ("account_name", "Konto"), ("vendor_name|merchant_name", "Empfänger")),
+        order=("date", "D"), parts=("expenses", "bills"), whole=True, months=12),
+}
+LISTS = {**MODULES, **JOINED}
+
+
+def parts_of(module: Module) -> list[Module]:
+    return [MODULES[key] for key in module.parts] or [module]
+
+
+def label_of(module: Module, row: dict) -> str:
+    """What a row of a joined list is called."""
+    part = module_of(module, row)
+    return module.labels[module.parts.index(part.key)] if module.labels else part.single
+
+
+def module_of(module: Module, row: dict) -> Module:
+    """The module a row of this list belongs to. In a joined list its id tells."""
+    return next((part for part in parts_of(module) if part.id_field in row), module)
+
+
+@dataclass(frozen=True)
+class Entry:
+    """A line in the menu. what: list:<module>, report:<key>, form:<key> or do:<action>."""
+    number: str
+    title: str = Text(read=many)
+    what: str
+    product: str = "books"
+
+
+def _numbered(group: int, entries: list[tuple[str, str]], product: str = "books") -> tuple[Entry, ...]:
+    return tuple(Entry(f"{group}.{i}", title, what, product) for i, (title, what) in enumerate(entries, 1))
+
+
+def _lists(*keys: str) -> list[tuple[str, str]]:
+    # vars: the text as written, whatever the language is when this is read
+    return [(vars(LISTS[k])["title"].replace("Wiederkehrende", "Wiederk."), f"list:{k}") for k in keys]
+
+
+MENU: tuple[tuple[str, tuple[Entry, ...]], ...] = (
+    ("1 Verkauf", _numbered(1, _lists("invoices", "estimates", "customerpayments", "creditnotes", "recurringinvoices",
+                                      "customers") + [("Kontoübersicht", "report:customeraccount"),
+                                                      ("Zahlungsverhalten", "report:payers")])),
+    ("2 Einkauf", _numbered(2, _lists("bills", "expenses", "vendorpayments", "vendors", "vendorcredits", "purchaseorders",
+                                      "recurringbills", "recurringexpenses", "moneyout", "noreceipt")
+                            + [("Kontoübersicht", "report:vendoraccount")])),
+    ("3 Bank", _numbered(3, [*_lists("bankaccounts", "banktransactions"), ("Umbuchung erfassen", "form:transfer"),
+                              *_lists("due"), ("Kontoauszug", "report:statement")])),
+    ("4 Buchhaltung", _numbered(4, _lists("journals", "chartofaccounts", "fixedassets", "taxes", "currencies"))),
+    ("5 Stammdaten", _numbered(5, _lists("projects", "items", "users"))),
+    ("6 Berichte", _numbered(6, [
+        ("Gewinn und Verlust", "report:profitandloss"), ("Bilanz", "report:balancesheet"),
+        ("Saldenliste", "report:trialbalance"), ("Kapitalfluss", "report:cashflow"),
+        ("Kontoblatt", "report:account"), ("Umsatz nach Kunden", "report:salesbycustomer"),
+        ("Steuerübersicht", "report:taxsummary"), ("GuV nach Monaten", "report:profitbymonth")])),
+    ("7 Expense", _numbered(7, _lists("ze_expenses", "ze_reports", "ze_merchants", "ze_categories", "ze_advances",
+                                      "ze_trips"), "expense")),
+    ("8 System", _numbered(8, [
+        ("Firma wechseln", "do:company"), ("Schreibmodus ein oder aus", "do:mode"), ("Buchungsprotokoll", "do:log"),
+        ("Verbindung prüfen", "do:check"), ("Hilfe", "do:help"),
+        ("Switch to English", "do:language")], "")),
+)
+
+
+def menu_for(products: tuple[str, ...]) -> tuple[tuple[str, tuple[Entry, ...]], ...]:
+    """The menu without what the company does not use."""
+    out = []
+    for title, entries in MENU:
+        kept = tuple(e for e in entries if not e.product or e.product in products)
+        if kept:
+            out.append((t(title), kept))
+    return tuple(out)
+
+
+# searched together by the global search
+GLOBAL_SEARCH = ("invoices", "bills", "expenses", "customers", "vendors", "journals", "customerpayments",
+                 "vendorpayments", "chartofaccounts")

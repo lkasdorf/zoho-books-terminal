@@ -1,0 +1,1747 @@
+"""The entry forms: their fields, their checks and the body each one sends to Zoho.
+
+A form only makes a Plan. Sending is the business of writes.py.
+"""
+
+from __future__ import annotations
+
+import calendar
+import re
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import date, timedelta
+from decimal import Decimal
+from pathlib import Path
+
+from .api import Request, Upload
+from .config import Company
+from .i18n import Text, seconds, t
+from .masters import OWN_FIELDS, Choice, Masters, own_name
+from .modules import MODULES, Module, StatusAction
+from .months import Month, move, strays
+from .values import (
+    InputError,
+    clean_path,
+    file_problem,
+    parse_date,
+    parse_mails,
+    parse_number,
+    round_half_up,
+    show,
+    show_amount,
+    show_date,
+    show_rate,
+    to_decimal,
+)
+from .writes import Plan, Search, Target, same_text
+
+ZERO = Decimal(0)
+
+
+# --- description of the forms -------------------------------------------------
+
+
+@dataclass(frozen=True)
+class FormField:
+    key: str
+    label: str = Text()
+    kind: str = "text"  # text, date, amount, number, rate, lookup, choice, days, file, tin, vrn, mails
+    required: bool = False
+    lookup: str = ""  # list in masters.py
+    choices: tuple[tuple[str, str], ...] = Text((), seconds)  # value and label
+    default: str = ""  # as typed: "h" for today
+    hint: str = Text("")
+
+    @property
+    def long(self) -> bool:
+        """A text that may have several lines."""
+        return self.kind == "text" and self.key in ("description", "notes", "terms")
+
+
+@dataclass(frozen=True)
+class FormSpec:
+    key: str
+    title: str = Text()
+    module: str
+    fields: tuple[FormField, ...]
+    lines: tuple[FormField, ...] = ()
+    line_title: str = Text("")
+    editable: bool = True  # an existing record can be changed with this form
+
+
+PAYMENT_MODES = tuple((m, m) for m in ("Bank Transfer", "Cash", "Credit Card", "M-Pesa", "Cheque", "Bank Remittance"))
+TAX_MODE = FormField(
+    "tax_mode",
+    "Preise sind",
+    "choice",
+    choices=(("gross", "brutto"), ("net", "netto")),
+    hint="Pflicht, sobald eine Zeile Steuer hat",
+)
+CURRENCY = FormField("currency", "Währung", "lookup", True, "currencies")
+RATE = FormField("exchange_rate", "Kurs", "rate", hint="Basiswährung je Einheit, bei Basiswährung leer")
+RECEIPT = FormField("receipt", "Beleg", "file", hint="Pfad der Datei, wird nach der Buchung angehängt")
+CONTACT = (
+    FormField("contact_name", "Name", required=True),
+    FormField("company_name", "Firma"),
+    CURRENCY,
+    FormField("first_name", "Vorname"),
+    FormField("last_name", "Nachname"),
+    FormField("email", "Mail"),
+    FormField("phone", "Telefon"),
+    FormField("website", "Internet"),
+    FormField("address", "Straße"),
+    FormField("city", "Ort"),
+    FormField("country", "Land"),
+    FormField("notes", "Notiz"),
+)
+# Zoho keeps a bank account apart from the contact, so it is booked as a step of its own
+BANK = (
+    FormField("bank_name", "Bank"),
+    FormField("account_number", "Kontonummer", hint="wird nach dem Lieferanten gebucht, mit eigener Vorschau"),
+    FormField("beneficiary_name", "Kontoinhaber"),
+    FormField("routing_number", "SWIFT/Bankcode"),
+)
+BANK_KEYS = tuple(f.key for f in BANK)
+TAX_NUMBERS = (
+    FormField("tin", "TIN", "tin", hint="9 Ziffern"),
+    FormField("vrn", "VRN", "vrn", hint="8 Ziffern und Buchstabe"),
+    FormField("tax_number", "Tax Number", hint="Steuernummer in freier Form, zum Beispiel aus dem Ausland"),
+)
+CUSTOMER = (*CONTACT[:3], *TAX_NUMBERS, *CONTACT[3:])
+VENDOR = (
+    *CONTACT[:3],
+    *TAX_NUMBERS,
+    FormField("payment_terms", "Zahlungsziel", "days", hint="Tage, 0 = sofort fällig"),
+    *CONTACT[3:],
+    *BANK,
+)
+
+FORMS: dict[str, FormSpec] = {
+    f.key: f
+    for f in (
+        FormSpec("customer", "Kunde", "customers", CUSTOMER),
+        FormSpec("vendor", "Lieferant", "vendors", VENDOR),
+        FormSpec(
+            "expense",
+            "Ausgabe",
+            "expenses",
+            (
+                FormField("date", "Datum", "date", True, default="h"),
+                FormField("paid_through", "Bezahlt über", "lookup", True, "money"),
+                FormField("vendor", "Lieferant", "lookup", lookup="vendors"),
+                FormField("payment_mode", "Zahlart", "choice", choices=PAYMENT_MODES),
+                CURRENCY,
+                RATE,
+                TAX_MODE,
+                FormField("reference_number", "Referenz"),
+                FormField("description", "Beschreibung"),
+            ),
+            (
+                FormField("account", "Konto", "lookup", True, "accounts"),
+                FormField("amount", "Betrag", "amount", True),
+                FormField("tax", "Steuer", "lookup", lookup="taxes"),
+                FormField("description", "Text"),
+            ),
+            "Positionen",
+        ),
+        FormSpec(
+            "bill",
+            "Eingangsrechnung",
+            "bills",
+            (
+                FormField("vendor", "Lieferant", "lookup", True, "vendors"),
+                FormField("bill_number", "Nummer", required=True),
+                FormField("date", "Datum", "date", True, default="h"),
+                FormField("due_date", "Fällig", "date", hint="leer: sofort"),
+                CURRENCY,
+                RATE,
+                TAX_MODE,
+                FormField("reference_number", "Referenz"),
+                FormField("notes", "Notiz"),
+                RECEIPT,
+            ),
+            (
+                FormField("account", "Konto", "lookup", True, "accounts"),
+                FormField("description", "Text"),
+                FormField("quantity", "Menge", "number", True, default="1"),
+                FormField("rate", "Preis", "number", True),
+                FormField("tax", "Steuer", "lookup", lookup="taxes"),
+            ),
+            "Positionen",
+        ),
+        FormSpec(
+            "vendorpayment",
+            "Zahlungsausgang",
+            "vendorpayments",
+            (
+                FormField("vendor", "Lieferant", "lookup", True, "vendors"),
+                FormField("date", "Datum", "date", True, default="h"),
+                FormField("paid_through", "Bezahlt über", "lookup", True, "money"),
+                FormField("payment_mode", "Zahlart", "choice", True, choices=PAYMENT_MODES),
+                FormField("amount", "Betrag", "amount", hint="leer: Summe der Rechnungen"),
+                CURRENCY,
+                RATE,
+                FormField("reference_number", "Referenz"),
+                FormField("description", "Beschreibung"),
+            ),
+            (
+                FormField("bill", "Eingangsrechnung", "lookup", True, "open_bills"),
+                FormField("amount_applied", "Angerechnet", "amount", hint="leer: offener Betrag"),
+            ),
+            "Eingangsrechnungen",
+            False,
+        ),
+        FormSpec(
+            "invoice",
+            "Rechnung",
+            "invoices",
+            (
+                FormField("customer", "Kunde", "lookup", True, "customers"),
+                FormField("invoice_number", "Nummer", hint="leer: Zoho vergibt sie"),
+                FormField("date", "Datum", "date", True, default="h"),
+                FormField("due_date", "Fällig", "date", hint="leer: sofort"),
+                CURRENCY,
+                RATE,
+                TAX_MODE,
+                FormField("reference_number", "Referenz"),
+                FormField("subject_content", "Betreff"),
+                FormField("notes", "Notiz"),
+                FormField("terms", "Bedingungen"),
+            ),
+            (
+                FormField("item", "Artikel", "lookup", lookup="items"),
+                FormField("name", "Bezeichnung"),
+                FormField("description", "Text"),
+                FormField("quantity", "Menge", "number", True, default="1"),
+                FormField("rate", "Preis", "number", True),
+                FormField("account", "Konto", "lookup", lookup="accounts"),
+                FormField("project", "Projekt", "lookup", lookup="projects"),
+                FormField("tax", "Steuer", "lookup", lookup="taxes"),
+            ),
+            "Positionen",
+        ),
+        FormSpec(
+            "customerpayment",
+            "Zahlungseingang",
+            "customerpayments",
+            (
+                FormField("customer", "Kunde", "lookup", True, "customers"),
+                FormField("date", "Datum", "date", True, default="h"),
+                FormField("account", "Eingang auf", "lookup", True, "money"),
+                FormField("payment_mode", "Zahlart", "choice", True, choices=PAYMENT_MODES, default="Bank Transfer"),
+                FormField("amount", "Betrag", "amount", hint="leer: Summe der Rechnungen"),
+                CURRENCY,
+                RATE,
+                FormField("bank_charges", "Bankgebühr", "amount"),
+                FormField("reference_number", "Referenz"),
+                FormField("description", "Beschreibung"),
+            ),
+            (
+                FormField("invoice", "Rechnung", "lookup", True, "open_invoices"),
+                FormField("amount_applied", "Angerechnet", "amount", hint="leer: offener Betrag"),
+            ),
+            "Rechnungen",
+            False,
+        ),
+        FormSpec(
+            "journal",
+            "Journal",
+            "journals",
+            (
+                FormField("date", "Datum", "date", True, default="h"),
+                FormField("reference_number", "Referenz", required=True),
+                CURRENCY,
+                RATE,
+                FormField("notes", "Notiz", required=True),
+            ),
+            (
+                FormField("account", "Konto", "lookup", True, "accounts"),
+                FormField("side", "Soll/Haben", "choice", True, choices=(("debit", "Soll"), ("credit", "Haben"))),
+                FormField("amount", "Betrag", "amount", True),
+                FormField("description", "Text"),
+            ),
+            "Buchungszeilen",
+        ),
+        FormSpec(
+            "transfer",
+            "Umbuchung",
+            "banktransactions",
+            (
+                FormField("date", "Datum", "date", True, default="h"),
+                FormField("from_account", "Von Konto", "lookup", True, "money"),
+                FormField("to_account", "Nach Konto", "lookup", True, "money"),
+                FormField("amount", "Betrag", "amount", True),
+                CURRENCY,
+                RATE,
+                FormField("reference_number", "Referenz"),
+                FormField("description", "Beschreibung"),
+            ),
+            editable=False,
+        ),
+        FormSpec(
+            "ze_expense",
+            "Auslage",
+            "ze_expenses",
+            (
+                FormField("date", "Datum", "date", True, default="h"),
+                FormField("report", "Bericht (Entwurf)", "lookup", True, "draft_reports"),
+                FormField("merchant", "Händler", "lookup", True, "merchants"),
+                FormField("payment_mode", "Zahlart", "choice", True, choices=PAYMENT_MODES),
+                TAX_MODE,
+                FormField("reference_number", "Referenz"),
+                FormField("control_number", "Kontrollnummer", hint="Feld Control Number, von der EFD-Quittung"),
+            ),
+            (
+                FormField("category", "Kategorie", "lookup", True, "categories"),
+                FormField("amount", "Betrag", "amount", True),
+                FormField("tax", "Steuer", "lookup", lookup="ze_taxes"),
+                FormField("description", "Text"),
+            ),
+            "Positionen",
+            False,
+        ),
+    )
+}
+
+
+# --- typed text to value and back ----------------------------------------------
+
+
+def read_field(spec: FormField, text: str, masters: Masters, values: dict | None = None):
+    """The value behind what was typed; None for an empty field."""
+    text = text.strip()
+    if not text:
+        return None
+    if spec.kind == "date":
+        return parse_date(text)
+    if spec.kind == "amount":
+        return round_half_up(parse_number(text))
+    if spec.kind in ("number", "rate"):
+        return parse_number(text)
+    if spec.kind == "days":
+        days = parse_number(text)
+        if days < 0 or days != days.to_integral_value():
+            raise InputError(t("{}: bitte ganze Tage eingeben, 0 = sofort fällig", spec.label))
+        return days
+    if spec.kind == "lookup":
+        return masters.find(spec.lookup, text, values)
+    if spec.kind == "choice":
+        hits = [value for value, label in spec.choices if label.casefold() == text.casefold()]
+        hits = hits or [value for value, label in spec.choices if label.casefold().startswith(text.casefold())]
+        if len(hits) != 1:
+            raise InputError(t("{}: möglich sind ", spec.label) + ", ".join(label for _, label in spec.choices))
+        return hits[0]
+    if spec.kind in ("tin", "vrn"):
+        return _tax_number(spec.kind, text)
+    if spec.kind == "mails":
+        return parse_mails(text)
+    if spec.kind == "file":
+        if problem := file_problem(text):
+            raise InputError(f"{spec.label}: {problem}")
+        return clean_path(text)
+    return text
+
+
+def _tax_number(kind: str, text: str) -> str:
+    """TIN or VRN as Zoho keeps them: without spaces and dashes."""
+    plain = re.sub(r"[\s\-./]", "", text).upper()
+    if kind == "tin" and not re.fullmatch(r"[0-9]{9}", plain):
+        raise InputError(t("Eine TIN hat 9 Ziffern"))
+    if kind == "vrn" and not re.fullmatch(r"[0-9]{8}[A-Z]?", plain):
+        raise InputError(t("Eine VRN hat 8 Ziffern und einen Buchstaben"))
+    return plain
+
+
+def write_field(spec: FormField, value) -> str:
+    """The value as it stands in the form."""
+    if value is None or value == "":
+        return ""
+    if isinstance(value, Choice):
+        return value.label
+    if spec.kind == "date":
+        return show_date(value)
+    if spec.kind == "amount":
+        return show_amount(value)
+    if spec.kind in ("number", "rate"):
+        return show_rate(value)
+    if spec.kind == "days":
+        return str(int(value))
+    if spec.kind == "choice":
+        return dict(spec.choices).get(value, str(value))
+    if spec.kind == "mails":
+        return ", ".join(value)
+    return str(value)
+
+
+def follow_up(form: FormSpec, key: str, values: dict, masters: Masters) -> dict:
+    """Fields that a choice fills in, only where the person has not entered anything."""
+    chosen, out = values.get(key), {}
+    if form.key in ("bill", "invoice") and key in ("vendor", "customer", "date") and not values.get("due_date"):
+        if due := _due_by_terms(values):
+            out["due_date"] = due
+    if not isinstance(chosen, Choice):
+        return out
+    if key in ("vendor", "customer", "paid_through", "account", "from_account") and not values.get("currency"):
+        currency = masters.by_id("currencies", chosen.data.get("currency_id"), chosen.data.get("currency_code") or "")
+        if currency and (key in ("vendor", "customer", "from_account") or form.key == "expense"):
+            out["currency"] = currency
+    currency = out.get("currency") or (chosen if key == "currency" else None)
+    if currency and any(f.key == "exchange_rate" for f in form.fields) and not values.get("exchange_rate"):
+        rate = to_decimal(currency.data.get("exchange_rate"))
+        if rate and not currency.data.get("is_base_currency"):
+            out["exchange_rate"] = rate
+    if key == "bill" and not values.get("amount_applied"):
+        out["amount_applied"] = to_decimal(chosen.data.get("balance"))
+    if key == "invoice" and not values.get("amount_applied"):
+        out["amount_applied"] = to_decimal(chosen.data.get("balance"))
+    if key == "item":
+        for field_key in ("name", "description"):
+            if not values.get(field_key) and chosen.data.get(field_key):
+                out[field_key] = chosen.data[field_key]
+        if not values.get("rate") and to_decimal(chosen.data.get("rate")):
+            out["rate"] = to_decimal(chosen.data["rate"])
+    return out
+
+
+def _due_by_terms(values: dict) -> date | None:
+    """The due date the payment terms lead to: those of the last invoice, else those of the contact."""
+    party, day = values.get("vendor") or values.get("customer"), values.get("date")
+    terms = values.get("_terms")
+    if terms is None and isinstance(party, Choice):
+        terms = to_decimal(party.data.get("payment_terms"))
+    if terms is None or not day:
+        return None
+    if terms == -2:  # Zoho's number for "Due end of the month"
+        return day.replace(day=calendar.monthrange(day.year, day.month)[1])
+    return day + timedelta(days=int(terms)) if terms >= 0 else None
+
+
+# --- from a record to a form ----------------------------------------------------
+
+
+def no_change(form: FormSpec) -> str:
+    """Why a record of this form cannot be changed here, and what to do instead."""
+    way = t("löschen und neu erfassen") if MODULES[form.module].deletable else t("bitte in Zoho selbst ändern")
+    return t("{} lässt sich hier nicht ändern: {}", form.title, way)
+
+
+TEXTS = ("subject_content", "notes", "terms")  # what a new invoice may repeat, open to change in the form
+
+
+def load(form: FormSpec, record: dict, masters: Masters, copy: bool = False) -> tuple[dict, list[dict]]:
+    """Form values of an existing record. Every line keeps its original under "_line"."""
+    if form.key == "transfer" and record.get("transaction_type") != "transfer_fund":
+        raise InputError(t("Kopieren geht hier nur bei Umbuchungen"))
+    look = masters.by_id
+    values: dict = {"currency": look("currencies", record.get("currency_id"), record.get("currency_code") or "")}
+    rate = to_decimal(record.get("exchange_rate"))
+    if rate and values["currency"] and not values["currency"].data.get("is_base_currency"):
+        values["exchange_rate"] = rate
+    for spec in form.fields:
+        if spec.kind == "text" and record.get(spec.key):
+            values[spec.key] = str(record[spec.key])
+        if spec.kind == "date" and record.get(spec.key):
+            values[spec.key] = date.fromisoformat(record[spec.key][:10])
+        if spec.kind == "amount" and to_decimal(record.get(spec.key)):
+            values[spec.key] = to_decimal(record[spec.key])
+    lines: list[dict] = []
+    rows = record.get("line_items") or []
+    if form.key in ("customer", "vendor"):
+        address = record.get("billing_address") or {}
+        person = next((p for p in record.get("contact_persons") or [] if p.get("is_primary_contact")), {})
+        for key in ("first_name", "last_name", "email", "phone"):
+            values[key] = person.get(key) or values.get(key) or ""
+        values.update(
+            address=address.get("address") or "", city=address.get("city") or "", country=address.get("country") or ""
+        )
+        for key in OWN_FIELDS:
+            values[key] = str((_own_field(record, key) or {}).get("value") or "")
+        terms = to_decimal(record.get("payment_terms"))
+        if terms is not None and terms >= 0:  # Zoho uses negative numbers for "end of the month" and the like
+            values["payment_terms"] = terms
+        account = _bank_account(record)
+        values.update({key: str(account.get(key) or "") for key in BANK_KEYS})
+    elif form.key == "journal":
+        values["date"] = date.fromisoformat(record["journal_date"][:10])
+        lines = [
+            {
+                "account": look("accounts", r.get("account_id"), r.get("account_name") or ""),
+                "side": r.get("debit_or_credit"),
+                "amount": to_decimal(r.get("amount")),
+                "description": r.get("description") or "",
+                "_line": r,
+            }
+            for r in rows
+        ]
+    elif form.key == "transfer":
+        values["from_account"] = look("money", record.get("from_account_id"), record.get("from_account_name") or "")
+        values["to_account"] = look("money", record.get("to_account_id"), record.get("to_account_name") or "")
+    elif form.key == "ze_expense":
+        values["merchant"] = look("merchants", record.get("merchant_id"), record.get("merchant_name") or "")
+        values["payment_mode"] = record.get("payment_mode") or None
+        lines = [
+            {
+                "category": look("categories", r.get("category_id"), r.get("category_name") or ""),
+                "amount": to_decimal(r.get("amount")),
+                "tax": look("ze_taxes", r.get("tax_id"), r.get("tax_name") or ""),
+                "description": r.get("description") or "",
+                "_line": r,
+            }
+            for r in rows
+        ]
+    else:
+        for party, kind in (("vendor", "vendors"), ("customer", "customers")):
+            if any(f.key == party for f in form.fields):
+                values[party] = look(kind, record.get(f"{party}_id"), record.get(f"{party}_name") or "")
+        values["paid_through"] = look(
+            "money", record.get("paid_through_account_id"), record.get("paid_through_account_name") or ""
+        )
+        values["payment_mode"] = record.get("payment_mode") or None
+        for r in rows:
+            line = {
+                "account": look("accounts", r.get("account_id"), r.get("account_name") or ""),
+                "tax": look("taxes", r.get("tax_id"), r.get("tax_name") or ""),
+                "name": r.get("name") or "",
+                "item": look("items", r.get("item_id"), r.get("name") or "") if form.key == "invoice" else None,
+                **(
+                    {"project": look("projects", r.get("project_id"), r.get("project_name") or "")}
+                    if form.key == "invoice"
+                    else {}
+                ),
+                "description": r.get("description") or "",
+                "amount": to_decimal(r.get("amount")),
+                "quantity": to_decimal(r.get("quantity")),
+                "rate": to_decimal(r.get("rate")),
+                "_line": r,
+            }
+            lines.append(line)
+    if any(f.key == "tax_mode" for f in form.fields):
+        values["tax_mode"] = "gross" if record.get("is_inclusive_tax") else "net"
+    if copy:
+        for line in lines:
+            old = line.pop("_line", None) or {}
+            if form.key == "invoice" and (kept := {k: old[k] for k in ("tags", "unit") if old.get(k)}):
+                line["_line"] = kept  # Zoho can demand tags; hours and expenses were billed with the old one
+        numbers = ("bill_number", "invoice_number", "reference_number", "control_number")
+        for key in (*numbers, *OWN_FIELDS, *BANK_KEYS):
+            values.pop(key, None)
+        if "date" in values:
+            values["date"] = date.today()
+        values.pop("due_date", None)
+    known = {f.key for f in form.fields}
+    return {k: v for k, v in values.items() if k in known and v not in (None, "")}, lines
+
+
+# --- from a form to a plan ------------------------------------------------------
+
+
+def template(form: FormSpec, records: list[dict], masters: Masters) -> tuple[dict, list[dict]]:
+    """What a new record takes over from the last ones of the same contact, the newest first.
+
+    Prices stay out, so that an old amount can never be booked by oversight. The rate is of its day.
+    """
+    values, lines = load(form, records[0], masters, copy=True)
+    known = {f.key for f in form.lines} - {"rate"} | {"_line"}
+    head = {k: values[k] for k in ("currency", "tax_mode") if k in values}
+    if form.key == "invoice":
+        head |= {k: values[k] for k in TEXTS if k in values}
+        head |= {"_terms": to_decimal(records[0].get("payment_terms")), "_standing": _standing(records)}
+    return head, [{k: v for k, v in line.items() if k in known} for line in lines]
+
+
+def for_month(record: dict, month: Month, masters: Masters, code: str) -> tuple[dict, list[dict]]:
+    """A journal once more for another month: date and texts move there, the amounts stay to be checked.
+
+    `code` is the language of the month names in these books.
+    """
+    day = date.fromisoformat(record["journal_date"][:10])
+    was = Month.of(day)
+    values, lines = load(FORMS["journal"], record, masters)
+    values["date"] = month.day_like(day)
+    for key in ("reference_number", "notes"):
+        if values.get(key):
+            values[key] = move(values[key], was, month, code)
+    if values.pop("exchange_rate", None):  # that was the rate of its day
+        rate = to_decimal(values["currency"].data.get("exchange_rate"))
+        values |= {"exchange_rate": rate} if rate else {}
+    for line in lines:
+        old = line["_line"]
+        line["description"] = move(line["description"], was, month, code)
+        kept = ("customer_id", "customer_name", "project_id", "tags", "amount")
+        line["_line"] = {k: old[k] for k in kept if k in old}
+    rows = record.get("line_items") or []
+    values["_source"] = {
+        "id": str(record["journal_id"]),
+        "name": t("Journal {} vom {}", record.get("entry_number"), show_date(day)),
+        "month": was,
+        "reference": record.get("reference_number") or "",
+        "left_out": [
+            *(str(f.get("label") or "") for f in record.get("custom_fields") or [] if f.get("value")),
+            *(t("Steuer in Zeile {}", n) for n, row in enumerate(rows, 1) if row.get("tax_id")),
+        ],
+    }
+    return values, lines
+
+
+def _from_month(form: FormSpec, values: dict, lines: list[dict]) -> list[str]:
+    """What to check in a journal made from one of another month."""
+    source = values.get("_source")
+    if not source:
+        return []
+    notes, month, was = [], Month.of(values["date"]), source["month"]
+    if month > Month.of(date.today()):
+        notes.append(t("{} hat noch nicht begonnen", month.title))
+    if same_text(values.get("reference_number"), source["reference"]):
+        notes.append(t("Referenz wie in {}", source["name"]))
+    same = [n for n, ln in enumerate(lines, 1) if to_decimal((ln.get("_line") or {}).get("amount")) == ln["amount"]]
+    if len(same) == len(lines):
+        notes.append(t("Alle Beträge wie in {}", source["name"]))
+    elif same:
+        notes.append(t("Beträge wie in {}: Zeile {}", source["name"], ", ".join(map(str, same))))
+    named = [f.label for f in form.fields if f.kind == "text" and strays(values.get(f.key) or "", month, was)]
+    for number, line in enumerate(lines, 1):
+        if strays(line.get("description") or "", month, was):
+            named.append(t("Text in Zeile {}", number))
+    if named:
+        notes.append(t("Nennt noch einen anderen Monat: {}", ", ".join(named)))
+    if source["left_out"]:
+        notes.append(t("Nicht übernommen: {}", ", ".join(source["left_out"])))
+    return notes
+
+
+def _standing(records: list[dict]) -> dict:
+    """What the form does not show, and what it shows but was new on each of the last two invoices.
+
+    Own fields go along only if both agree on them. The rest belongs to one invoice, like the number of a
+    fiscal receipt.
+    """
+    last, before = records[0], records[1] if len(records) > 1 else {}
+    rows, earlier_rows = last.get("line_items") or [], before.get("line_items") or []
+    descriptions, quantities = (
+        {str(r.get(key) or "") for r in rows} - {str(r.get(key) or "") for r in earlier_rows} - {""}
+        for key in ("description", "quantity")
+    )
+    earlier = {f.get("customfield_id"): f.get("value") for f in before.get("custom_fields") or []}
+    own = [f for f in last.get("custom_fields") or [] if f.get("customfield_id") and f.get("value") not in (None, "")]
+    return {
+        "number": last.get("invoice_number") or "",
+        "alone": not before,
+        "texts": {k: str(last[k]) for k in TEXTS if last.get(k) and last[k] != before.get(k)},
+        "descriptions": descriptions,
+        "quantities": {to_decimal(q) for q in quantities} - {Decimal(1)},
+        "hours": any(r.get("time_entry_ids") for r in rows),
+        "template_id": last.get("template_id") or "",
+        "template_name": last.get("template_name") or "",
+        "custom_fields": [f for f in own if earlier.get(f["customfield_id"]) == f["value"]],
+        "left_out": [
+            str(f.get("label") or f["customfield_id"]) for f in own if earlier.get(f["customfield_id"]) != f["value"]
+        ],
+    }
+
+
+def _from_last(form: FormSpec, values: dict, lines: list[dict]) -> tuple[dict, dict, list[tuple[str, str]], list[str]]:
+    """Of the last invoices: what goes along, what must be read back, how the preview shows it, what to check."""
+    was = values.get("_standing")
+    if not was:
+        return {}, {}, [], []
+    body = {"template_id": was["template_id"]} if was["template_id"] else {}
+    expect: dict = {}
+    if fields := _custom_fields(was):
+        body["custom_fields"] = fields
+        labels = {str(f["customfield_id"]): str(f.get("label") or f["customfield_id"]) for f in was["custom_fields"]}
+
+        def stored(found) -> str:
+            have = {str(f.get("customfield_id")): str(f.get("value") or "") for f in found or []}
+            gone = [f for f in fields if have.get(str(f["customfield_id"])) != str(f["value"])]
+            return ", ".join(
+                t(
+                    "{} {} erwartet, {} gefunden",
+                    labels[str(f["customfield_id"])],
+                    f["value"],
+                    have.get(str(f["customfield_id"])) or t("leer"),
+                )
+                for f in gone
+            )
+
+        expect["custom_fields"] = stored
+    shown = [(str(f.get("label") or f["customfield_id"]), str(f["value"])) for f in was["custom_fields"]]
+    if was["template_id"]:
+        shown.append((t("PDF-Vorlage"), was["template_name"] or was["template_id"]))
+    same = [f.label for f in form.fields if f.key in was["texts"] and values.get(f.key) == was["texts"][f.key]]
+    for number, line in enumerate(lines, 1):
+        if line.get("description") in was["descriptions"]:
+            same.append(t("Text in Zeile {}", number))
+        if line.get("quantity") in was["quantities"]:
+            same.append(t("Menge in Zeile {}", number))
+    notes = []
+    if same:
+        names = ", ".join(same)
+        notes.append(
+            t("Steht noch wie in {}: {}", was["number"], names)
+            if was["alone"]
+            else t("Steht noch wie in {}, war dort aber neu: {}", was["number"], names)
+        )
+    if was["left_out"]:
+        names = ", ".join(was["left_out"])
+        notes.append(
+            t("Nicht übernommen, es gibt nur eine Rechnung zum Vergleich: {}", names)
+            if was["alone"]
+            else t("Nicht übernommen, weil es sich zuletzt geändert hat: {}", names)
+        )
+    if was["hours"]:
+        notes.append(
+            t("{} rechnete erfasste Zeiten ab. Diese hier tut das nicht, das geht nur in Zoho.", was["number"])
+        )
+    return body, expect, shown, notes
+
+
+def _need(form: FormSpec, values: dict, lines: list[dict]) -> None:
+    for spec in form.fields:
+        if spec.required and values.get(spec.key) in (None, "", ()):
+            raise InputError(t("{} fehlt", spec.label))
+    for number, line in enumerate(lines, 1):
+        for spec in form.lines:
+            if spec.required and line.get(spec.key) in (None, ""):
+                raise InputError(t("Zeile {}: {} fehlt", number, spec.label))
+
+
+def _num(value: Decimal) -> int | float:
+    """A JSON number. Amounts of money stay exact in a float up to 15 digits."""
+    if len(value.normalize().as_tuple().digits) > 15:
+        raise InputError(t("{} hat zu viele Stellen", value))
+    return int(value) if value == value.to_integral_value() else float(value)
+
+
+def _clean(body: dict) -> dict:
+    return {k: v for k, v in body.items() if v is not None}
+
+
+def _money(values: dict, masters: Masters) -> tuple[Choice, Decimal]:
+    """Currency and rate. A foreign currency without a rate is refused, Zoho would take its own."""
+    currency: Choice = values["currency"]
+    if currency.id == masters.base_currency().id:
+        return currency, Decimal(1)
+    rate = values.get("exchange_rate")
+    if not rate or rate <= 0:
+        raise InputError(t("Kurs für {} fehlt", currency.label))
+    return currency, rate
+
+
+def _taxes(values: dict, lines: list[dict], amounts: list[Decimal]) -> tuple[bool, Decimal, Decimal, Decimal]:
+    """Gross or net, then net, tax and gross of the document."""
+    if any(line.get("tax") for line in lines) and not values.get("tax_mode"):
+        raise InputError(t("Preise sind brutto oder netto? Bei Zeilen mit Steuer ist die Angabe Pflicht"))
+    gross = values.get("tax_mode") == "gross"
+    tax = ZERO
+    for line, amount in zip(lines, amounts, strict=True):
+        percent = to_decimal(line["tax"].data.get("tax_percentage")) if line.get("tax") else ZERO
+        percent = percent or ZERO
+        tax += round_half_up(amount * percent / (100 + percent) if gross else amount * percent / 100)
+    total = sum(amounts, ZERO)
+    return (gross, total - tax, tax, total) if gross else (gross, total, tax, total + tax)
+
+
+def _expected_sum(gross: bool, tax: Decimal, net: Decimal, total: Decimal) -> dict:
+    """What can be known for sure. With net prices the tax is Zoho's rounding, so the net sum is compared."""
+    return {"total": total} if gross or not tax else {"sub_total": net}
+
+
+def _custom_fields(record: dict) -> list[dict] | None:
+    rows = [
+        {"customfield_id": f["customfield_id"], "value": f.get("value")}
+        for f in record.get("custom_fields") or []
+        if f.get("customfield_id") and f.get("value") not in (None, "")
+    ]
+    return rows or None
+
+
+def _own_field(record: dict | None, name: str) -> dict | None:
+    """The custom field called TIN, VRN or Tax Number, "TIN No" counts too."""
+    rows = (record or {}).get("custom_fields") or []
+    return next((f for f in rows if own_name(f.get("label")) == name and f.get("customfield_id")), None)
+
+
+def _bank_account(record: dict | None) -> dict:
+    """The first bank account of a contact; more than one is left alone."""
+    return next(iter((record or {}).get("bank_accounts") or []), {})
+
+
+def _tags(line: dict) -> list[dict] | None:
+    rows = [
+        {"tag_id": t["tag_id"], "tag_option_id": t["tag_option_id"]}
+        for t in line.get("tags") or []
+        if t.get("tag_id") and t.get("tag_option_id")
+    ]
+    return rows or None
+
+
+def _keep(record: dict | None, *keys: str) -> dict:
+    """Fields a form does not show. A change replaces the record, so they go back as they are."""
+    record = record or {}
+    out = {k: record[k] for k in keys if record.get(k) not in (None, "", [], {})}
+    if record and (fields := _custom_fields(record)):
+        out["custom_fields"] = fields
+    return out
+
+
+def _keep_line(line: dict, *keys: str) -> dict:
+    old = line.get("_line") or {}
+    out = {k: old[k] for k in keys if old.get(k) not in (None, "", [], {})}
+    if tags := _tags(old):
+        out["tags"] = tags
+    return out
+
+
+def _preview(form: FormSpec, values: dict, extra: list[tuple[str, str]]) -> tuple[tuple[str, str], ...]:
+    shown = [(f.label, write_field(f, values.get(f.key))) for f in form.fields if values.get(f.key) not in (None, "")]
+    return tuple(shown + extra)
+
+
+def _table(form: FormSpec, lines: list[dict]) -> tuple[tuple[str, ...], ...]:
+    used = [f for f in form.lines if any(line.get(f.key) not in (None, "") for line in lines)]
+    if not lines:
+        return ()
+    head = tuple(f.label for f in used)
+    rows = [tuple(write_field(f, line.get(f.key)) for f in used) for line in lines]
+    hidden = {}  # what a line carries along without a field for it
+    if form.key in ("invoice", "journal"):
+        hidden[t("Tags")] = [_tag_text(line) for line in lines]
+    if form.key == "journal":
+        hidden[t("Kontakt")] = [str((line.get("_line") or {}).get("customer_name") or "") for line in lines]
+    for title, texts in hidden.items():
+        if any(texts):
+            head, rows = (*head, title), [(*row, text) for row, text in zip(rows, texts, strict=True)]
+    return (head, *rows)
+
+
+def _tag_text(line: dict) -> str:
+    tags = (line.get("_line") or {}).get("tags") or []
+    return ", ".join(f"{tag.get('tag_name') or tag.get('tag_id')}: {tag.get('tag_option_name') or ''}" for tag in tags)
+
+
+@dataclass
+class _Draft:
+    """What a builder hands over; build() makes the Plan of it."""
+
+    body: dict
+    expect: dict
+    extra: list[tuple[str, str]]
+    search: Search | None = None
+    notes: tuple[str, ...] = ()
+
+
+def _near(day: date, days: int) -> dict:
+    return {
+        "date_start": (day - timedelta(days=days)).isoformat(),
+        "date_end": (day + timedelta(days=days)).isoformat(),
+    }
+
+
+def _same_amount(row: dict, key: str, amount: Decimal) -> bool:
+    have = to_decimal(row.get(key))
+    return have is not None and abs(have - amount) <= Decimal("0.005")
+
+
+def _within(row: dict, day: date, days: int, key: str = "date") -> bool:
+    try:
+        return abs(date.fromisoformat(str(row.get(key))[:10]) - day).days <= days
+    except ValueError:
+        return True
+
+
+def _contact(form: FormSpec, values: dict, lines: list[dict], masters: Masters, old: dict | None) -> _Draft:
+    kind = form.key
+    person = {k: values.get(k) or "" for k in ("first_name", "last_name", "email", "phone")}
+    body = {
+        **_keep(old, "payment_terms", "payment_terms_label", "credit_limit", "language_code", "facebook", "twitter"),
+        "contact_name": values["contact_name"],
+        "company_name": values.get("company_name") or "",
+        "contact_type": kind,
+        "currency_id": values["currency"].id,
+        "website": values.get("website") or "",
+        "notes": values.get("notes") or "",
+    }
+    address = {k: v for k, v in ((old or {}).get("billing_address") or {}).items() if k != "address_id" and v}
+    address.update({k: values.get(k) or "" for k in ("address", "city", "country")})
+    if any(address.values()):
+        body["billing_address"] = address
+    persons = [
+        {
+            k: p[k]
+            for k in (
+                "contact_person_id",
+                "salutation",
+                "first_name",
+                "last_name",
+                "email",
+                "phone",
+                "mobile",
+                "designation",
+                "department",
+                "is_primary_contact",
+            )
+            if p.get(k)
+        }
+        for p in (old or {}).get("contact_persons") or []
+    ]
+    if any(person.values()) or persons:
+        main = next((p for p in persons if p.get("is_primary_contact")), None)
+        if main is None:
+            main = {"is_primary_contact": True}
+            persons.insert(0, main)
+        main.update(person)
+        body["contact_persons"] = persons
+    name = values["contact_name"]
+    expect = {"contact_name": name, "contact_type": kind}
+    if kind == "vendor":
+        _payment_terms(values, old, body, expect)
+    _tax_numbers(kind, values, masters, old, body, expect)
+    return _Draft(
+        body,
+        expect,
+        [],
+        Search(
+            "contacts",
+            "contacts",
+            {"contact_name_contains": name.split()[0][:100], "filter_by": "Status.All"},
+            lambda r: same_text(r.get("contact_name"), name),
+            lambda r: (
+                f"{r.get('contact_name')} ({t('Kunde') if r.get('contact_type') == 'customer' else t('Lieferant')}, "
+                f"{show(r.get('status'), 'status')})"
+            ),
+        ),
+    )
+
+
+def _payment_terms(values: dict, old: dict | None, body: dict, expect: dict) -> None:
+    """Into the body and into what the read-back must show."""
+    days, was = values.get("payment_terms"), to_decimal((old or {}).get("payment_terms"))
+    if days is None and was is not None and was > 0:
+        days = ZERO  # emptied
+    if days is not None:
+        if days != was:
+            body["payment_terms"] = int(days)
+            body["payment_terms_label"] = f"Net {int(days)}" if days else "Due on Receipt"
+        expect["payment_terms"] = int(days)
+
+
+def _tax_numbers(kind: str, values: dict, masters: Masters, old: dict | None, body: dict, expect: dict) -> None:
+    """TIN, VRN and Tax Number, into the body and into what the read-back must show."""
+    wanted, labels = {}, {}
+    for key in OWN_FIELDS:
+        text, have = values.get(key) or "", _own_field(old, key)
+        if text or have:
+            field_id = str(have["customfield_id"]) if have else masters.own_field(kind, key)
+            wanted[field_id], labels[field_id] = text, OWN_FIELDS[key]
+    if not wanted:
+        return
+    others = [f for f in body.get("custom_fields") or [] if str(f["customfield_id"]) not in wanted]
+    body["custom_fields"] = others + [{"customfield_id": k, "value": v} for k, v in wanted.items()]
+
+    def stored(found) -> str:
+        have = {str(f.get("customfield_id")): str(f.get("value") or "") for f in found or []}
+        return ", ".join(
+            t("{} {} erwartet, {} gefunden", labels[k], v or t("leer"), have.get(k) or t("leer"))
+            for k, v in wanted.items()
+            if have.get(k, "").strip() != v.strip()
+        )
+
+    expect["custom_fields"] = stored
+
+
+def _bank_step(form: FormSpec, values: dict, company: Company, old: dict | None) -> Callable[[dict], Plan] | None:
+    """The booking of the bank account, made once the vendor is there. None if nothing about it changed."""
+    if form.key != "vendor":
+        return None
+    account = _bank_account(old)
+    was = {key: str(account.get(key) or "") for key in BANK_KEYS}
+    new = {key: values.get(key) or "" for key in BANK_KEYS}
+    if new == was:
+        return None
+    if not any(new.values()):
+        raise InputError(t("Eine Bankverbindung lässt sich hier nicht löschen, bitte in Zoho selbst"))
+    if not new["bank_name"]:
+        raise InputError(t("Zur Bankverbindung fehlt die Bank"))
+    if not new["account_number"]:
+        raise InputError(t("Zur Bankverbindung fehlt die Kontonummer"))
+    if re.search(r"[*•]|X{3}", new["account_number"], re.IGNORECASE):
+        raise InputError(t("Zoho zeigt die Kontonummer nur verkürzt, bitte ganz eintippen"))
+    number = new["account_number"] = re.sub(r"\s", "", new["account_number"])
+    account_id = str(account.get("bank_account_id") or account.get("account_id") or "")
+    if account and not account_id:
+        raise InputError(t("Diese Bankverbindung lässt sich hier nicht ändern, bitte in Zoho selbst"))
+
+    def stored(found) -> str:
+        # Zoho may shorten the number, its end is always there
+        have = [re.sub(r"\s", "", str(a.get("account_number") or "")) for a in found or []]
+        if any(h == number or (len(h) >= 4 and h.endswith(number[-4:])) for h in have):
+            return ""
+        return t("Konto mit der Endung {} erwartet, {} gefunden", number[-4:], ", ".join(have) or t("keines"))
+
+    changed = tuple(
+        (t("{} bisher", f.label), was[f.key] or t("leer")) for f in BANK if account and was[f.key] != new[f.key]
+    )
+
+    def step(record: dict) -> Plan:
+        vendor_id = str(record["contact_id"])
+        return Plan(
+            company.key,
+            t("Bankverbindung ändern") if account else t("Bankverbindung anlegen"),
+            Request(
+                "PUT" if account else "POST",
+                f"contacts/{vendor_id}/bankaccount" + (f"/{account_id}" if account else ""),
+                body={k: v for k, v in new.items() if v or was[k]},
+            ),
+            (
+                (t("Lieferant"), str(record.get("contact_name") or "")),
+                *((f.label, new[f.key]) for f in BANK if new[f.key]),
+                *changed,
+            ),
+            (),
+            target_of(MODULES["vendors"]),
+            vendor_id,
+            {"bank_accounts": stored},
+            record,
+        )
+
+    return step
+
+
+def _expense(form: FormSpec, values: dict, lines: list[dict], masters: Masters, old: dict | None) -> _Draft:
+    currency, rate = _money(values, masters)
+    if not lines:
+        raise InputError(t("Mindestens eine Position erfassen"))
+    amounts = [line["amount"] for line in lines]
+    if any(a <= 0 for a in amounts):
+        raise InputError(t("Beträge müssen größer als null sein"))
+    gross, net, tax, total = _taxes(values, lines, amounts)
+    day, through = values["date"], values["paid_through"]
+    if any(line["account"].id == through.id for line in lines):
+        raise InputError(t("Konto und Bezahlt über sind dasselbe Konto"))
+    body = {
+        **_keep(old, "merchant_id", "customer_id", "project_id", "is_billable", "tags"),
+        "date": day.isoformat(),
+        "account_id": lines[0]["account"].id,
+        "paid_through_account_id": through.id,
+        "currency_id": currency.id,
+        "exchange_rate": _num(rate),
+        "is_inclusive_tax": gross,
+        "payment_mode": values.get("payment_mode") or "",
+        "reference_number": values.get("reference_number") or "",
+        "description": values.get("description") or "",
+        "vendor_id": values["vendor"].id if values.get("vendor") else None,
+        "line_items": [
+            {
+                **_keep_line(line, "line_item_id"),
+                "account_id": line["account"].id,
+                "amount": _num(line["amount"]),
+                "tax_id": line["tax"].id if line.get("tax") else "",
+                "description": line.get("description") or "",
+            }
+            for line in lines
+        ],
+    }
+    if "tags" in body and (tags := _tags(old or {})):
+        body["tags"] = tags
+    expect = {
+        "date": day.isoformat(),
+        "paid_through_account_id": through.id,
+        "currency_id": currency.id,
+        "reference_number": body["reference_number"],
+        **_expected_sum(gross, tax, net, total),
+        "line_items": [{"account_id": line["account"].id, "amount": line["amount"]} for line in lines],
+    }
+    return _Draft(
+        _clean(body),
+        _clean(expect),
+        _sums(net, tax, total, currency, rate, masters),
+        Search(
+            "expenses",
+            "expenses",
+            _near(day, 0),
+            lambda r: _within(r, day, 0) and _same_amount(r, "total", total),
+            lambda r: (
+                f"{show_date(r.get('date'))} {r.get('account_name')} {show_amount(r.get('total'))} "
+                f"{r.get('currency_code')} {r.get('reference_number') or ''}".strip()
+            ),
+        ),
+    )
+
+
+def _sums(net: Decimal, tax: Decimal, total: Decimal, currency: Choice, rate: Decimal, masters: Masters) -> list:
+    out = (
+        [(t("Netto"), f"{show_amount(net)} {currency.label}"), (t("Steuer"), f"{show_amount(tax)} {currency.label}")]
+        if tax
+        else []
+    )
+    out.append((t("Gesamt"), f"{show_amount(total)} {currency.label}"))
+    if rate != 1:
+        out.append(
+            (
+                t("Entspricht"),
+                t("{} {} zum Kurs {}", show_amount(total * rate), masters.base_currency().label, show_rate(rate)),
+            )
+        )
+    return out
+
+
+def _line_amounts(lines: list[dict]) -> list[Decimal]:
+    if not lines:
+        raise InputError(t("Mindestens eine Position erfassen"))
+    return [round_half_up(line["quantity"] * line["rate"]) for line in lines]
+
+
+def _due(values: dict) -> date:
+    due = values.get("due_date") or values["date"]
+    if due < values["date"]:
+        raise InputError(t("Fällig liegt vor dem Datum"))
+    return due
+
+
+def _bill(form: FormSpec, values: dict, lines: list[dict], masters: Masters, old: dict | None) -> _Draft:
+    currency, rate = _money(values, masters)
+    amounts = _line_amounts(lines)
+    gross, net, tax, total = _taxes(values, lines, amounts)
+    if total <= 0:
+        raise InputError(t("Die Summe muss größer als null sein"))
+    vendor, number, day, due = values["vendor"], values["bill_number"], values["date"], _due(values)
+    body = {
+        **_keep(old, "terms", "adjustment", "adjustment_description", "purchaseorder_ids"),
+        "vendor_id": vendor.id,
+        "bill_number": number,
+        "date": day.isoformat(),
+        "due_date": due.isoformat(),
+        "currency_id": currency.id,
+        "exchange_rate": _num(rate),
+        "is_inclusive_tax": gross,
+        "reference_number": values.get("reference_number") or "",
+        "notes": values.get("notes") or "",
+        "line_items": [
+            {
+                **_keep_line(
+                    line,
+                    "line_item_id",
+                    "item_id",
+                    "name",
+                    "project_id",
+                    "customer_id",
+                    "is_billable",
+                    "purchaseorder_item_id",
+                ),
+                "account_id": line["account"].id,
+                "description": line.get("description") or "",
+                "rate": _num(line["rate"]),
+                "quantity": _num(line["quantity"]),
+                "tax_id": line["tax"].id if line.get("tax") else "",
+            }
+            for line in lines
+        ],
+    }
+    expect = {
+        "vendor_id": vendor.id,
+        "bill_number": number,
+        "date": day.isoformat(),
+        "due_date": due.isoformat(),
+        "currency_id": currency.id,
+        **_expected_sum(gross, tax, net, total),
+        "line_items": [{"account_id": line["account"].id} for line in lines],
+    }
+    if "adjustment" in body:
+        expect.pop("total", None)
+    notes, terms = (), to_decimal(vendor.data.get("payment_terms"))
+    if not old and terms and not values.get("due_date"):
+        label = vendor.data.get("payment_terms_label") or show_rate(terms)
+        notes = (t("Fällig ist leer und gilt als sofort. Das Zahlungsziel des Lieferanten ist: {}", label),)
+    return _Draft(
+        body,
+        expect,
+        _sums(net, tax, total, currency, rate, masters),
+        Search(
+            "bills",
+            "bills",
+            {"vendor_id": vendor.id},
+            lambda r: r.get("status") != "void" and same_text(r.get("bill_number"), number),
+            lambda r: t(
+                "{} vom {} über {} {} ({})",
+                r.get("bill_number"),
+                show_date(r.get("date")),
+                show_amount(r.get("total")),
+                r.get("currency_code"),
+                show(r.get("status"), "status"),
+            ),
+        ),
+        notes=notes,
+    )
+
+
+def _invoice(form: FormSpec, values: dict, lines: list[dict], masters: Masters, old: dict | None) -> _Draft:
+    currency, rate = _money(values, masters)
+    amounts = _line_amounts(lines)
+    if any(not (line.get("name") or line.get("description") or line.get("item")) for line in lines):
+        raise InputError(t("Jede Position braucht Artikel, Bezeichnung oder Text"))
+    gross, net, tax, total = _taxes(values, lines, amounts)
+    customer, number, day, due = values["customer"], values.get("invoice_number"), values["date"], _due(values)
+    standing, standing_back, shown, notes = ({}, {}, [], []) if old else _from_last(form, values, lines)
+    body = {
+        **standing,
+        **_keep(
+            old,
+            "template_id",
+            "contact_persons",
+            "salesperson_id",
+            "discount",
+            "discount_type",
+            "is_discount_before_tax",
+            "shipping_charge",
+            "adjustment",
+            "adjustment_description",
+        ),
+        "customer_id": customer.id,
+        "date": day.isoformat(),
+        "due_date": due.isoformat(),
+        "currency_id": currency.id,
+        "exchange_rate": _num(rate),
+        "is_inclusive_tax": gross,
+        "reference_number": values.get("reference_number") or "",
+        "notes": values.get("notes") or "",
+        "terms": values.get("terms") or ("" if old else None),
+        "subject_content": values.get("subject_content") or None,
+        "invoice_number": number or None,
+        "line_items": [
+            _clean(
+                {
+                    **_keep_line(
+                        line,
+                        "line_item_id",
+                        "time_entry_ids",
+                        "expense_id",
+                        "unit",
+                        "discount",
+                        "header_name",
+                        "salesorder_item_id",
+                    ),
+                    "item_id": line["item"].id if line.get("item") else None,
+                    "name": line.get("name") or "",
+                    "description": line.get("description") or "",
+                    "rate": _num(line["rate"]),
+                    "quantity": _num(line["quantity"]),
+                    "tax_id": line["tax"].id if line.get("tax") else "",
+                    "account_id": line["account"].id if line.get("account") else None,
+                    "project_id": line["project"].id
+                    if line.get("project")
+                    else ("" if (line.get("_line") or {}).get("project_id") else None),
+                }
+            )
+            for line in lines
+        ],
+    }
+    expect = {
+        "customer_id": customer.id,
+        "invoice_number": number,
+        "date": day.isoformat(),
+        "due_date": due.isoformat(),
+        "currency_id": currency.id,
+        "line_items": [
+            {"rate": line["rate"], "quantity": line["quantity"]}
+            | ({"project_id": line["project"].id} if line.get("project") else {})
+            for line in lines
+        ],
+        **({"terms": values["terms"]} if values.get("terms") else {}),
+        **standing_back,
+    }
+    if not any(k in body for k in ("discount", "shipping_charge", "adjustment")):
+        expect.update(_expected_sum(gross, tax, net, total))
+
+    def same(row: dict) -> bool:
+        if row.get("status") == "void":
+            return False
+        return same_text(row.get("invoice_number"), number) or (
+            _within(row, day, 0) and _same_amount(row, "total", total)
+        )
+
+    return _Draft(
+        _clean(body),
+        _clean(expect),
+        _sums(net, tax, total, currency, rate, masters) + shown,
+        Search(
+            "invoices",
+            "invoices",
+            {"customer_id": customer.id},
+            same,
+            lambda r: t(
+                "{} vom {} über {} {} ({})",
+                r.get("invoice_number"),
+                show_date(r.get("date")),
+                show_amount(r.get("total")),
+                r.get("currency_code"),
+                show(r.get("status"), "status"),
+            ),
+        ),
+        () if old else (t("Die Rechnung wird als Entwurf angelegt und nicht verschickt."), *notes),
+    )
+
+
+def _payment(form: FormSpec, values: dict, lines: list[dict], masters: Masters, old: dict | None) -> _Draft:
+    """Money in or out. The applied amount goes as amount_applied; Zoho ignores any other name without a word."""
+    out = form.key == "vendorpayment"
+    doc, party = ("bill", "vendor") if out else ("invoice", "customer")
+    currency, rate = _money(values, masters)
+    applied: list[Decimal] = []
+    for number, line in enumerate(lines, 1):
+        balance = to_decimal(line[doc].data.get("balance"))
+        amount = line.get("amount_applied") or balance
+        if not amount or amount <= 0:
+            raise InputError(t("Zeile {}: Betrag fehlt", number))
+        if balance is not None and amount > balance:
+            raise InputError(
+                t("Zeile {}: {} ist mehr als offen ({})", number, show_amount(amount), show_amount(balance))
+            )
+        code = line[doc].data.get("currency_code")
+        if code and code != currency.label:
+            raise InputError(t("Zeile {}: Rechnung in {}, Zahlung in {}", number, code, currency.label))
+        applied.append(amount)
+        line["amount_applied"] = amount
+    if len({line[doc].id for line in lines}) != len(lines):
+        raise InputError(t("Eine Rechnung steht doppelt in den Zeilen"))
+    total = values.get("amount") or sum(applied, ZERO)
+    if total <= 0:
+        raise InputError(t("Betrag oder Rechnung angeben"))
+    rest = total - sum(applied, ZERO)
+    if rest < 0:
+        raise InputError(t("Angerechnet sind {}, gezahlt nur {}", show_amount(sum(applied, ZERO)), show_amount(total)))
+    values["amount"] = total
+    who, day, account = values[party], values["date"], values["paid_through" if out else "account"]
+    account_key = "paid_through_account_id" if out else "account_id"
+    docs = [
+        {f"{doc}_id": line[doc].id, "amount_applied": _num(amount)} for line, amount in zip(lines, applied, strict=True)
+    ]
+    body = {
+        f"{party}_id": who.id,
+        "date": day.isoformat(),
+        "amount": _num(total),
+        "payment_mode": values["payment_mode"],
+        account_key: account.id,
+        "reference_number": values.get("reference_number") or "",
+        "description": values.get("description") or "",
+        "currency_id": currency.id,
+        "exchange_rate": _num(rate),
+        f"{doc}s": docs or None,
+    }
+    charges = values.get("bank_charges")
+    if charges:
+        body["bank_charges"] = _num(charges)
+    expect = {
+        f"{party}_id": who.id,
+        "date": day.isoformat(),
+        "amount": total,
+        account_key: account.id,
+        "bank_charges": charges,
+        f"{doc}s": [{f"{doc}_id": line[doc].id, "amount_applied": a} for line, a in zip(lines, applied, strict=True)],
+    }
+    notes = (
+        (
+            t(
+                "{} {} sind keiner Rechnung zugeordnet und bleiben als Guthaben stehen.",
+                show_amount(rest),
+                currency.label,
+            ),
+        )
+        if rest
+        else ()
+    )
+    return _Draft(
+        _clean(body),
+        _clean(expect),
+        _sums(ZERO, ZERO, total, currency, rate, masters),
+        Search(
+            form.key + "s",
+            form.key + "s",
+            {f"{party}_id": who.id, **_near(day, 7)},
+            lambda r: (
+                _within(r, day, 7)
+                and _same_amount(r, "amount", total)
+                and str(r.get(f"{party}_id") or who.id) == who.id
+            ),
+            lambda r: t(
+                "Zahlung {} vom {} über {} {}",
+                r.get("payment_number") or "",
+                show_date(r.get("date")),
+                show_amount(r.get("amount")),
+                r.get("reference_number") or "",
+            ).strip(),
+        ),
+        notes,
+    )
+
+
+def _journal(form: FormSpec, values: dict, lines: list[dict], masters: Masters, old: dict | None) -> _Draft:
+    currency, rate = _money(values, masters)
+    if len(lines) < 2:
+        raise InputError(t("Ein Journal braucht mindestens zwei Zeilen"))
+    if any(line["amount"] <= 0 for line in lines):
+        raise InputError(t("Beträge müssen größer als null sein"))
+    debit, credit = (sum((ln["amount"] for ln in lines if ln["side"] == s), ZERO) for s in ("debit", "credit"))
+    if debit != credit:
+        raise InputError(t("Soll {} und Haben {} gehen nicht auf", show_amount(debit), show_amount(credit)))
+    day, reference = values["date"], values["reference_number"]
+    body = {
+        **_keep(old, "journal_type", "location_id"),
+        "journal_date": day.isoformat(),
+        "reference_number": reference,
+        "notes": values["notes"],
+        "currency_id": currency.id,
+        "exchange_rate": _num(rate),
+        "line_items": [
+            {
+                **_keep_line(line, "line_id", "customer_id", "tax_id", "project_id"),
+                "account_id": line["account"].id,
+                "debit_or_credit": line["side"],
+                "amount": _num(line["amount"]),
+                "description": line.get("description") or "",
+            }
+            for line in lines
+        ],
+    }
+    contacts = [(line.get("_line") or {}).get("customer_id") for line in lines]
+    expect = {
+        "journal_date": day.isoformat(),
+        "reference_number": reference,
+        "total": debit,
+        "line_items": [
+            {"account_id": line["account"].id, "debit_or_credit": line["side"], "amount": line["amount"]}
+            | ({"customer_id": contact} if contact else {})
+            for line, contact in zip(lines, contacts, strict=True)
+        ],
+    }
+    source = values.get("_source") or {}
+    return _Draft(
+        body,
+        expect,
+        _sums(ZERO, ZERO, debit, currency, rate, masters),
+        Search(
+            "journals",
+            "journals",
+            _near(day, 31),
+            lambda r: (
+                str(r.get("journal_id")) != source.get("id")  # the journal this one was made from
+                and (
+                    same_text(r.get("reference_number"), reference)
+                    or (_within(r, day, 0, "journal_date") and _same_amount(r, "total", debit))
+                )
+            ),
+            lambda r: t(
+                "Journal {} vom {} über {}, {}",
+                r.get("entry_number"),
+                show_date(r.get("journal_date")),
+                show_amount(r.get("total")),
+                r.get("reference_number") or t("ohne Referenz"),
+            ),
+        ),
+        (*_from_month(form, values, lines), t("Ein Journal ist sofort gebucht, Zoho legt keinen Entwurf an.")),
+    )
+
+
+def _transfer(form: FormSpec, values: dict, lines: list[dict], masters: Masters, old: dict | None) -> _Draft:
+    currency, rate = _money(values, masters)
+    source, target, amount, day = values["from_account"], values["to_account"], values["amount"], values["date"]
+    if source.id == target.id:
+        raise InputError(t("Von Konto und Nach Konto sind gleich"))
+    if amount <= 0:
+        raise InputError(t("Der Betrag muss größer als null sein"))
+    # without currency_id Zoho reads the amount in the base currency
+    body = {
+        "transaction_type": "transfer_fund",
+        "from_account_id": source.id,
+        "to_account_id": target.id,
+        "currency_id": currency.id,
+        "amount": _num(amount),
+        "exchange_rate": _num(rate),
+        "date": day.isoformat(),
+        "reference_number": values.get("reference_number") or "",
+        "description": values.get("description") or "",
+    }
+    expect = {
+        "date": day.isoformat(),
+        "amount": amount,
+        "from_account_id": source.id,
+        "to_account_id": target.id,
+        "currency_id": currency.id,
+    }
+    return _Draft(
+        body,
+        expect,
+        _sums(ZERO, ZERO, amount, currency, rate, masters),
+        Search(
+            "banktransactions",
+            "banktransactions",
+            {"account_id": source.id, **_near(day, 3)},
+            lambda r: _within(r, day, 3) and _same_amount(r, "amount", amount),
+            lambda r: (
+                f"{show_date(r.get('date'))} {r.get('transaction_type')} {show_amount(r.get('amount'))} "
+                f"{r.get('description') or r.get('payee') or ''}".strip()
+            ),
+        ),
+    )
+
+
+def _ze_expense(form: FormSpec, values: dict, lines: list[dict], masters: Masters, old: dict | None) -> _Draft:
+    if not lines:
+        raise InputError(t("Mindestens eine Position erfassen"))
+    amounts = [line["amount"] for line in lines]
+    if any(a <= 0 for a in amounts):
+        raise InputError(t("Beträge müssen größer als null sein"))
+    gross, net, tax, total = _taxes(values, lines, amounts)
+    report, day, merchant = values["report"], values["date"], values["merchant"]
+    start, end = report.data.get("start_date") or "", report.data.get("end_date") or ""
+    if not start <= day.isoformat() <= (end or "9999"):
+        raise InputError(t("{} liegt nicht im Bericht ({} bis {})", show_date(day), show_date(start), show_date(end)))
+    currency = masters.by_id("currencies", report.data.get("currency_id"), report.data.get("currency_code") or "")
+    if currency is None:
+        currency = masters.base_currency()
+    reference = values.get("reference_number") or ""
+    body = {
+        "currency_id": currency.id,
+        "date": day.isoformat(),
+        "is_reimbursable": True,
+        "merchant_id": merchant.id,
+        "report_id": report.id,
+        "payment_mode": values["payment_mode"],
+        "is_inclusive_tax": gross,
+        "is_billable": False,
+        "reference_number": reference,
+        "line_items": [
+            {
+                "category_id": line["category"].id,
+                "amount": _num(line["amount"]),
+                "tax_id": line["tax"].id if line.get("tax") else "",
+                "description": line.get("description") or "",
+            }
+            for line in lines
+        ],
+    }
+    if values.get("control_number"):
+        body["custom_fields"] = [{"customfield_id": _control_field(masters, report), "value": values["control_number"]}]
+    expect = {
+        "date": day.isoformat(),
+        "merchant_id": merchant.id,
+        "report_id": report.id,
+        "is_reimbursable": True,
+        "payment_mode": values["payment_mode"],
+        "reference_number": reference,
+        **_expected_sum(gross, tax, net, total),
+    }
+    return _Draft(
+        body,
+        _clean(expect),
+        _sums(net, tax, total, currency, Decimal(1), masters),
+        Search(
+            "expenses",
+            "expenses",
+            _near(day, 0),
+            lambda r: _within(r, day, 0) and _same_amount(r, "total", total),
+            lambda r: t(
+                "{} {} {} {} in {}",
+                show_date(r.get("date")),
+                r.get("merchant_name"),
+                show_amount(r.get("total")),
+                r.get("reference_number") or "",
+                r.get("report_name") or t("keinem Bericht"),
+            ),
+            "expense",
+        ),
+        (t("Erstattungsfähig, landet im Entwurf. Der Bericht wird nicht eingereicht."),),
+    )
+
+
+def _control_field(masters: Masters, report: Choice) -> str:
+    """Id of the custom field Control Number, taken from an expense that has it."""
+    body = masters.client.get(f"expensereports/{report.id}", product="expense")
+    for row in (body.get("expense_report") or {}).get("expenses") or []:
+        record = masters.client.get(f"expenses/{row['expense_id']}", product="expense").get("expense") or {}
+        for custom in record.get("custom_fields") or []:
+            if str(custom.get("label") or "").strip().casefold() == "control number":
+                return str(custom["customfield_id"])
+    raise InputError(t("Feld Control Number nicht gefunden: keine Auslage im Bericht hat es"))
+
+
+BUILDERS: dict[str, Callable[..., _Draft]] = {
+    "customer": _contact,
+    "vendor": _contact,
+    "expense": _expense,
+    "bill": _bill,
+    "vendorpayment": _payment,
+    "invoice": _invoice,
+    "customerpayment": _payment,
+    "journal": _journal,
+    "transfer": _transfer,
+    "ze_expense": _ze_expense,
+}
+
+
+def target_of(module: Module) -> Target:
+    return Target(module.record_path(), module.wrapper, module.id_field, module.product)
+
+
+def build(
+    form: FormSpec, values: dict, lines: list[dict], masters: Masters, company: Company, old: dict | None = None
+) -> Plan:
+    """The plan for a new record, or for the change of `old`."""
+    module = MODULES[form.module]
+    if old and not form.editable:
+        raise InputError(no_change(form))
+    values, lines = dict(values), [dict(line) for line in lines]
+    _need(form, values, lines)
+    step, after = _bank_step(form, values, company, old), ()
+    if step:
+        after = (t("Die Bankverbindung folgt danach als zweiter Schritt und bekommt eine eigene Vorschau."),)
+    if values.get("receipt"):
+        step, name = _receipt_step(module, values["receipt"], company)
+        after = (t("Der Beleg {} folgt danach als zweiter Schritt und bekommt eine eigene Vorschau.", name),)
+    later = (*BANK_KEYS, "receipt")  # not part of this booking, so not in its preview
+    draft = BUILDERS[form.key](form, values, lines, masters, old)
+    preview = _preview(form, {k: v for k, v in values.items() if k not in later}, draft.extra)
+    if not old:
+        return Plan(
+            company.key,
+            t("{} anlegen", form.title),
+            Request("POST", module.path, module.product, body=draft.body),
+            preview,
+            _table(form, lines),
+            target_of(module),
+            expect=draft.expect,
+            search=draft.search,
+            notes=(*draft.notes, *after),
+            then=step,
+        )
+    record_id = str(old[module.id_field])
+    was, was_lines = load(form, old, masters)
+    changed = [
+        (t("{} bisher", f.label), write_field(f, was.get(f.key)) or t("leer"))
+        for f in form.fields
+        if f.key not in later and write_field(f, was.get(f.key)) != write_field(f, values.get(f.key))
+    ]
+    if step and not changed and lines == was_lines:
+        return step(old)
+    return Plan(
+        company.key,
+        t("{} ändern", form.title),
+        Request("PUT", f"{module.path}/{record_id}", module.product, body=draft.body),
+        (*preview, *changed),
+        _table(form, lines),
+        target_of(module),
+        record_id,
+        draft.expect,
+        old,
+        notes=(t("Die Änderung ersetzt den ganzen Datensatz in Zoho."), *after),
+        then=step,
+    )
+
+
+# --- the small actions -----------------------------------------------------------
+
+
+def _headline(module: Module, record: dict) -> tuple[tuple[str, str], ...]:
+    columns = module.head or module.columns
+    return tuple((c.title, show(record.get(c.key), c.kind)) for c in columns if record.get(c.key) not in (None, "", []))
+
+
+def delete_plan(module: Module, record: dict, company: Company) -> Plan:
+    if not module.deletable:
+        raise InputError(t("{} werden hier nicht gelöscht", module.title))
+    record_id = str(record[module.id_field])
+    notes = [t("Löschen lässt sich in Zoho nicht zurücknehmen. Der Datensatz bleibt im Protokoll.")]
+    if module.key in ("vendorpayments", "customerpayments"):
+        notes.append(t("Die ganze Zahlung verschwindet, die Rechnungen sind danach wieder offen."))
+    return Plan(
+        company.key,
+        t("{} löschen", module.single),
+        Request("DELETE", f"{module.path}/{record_id}", module.product),
+        _headline(module, record),
+        (),
+        target_of(module),
+        record_id,
+        before=record,
+        notes=tuple(notes),
+        deletes=True,
+    )
+
+
+def status_plan(module: Module, action: StatusAction, record: dict, company: Company) -> Plan:
+    if action.never and record.get(action.never):  # the list row may lack the field
+        raise InputError(
+            t("{} geht hier nicht: Mit diesem {} arbeitet das Programm selbst", action.title, module.single)
+        )
+    record_id = str(record[module.id_field])
+
+    def reached(found) -> str:
+        # an open document whose due date has passed comes back as overdue
+        wanted = action.result["status"]
+        good = {wanted, "overdue"} if wanted in ("open", "sent") else {wanted}
+        return "" if found in good else t("{} erwartet, {} gefunden", show(wanted, "status"), show(found, "status"))
+
+    return Plan(
+        company.key,
+        f"{module.single}: {action.title}",
+        Request("POST", f"{module.path}/{record_id}/{action.path}", module.product),
+        _headline(module, record),
+        (),
+        target_of(module),
+        record_id,
+        {"status": reached},
+        record,
+        notes=(action.note,) if action.note else (),
+    )
+
+
+def _content(file: Path) -> bytes:
+    try:
+        content = file.read_bytes()
+    except OSError as exc:
+        raise InputError(t("Datei nicht lesbar: {}", file)) from exc
+    if not content:
+        raise InputError(t("Datei ist leer: {}", file))
+    return content
+
+
+def _receipt_step(module: Module, path: str, company: Company) -> tuple[Callable[[dict], Plan], str]:
+    """The upload that follows a booking. A bad file is refused now, before anything is booked."""
+    file = Path(path)
+    _content(file)
+    return lambda record: attachment_plan(module, record, file, company), file.name
+
+
+def attachment_plan(module: Module, record: dict, file: Path, company: Company) -> Plan:
+    if not module.attachment:
+        raise InputError(t("{} nehmen hier keine Belege an", module.title))
+    content = _content(file)
+    record_id = str(record[module.id_field])
+    field_name = "receipt" if module.attachment == "receipt" else "attachment"
+    have = [str(d.get("file_name")) for d in record.get("documents") or []]
+    notes = []
+    if module.attachment == "receipt" and have:
+        notes.append(t("Der vorhandene Beleg wird ersetzt: {}", ", ".join(have)))
+    elif file.name in have:
+        notes.append(t("Ein Beleg mit diesem Namen hängt schon dran: {}", file.name))
+
+    def attached(found) -> str:
+        # attachment_name is empty on read-back, the list of documents is right
+        names = [str(d.get("file_name")) for d in found or []]
+        return "" if file.name in names else t("{} erwartet, {} gefunden", file.name, ", ".join(names) or t("keiner"))
+
+    return Plan(
+        company.key,
+        t("{}: Beleg anhängen", module.single),
+        Request(
+            "POST",
+            f"{module.path}/{record_id}/{module.attachment}",
+            module.product,
+            upload=Upload(field_name, file.name, content),
+        ),
+        (*_headline(module, record), (t("Datei"), t("{} ({} Bytes)", file, show_amount(len(content), 0)))),
+        (),
+        target_of(module),
+        record_id,
+        {"documents": attached},
+        record,
+        notes=tuple(notes),
+    )
