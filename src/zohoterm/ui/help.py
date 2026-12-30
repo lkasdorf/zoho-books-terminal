@@ -41,6 +41,13 @@ HELP = {
   Auswahl  Kontonummer, Anfang oder Teil des Namens, oder F4
   Texte    ↵ steht für eine neue Zeile, F4 öffnet ein Feld mit mehreren Zeilen
 
+[b]Zeiterfassung (5.4)[/b]
+  8  8:30  8,5   Stunden des Tages, Enter übernimmt und geht zum nächsten Tag, Entf leert ihn
+  F4  Notiz zum Tag     F6  Weitere Aufgabe     F7  Vorwoche     F8  Folgewoche
+  F9  Andere Woche, abrechenbar, eine Notiz für alle Tage, anderer Benutzer
+  F2 bucht alles, was gelb ist, mit einer Vorschau und einer Bestätigung. Grau ist abgerechnet.
+  5.4 25.12. im Menü öffnet die Woche mit diesem Tag.
+
 [b]Buchen[/b]
   Das Programm startet im Lesemodus. 8.2 schaltet den Schreibmodus ein, wenn die Firma auf diesem
   Rechner zum Schreiben freigegeben ist. Vor jeder Buchung kommt eine Vorschau mit Suche nach
@@ -86,6 +93,13 @@ HELP = {
            1,234 is refused because it can mean two things
   Choice   account code, beginning or part of the name, or F4
   Texts    ↵ stands for a new line, F4 opens a field with several lines
+
+[b]Timesheet (5.4)[/b]
+  8  8:30  8.5   hours of the day, Enter takes them and goes to the next day, Del empties it
+  F4  Note for the day  F6  Another task        F7  Week before  F8  Next week
+  F9  Another week, billable, one note for all days, another user
+  F2 books everything that is yellow, with one preview and one confirmation. Grey is invoiced.
+  5.4 25.12. in the menu opens the week with that day.
 
 [b]Booking[/b]
   The program starts in read mode. 8.2 turns on write mode if the company is released for writing

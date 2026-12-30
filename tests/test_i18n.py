@@ -17,7 +17,7 @@ from textual.widgets._footer import FooterKey
 from test_ui import LISTS, Driver, cash
 from test_writes import bill, book, record_of
 from zohoterm import __main__ as cli
-from zohoterm import bank, cashflow, i18n, modules, reports, values, writes
+from zohoterm import bank, cashflow, i18n, modules, reports, times, values, writes
 from zohoterm.config import ConfigError, Settings, load_settings, save_language, save_settings, settings_file
 from zohoterm.english import ENGLISH, MANY
 from zohoterm.export import save
@@ -28,7 +28,7 @@ from zohoterm.modules import MENU, Column
 from zohoterm.tables import Table
 from zohoterm.ui import app as screens
 from zohoterm.ui import bank as bank_screens
-from zohoterm.ui import booking, lists
+from zohoterm.ui import booking, lists, week
 from zohoterm.ui.app import CompanyScreen, MenuScreen, ZohoTerminal
 from zohoterm.ui.booking import FormScreen, PreviewScreen
 from zohoterm.ui.dialogs import TextView
@@ -72,6 +72,7 @@ def declared() -> set[str]:
         found.update(texts.values())
     found.update(cashflow.MONTHS)
     found.update(bank.COLUMNS)
+    found.update((*times.DAYS, times.NEW, times.CHANGED, times.DELETED, week.HELD))
     found.update((booking.UNSURE, booking.UNSENT, SET_OFF_NOTE, SETTLED_NOTE, REFUNDED_NOTE))
     return found - {""}
 
@@ -313,6 +314,25 @@ async def test_a_transfer_in_english(english, zoho):
         await ui.keys("f12")
     await ui.go("8.3")
     assert "booked" in ui.rows()[0] and left_over(ui.screen) == []
+
+
+async def test_the_timesheet_in_english(english, zoho):
+    ui = english
+    await ui.go("8.2")
+    await ui.go("5.4 10.06.2026")
+    assert "Timesheet week 24" in ui.top() and left_over(ui.screen) == []
+    await ui.type("8.5", "f4")
+    assert left_over(ui.screen) == []
+    await ui.keys("f12", "f9")
+    assert "Another week" in [text for _, text in ui.screen.actions] and left_over(ui.screen) == []
+    await ui.keys("f12", "f6")
+    assert left_over(ui.screen) == []
+    await ui.keys("f12", "f2")
+    assert left_over(ui.screen) == []
+    await ui.type("muster", "enter")
+    assert ui.rows("#plan-lines")[0][0] == "booked" and left_over(ui.screen) == [] and len(zoho.writes()) == 1
+    await ui.keys("f12")
+    assert "1 of 1 entries booked" in ui.message() and left_over(ui.screen) == []
 
 
 async def test_the_actions_of_an_invoice_in_english(english):

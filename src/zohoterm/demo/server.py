@@ -26,6 +26,9 @@ It copies what is known about the real one:
 - the names of recurring ones are unique, and what is created for them starts today at the earliest
 - the record of a recurring invoice lacks last_modified_time, the kind of its prices and its payment terms, that of a
   recurring bill its sums and the next day, and a change of a recurring bill is answered with a message only
+- hours are worked on a task of the project, a change replaces the entry, and one with hours forgets begin and end
+- hours have no time of their last change, a blank stands where begin and end are not known, and the list of projects
+  leaves out their tasks
 - a recurring expense has its one line as "line_item", a time behind its days, and a blank for a day it does not have
 What Zoho does with a credit that is already set off when it is deleted or voided is a guess, and so are
 the choice of bookings it suggests for a line and what it says when they do not add up. The same goes for a
@@ -33,6 +36,7 @@ booking that has a line behind it and is changed: here the line stays with it. T
 cannot be voided either is a guess too, and so is how a refund is called among the movements of the bank.
 For recurring ones it is a guess that their records name the status, how often they come back and, for an expense,
 the account it is paid from, and what Zoho says to a second one of the same name. Nothing is ever created here.
+That invoiced hours can be neither changed nor deleted is a guess, and so is what Zoho says then.
 Faults can be switched on for the tests, see Fault.
 """
 
@@ -123,6 +127,7 @@ DETAIL_ONLY = (
     "billing_address",
     "custom_fields",
     "bank_accounts",
+    "tasks",
     "terms",
     "bills",
     "bills_credited",
@@ -144,6 +149,7 @@ RECURRING = {  # what is created next, and what the documentation of the single 
 UNNAMED = ("sub_total", "tax_total", "is_inclusive_tax", "is_emailed", "last_modified_time", "mailed")
 SALES = "A4000"  # for the lines of an invoice or a credit note that name no account
 CUSTOM = {"CF1": "Control Number"}  # custom fields of an expense in Zoho Expense
+HOURS = "projects/timeentries"  # the only records below another list, and not a list of the menu
 # numbers that Zoho counts by itself here, so that one of its own has to be announced
 COUNTED = {
     "invoices": "Invoice",
@@ -262,6 +268,7 @@ class Books:
         self.store: dict[tuple[str, str], dict[str, dict]] = {}
         ids = {(m.product, m.path): m.id_field for m in MODULES.values()}
         ids[("books", "settings/fields")] = "field_id"
+        ids[("books", HOURS)] = "time_entry_id"
         ids |= {("books", f"{path}/refunds"): f"{refund.name}_id" for path, refund in REFUNDS.items()}
         self.ids = ids
         sources = [("books", data.books(company, today))]
@@ -885,9 +892,12 @@ class Books:
             "customerpayments": self._payment,
             "banktransactions": self._transfer,
             **dict.fromkeys(RECURRING, self._recurring),
+            HOURS: self._hours,
         }.get(path)
         if maker is None:
             raise Refusal(400, 5, "Invalid URL Passed")
+        if path == HOURS:
+            return maker(body, old)
         currency = body.get("currency_id") or f"C-{self.base}"
         self._known("settings/currencies", currency, "Currency")
         body["currency_id"], body["currency_code"] = (
@@ -1292,6 +1302,62 @@ class Books:
         else:
             body.update(account_id=account, account_name=self._name("chartofaccounts", account, "account_name"))
         return body
+
+    def _hours(self, body: dict, old: dict | None) -> dict:
+        """One entry of the timesheet."""
+        self._may_change_hours(old)
+        self._must(body, "project_id", "task_id", "user_id", "log_date")
+        self._known("projects", body["project_id"], "Project")
+        self._known("users", body["user_id"], "User")
+        project = self.table("books", "projects")[body["project_id"]]
+        task = next((row for row in project["tasks"] if row["task_id"] == body["task_id"]), None)
+        if task is None:
+            raise Refusal(400, 1002, "Task does not exist.")
+        if not re.fullmatch(r"\d{4}-\d\d-\d\d", body["log_date"]):
+            raise Refusal(400, 4, "Invalid value passed for log_date")
+        if len(body.get("notes") or "") > 500:
+            raise Refusal(400, 15, "Please ensure that the notes has less than 500 characters.")
+        begin, end = str(body.get("begin_time") or "").strip(), str(body.get("end_time") or "").strip()
+        clock, spent = r"([01]?\d|2[0-3]):[0-5]\d", str(body.get("log_time") or "")
+        if begin and end and not spent:
+            if not (re.fullmatch(clock, begin) and re.fullmatch(clock, end)):
+                raise Refusal(400, 4, "Invalid value passed for begin_time")
+            (h1, m1), (h2, m2) = (map(int, text.split(":")) for text in (begin, end))
+            minutes = (h2 * 60 + m2) - (h1 * 60 + m1)
+            spent = f"{minutes // 60:02}:{minutes % 60:02}"
+        else:
+            begin = end = " "
+            if not re.fullmatch(clock + "|24:00", spent) or spent in ("0:00", "00:00"):
+                raise Refusal(400, 4, "Invalid value passed for log_time")
+        user = self.table("books", "users")[body["user_id"]]
+        return {
+            "project_id": body["project_id"],
+            "project_name": project["project_name"],
+            "customer_id": project["customer_id"],
+            "customer_name": project["customer_name"],
+            "task_id": body["task_id"],
+            "task_name": task["task_name"],
+            "user_id": body["user_id"],
+            "user_name": user["name"],
+            "is_current_user": user["is_current_user"],
+            "log_date": body["log_date"],
+            "begin_time": begin,
+            "end_time": end,
+            "log_time": spent,
+            "is_billable": bool(body.get("is_billable", task["is_billable"])),
+            "billed_status": (old or body).get("billed_status", "unbilled"),
+            "invoice_id": (old or {}).get("invoice_id", ""),
+            "notes": body.get("notes") or "",
+            "timer_started_at": "",
+            "timer_duration_in_minutes": "",
+            "timesheet_custom_fields": [],
+            "cost_rate": _num(body.get("cost_rate")),
+        }
+
+    @staticmethod
+    def _may_change_hours(entry: dict | None) -> None:
+        if entry and entry["billed_status"] == "invoiced":
+            raise Refusal(400, 31020, "Time entries that have been invoiced cannot be changed.")
 
     def _transfer(self, path: str, body: dict, old: dict | None) -> dict:
         if NUMBERS.get(body.get("transaction_type")) != "transaction_id":
@@ -1855,6 +1921,8 @@ class _Handler(BaseHTTPRequestHandler):
             )
         if path.startswith("banktransactions") and (answer := self._bank(books, path, params, body or {})):
             return 200 if self.command == "GET" else 201, {**ok, **answer}, ""
+        if path == HOURS or path.startswith(f"{HOURS}/"):
+            return self._timesheet(books, path[len(HOURS) + 1 :], params, body or {}, ok)
         if path == "settings/fields" and self.command == "GET":
             rows = [f for f in books.table("books", path).values() if f["entity"] == params.get("entity")]
             return 200, {**ok, "fields": rows}, ""
@@ -1972,6 +2040,36 @@ class _Handler(BaseHTTPRequestHandler):
             books.release(parts[0], params, parts[1])
             return {"message": f"The transaction has been {parts[1].removesuffix('e')}ed."}
         return None
+
+    def _timesheet(self, books: Books, record_id: str, params: dict, body: dict, ok: dict) -> tuple[int, object, str]:
+        """The hours below the projects: a list, single entries, and no time of their last change."""
+
+        def shown(entry: dict) -> dict:
+            return {k: v for k, v in entry.items() if k not in ("last_modified_time", "documents")}
+
+        if not record_id:
+            if self.command == "POST":
+                body.pop("billed_status", None)
+                made = shown(books.create("books", HOURS, body))
+                return 201, {**ok, "message": "Your timesheet entry has been added.", "time_entry": made}, ""
+            first, last = params.get("from_date", ""), params.get("to_date", "9")
+            rows = [
+                shown(entry)
+                for entry in books.table("books", HOURS).values()
+                if first <= entry["log_date"] <= last
+                and all(params.get(key, "") in ("", entry[key]) for key in ("user_id", "project_id"))
+            ]
+            rows.sort(key=lambda entry: entry["log_date"], reverse=True)
+            return 200, {**ok, **self._page(rows, "time_entries", params)}, ""
+        entry = books.record("books", HOURS, record_id)
+        if self.command == "PUT":
+            entry = books.change("books", HOURS, record_id, body)
+            return 200, {**ok, "message": "Your timesheet entry has been updated.", "time_entry": shown(entry)}, ""
+        if self.command == "DELETE":
+            books._may_change_hours(entry)
+            books.delete("books", HOURS, record_id)
+            return 200, {**ok, "message": "Your timesheet entry has been deleted."}, ""
+        return 200, {**ok, "time_entry": shown(entry)}, ""
 
     @staticmethod
     def _own_number(module, params: dict, body: dict, old: dict | None) -> None:

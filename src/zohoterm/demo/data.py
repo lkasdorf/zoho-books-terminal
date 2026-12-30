@@ -94,6 +94,55 @@ def _files(name: str) -> list[dict]:
     return [{"document_id": "D1", "file_name": name, "file_size_formatted": "21 B"}]
 
 
+def _tasks(*rows: tuple) -> list[dict]:
+    return [
+        {
+            "task_id": number,
+            "task_name": name,
+            "description": "",
+            "rate": 0,
+            "status": "active",
+            "is_billable": not billable or billable[0],
+        }
+        for number, name, *billable in rows
+    ]
+
+
+def _hours(today: date) -> list[dict]:
+    """The hours of this week up to today and of the four weeks before, the oldest of them invoiced."""
+    monday = today - timedelta(days=today.weekday())
+    # day of the week, project, task, hours, note
+    usual = [
+        (0, "PR1", "TA2", "06:30", "Masken für den Wareneingang"),
+        (0, "PR1", "TA3", "01:00", "Wochenplanung"),
+        (1, "PR1", "TA2", "07:15", "Masken für den Wareneingang"),
+        (2, "PR1", "TA2", "04:00", "Bestandsliste mit Filter"),
+        (2, "PR2", "TA5", "03:30", "Umzug auf den neuen Rechner"),
+        (3, "PR2", "TA5", "02:45", "Sicherung geprüft"),
+        (3, "PR1", "TA2", "05:00", "Bestandsliste mit Filter"),
+        (4, "PR1", "TA2", "06:00", "Tests und Übergabe"),
+        (4, "PR1", "TA3", "00:45", "Rückblick mit dem Kunden"),
+    ]
+    rows = []
+    for week in range(4, -1, -1):
+        for weekday, project, task, hours, note in usual:
+            day = monday + timedelta(days=weekday - 7 * week)
+            if day <= today:
+                rows.append(
+                    {
+                        "project_id": project,
+                        "task_id": task,
+                        "user_id": "U1",
+                        "log_date": day.isoformat(),
+                        "log_time": hours,
+                        "is_billable": True,
+                        "billed_status": "invoiced" if week > 2 else "unbilled",
+                        "notes": note,
+                    }
+                )
+    return rows
+
+
 def _estimates(base: str, other: str, unit: float, rate: float, vat: str, today: date) -> list[dict]:
     """Quotes in every state, with the accepted ones waiting to be invoiced."""
 
@@ -591,7 +640,19 @@ def books(company: str, today: date) -> dict[str, list[dict]]:
                 "billing_type": "based_on_task_hours",
                 "rate": 120.0,
                 "total_hours": "148:30",
-            }
+                "tasks": _tasks(("TA1", "Konzept"), ("TA2", "Umsetzung"), ("TA3", "Abstimmung")),
+            },
+            {
+                "project_id": "PR2",
+                "project_name": "Bootshaus",
+                "customer_name": "Uferwind AG",
+                "customer_id": "K003",
+                "status": "active",
+                "billing_type": "based_on_task_hours",
+                "rate": 110.0,
+                "total_hours": "36:15",
+                "tasks": _tasks(("TA4", "Schulung"), ("TA5", "Wartung"), ("TA6", "Reisezeit", False)),
+            },
         ],
         "invoices": invoices,
         "bills": bills,
@@ -696,6 +757,7 @@ def books(company: str, today: date) -> dict[str, list[dict]]:
         "creditnotes": customers,
         "vendorcredits": vendors,
         **_recurring(base, other, unit, vat, today),
+        "projects/timeentries": _hours(today),
     }
 
 
