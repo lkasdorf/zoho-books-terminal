@@ -46,8 +46,11 @@ class _Plain(HTMLParser):
         super().__init__()
         self.parts: list[str] = []
         self.hidden, self.link = 0, ""
+        self.ended = False  # the last thing seen was the end of a tag
 
     def handle_starttag(self, tag, attrs):
+        if self.ended:  # </span><span>: the mail sets them apart by its style, here only a space can
+            self.parts.append(" ")
         if tag in self.HIDDEN:
             self.hidden += 1
         elif tag in self.BREAKS:
@@ -66,8 +69,10 @@ class _Plain(HTMLParser):
             if self.link.startswith("http"):
                 self.parts.append(f" [{urlsplit(self.link).netloc}]")
             self.link = ""
+        self.ended = True
 
     def handle_data(self, data):
+        self.ended = False
         if not self.hidden:
             self.parts.append(re.sub(r"\s+", " ", data))
 
@@ -225,8 +230,8 @@ def mail_plan(module: Module, record: dict, draft: dict, values: dict, company: 
 
     # after an earlier mail the record says the same whether this one went out or not
     expect = {} if before else {"is_emailed": True, "status": released}
-    if quote:  # is_emailed is not documented for quotes, only what the record names can be checked
-        expect = {k: v for k, v in expect.items() if (waiting if k == "status" else k in record)}
+    if quote:  # only the list of quotes says is_emailed, the record read back does not
+        expect = {"status": released} if waiting else {}
         ids = [str(d["document_id"]) for d in _sendable(record) if d.get("document_id")]
         files = {"body": {"mail_documents": ids if with_files else []}}
         until = record.get("expiry_date")

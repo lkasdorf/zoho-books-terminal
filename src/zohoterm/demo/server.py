@@ -1506,6 +1506,8 @@ class _Handler(BaseHTTPRequestHandler):
             rows = [e for e in books.table("expense", "expenses").values() if e.get("report_id") == record["report_id"]]
             total = round(sum(e["total"] for e in rows), 2)
             return {**record, "expenses": rows, "total": total, "reimbursable_total": total}
+        if module.path == "estimates":  # only the list says it
+            return {k: v for k, v in record.items() if k != "is_emailed"}
         if module.path == "creditnotes":
             named = {k: v for k, v in record.items() if k not in UNNAMED}
             return {**named, "updated_time": record["last_modified_time"]}

@@ -32,6 +32,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 - The marked row of a table is now bright only while the table has the keyboard. Before, a line item looked the same whether Enter would open it or not, and Tab seemed not to reach it.
 - The message about a wrong entry in a form now goes away once the field is emptied or set back. Before, it stayed although nothing was wrong any more.
+- After the mail for a quote, the program no longer reports a difference that is none. It looked for a mark that Zoho gives only in the list of quotes, not in the record. Now the status of the quote decides.
+- In the text of a mail, words that stand side by side no longer stick together, as in "Quote NoAN-1".
 - An invoice with a number of your own is now announced to Zoho as such. According to Zoho's documentation it was refused before if Zoho numbers the invoices automatically.
 - "Save PDF" in the F9 menu appeared in German when the program was set to English.
 - In the demo, an invoice without an account on its lines no longer breaks the bank accounts and transfers.
