@@ -22,7 +22,7 @@ from zohoterm.masters import own_name
 from zohoterm.modules import MODULES
 from zohoterm.months import Month
 from zohoterm.values import InputError
-from zohoterm.writes import BOOKED, GateError
+from zohoterm.writes import BOOKED, REFUSED, GateError
 
 
 def fill(session, key, values, lines=()):
@@ -106,7 +106,7 @@ CASES = {
     ),
     "vendorcredit": (
         {"vendor": "Baobab", "date": "1.6.26", "tax_mode": "netto", "notes": "Leitung gestört"},
-        ({"account": "2030", "rate": "1000", "quantity": "1,5", "tax": "VAT"},),
+        ({"account": "2030", "description": "Ausfall", "rate": "1000", "quantity": "1,5", "tax": "VAT"},),
     ),
     "recurringinvoice": (
         {"recurrence_name": "Hotline", "customer": "Nordlicht", "start_date": "1.7.26", "end_date": "30.6.27"}
@@ -600,6 +600,34 @@ def test_a_bill_taken_out_and_entered_again_is_the_same_entry(writer):
     assert made.request.body["bills"][0]["bill_payment_id"] == old["bills"][0]["bill_payment_id"]
     outcome = book(writer, made)
     assert outcome.status == BOOKED and not outcome.differences
+
+
+@pytest.mark.parametrize("entered_again", [False, True])
+def test_a_payment_received_names_what_it_has_paid_so_far(writer, zoho, entered_again):
+    """Without that number the real Zoho counts the line on top of the old one and refuses (code 24015)."""
+    values, lines = CASES["customerpayment"]
+    line = {**lines[0], "amount_applied": "100"}
+    old = book(writer, plan(writer, "customerpayment", values, [line])).record
+    entry = old["invoices"][0]
+
+    def more(rows, _values):
+        return [{**({} if entered_again else rows[0]), "invoice": rows[0]["invoice"], "amount_applied": Decimal(120)}]
+
+    made = change(writer, "customerpayment", old, more, amount="120")
+    assert made.request.body["invoices"][0]["invoice_payment_id"] == entry["invoice_payment_id"]
+    outcome = book(writer, made)
+    assert outcome.status == BOOKED and not outcome.differences
+    invoice = zoho.of("muster").record("books", "invoices", entry["invoice_id"])
+    assert invoice["balance"] == entry["balance"] - 20
+
+
+def test_a_payment_received_that_does_not_name_it_is_refused(writer):
+    values, lines = CASES["customerpayment"]
+    old = book(writer, plan(writer, "customerpayment", values, [{**lines[0], "amount_applied": "100"}])).record
+    made = change(writer, "customerpayment", old, reference_number="NEU")
+    del made.request.body["invoices"][0]["invoice_payment_id"]
+    outcome = book(writer, made)
+    assert outcome.status == REFUSED and "24015" in outcome.message
 
 
 def test_a_payment_without_its_invoices_is_a_credit(writer, zoho):

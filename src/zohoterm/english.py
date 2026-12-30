@@ -696,6 +696,7 @@ ENGLISH: dict[str, str] = {
     "Fällig ist leer und gilt als sofort. Das Zahlungsziel des Lieferanten ist: {}": "Due is empty and counts as due "
     "on receipt. The payment terms of the vendor are: {}",
     "Jede Position braucht Artikel, Bezeichnung oder Text": "Every line needs an item, a name or a text",
+    "Jede Position braucht einen Text": "Every line needs a text",
     "Zeile {}: Betrag fehlt": "Line {}: amount is missing",
     "Zeile {}: {} ist mehr als offen ({})": "Line {}: {} is more than what is open ({})",
     "Zeile {}: Rechnung in {}, Zahlung in {}": "Line {}: document in {}, payment in {}",
