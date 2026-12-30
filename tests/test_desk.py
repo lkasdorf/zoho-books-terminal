@@ -139,6 +139,7 @@ def test_an_unknown_view_is_explained(companies):
 
 async def ready(ui):
     """The menu once chart and work have finished loading."""
+    await ui.settle()  # both begin once the connection stands
     for _ in range(3000):
         if not ui.screen.looking:
             break
