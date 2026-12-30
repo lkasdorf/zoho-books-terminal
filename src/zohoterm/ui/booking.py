@@ -358,6 +358,10 @@ class FormScreen(FieldsMixin, BaseScreen):
         ]
 
     @property
+    def unsaved(self) -> bool:
+        return True  # what is typed here is gone with the form
+
+    @property
     def is_journal(self) -> bool:
         return self.form.key == "journal"
 
@@ -883,7 +887,7 @@ class PreviewScreen(BaseScreen):
     def active_bindings(self) -> dict:
         """With a second step to come, F12 leads on to it and not back."""
         keys = super().active_bindings
-        if self.outcome and self.outcome.next_plan and "f12" in keys:
+        if getattr(self.outcome, "next_plan", None) and "f12" in keys:
             keys["f12"] = keys["f12"]._replace(binding=replace(keys["f12"].binding, description=t("Weiter")))
         return keys
 
@@ -912,14 +916,7 @@ class PreviewScreen(BaseScreen):
                 for label, value in plan.preview
             )
         )
-        table = self.query_one("#plan-lines", DataTable)
-        table.display = bool(plan.table)
-        if plan.table:
-            for i, head in enumerate(plan.table[0]):
-                longest = max(len(part) for row in plan.table for part in [head, *row[i].splitlines()])
-                table.add_column(escape(head), width=min(longest, 40))
-            for row in plan.table[1:]:
-                table.add_row(*[escape(cell) for cell in row], height=None)  # long texts take several lines
+        self.show_table(plan.table)
         self.query_one(TAccounts).show(plan.entries)
         self.query_one("#plan-text").display = bool(plan.text)
         self.query_one("#technical").display = False
@@ -928,7 +925,22 @@ class PreviewScreen(BaseScreen):
             self.query_one("#ask", Label).update(t("Lesemodus: Es wird nichts gebucht. Einschalten im Menü mit 8.2"))
             self.say(t("Vorschau ohne Buchung"), "warn")
             return
-        self.job(lambda: self.session.gate.review(plan), self.reviewed, t("Es wird nach Dubletten gesucht ..."))
+        self.job(self.look, self.reviewed, t("Es wird nach Dubletten gesucht ..."))
+
+    def show_table(self, rows: tuple[tuple[str, ...], ...]) -> None:
+        table = self.query_one("#plan-lines", DataTable)
+        table.clear(columns=True).display = bool(rows)
+        for i, head in enumerate(rows[0] if rows else ()):
+            longest = max(len(part) for row in rows for part in [head, *row[i].splitlines()])
+            table.add_column(escape(head), width=min(longest, 40))
+        for row in rows[1:]:
+            table.add_row(*[escape(cell) for cell in row], height=None)  # long texts take several lines
+
+    def look(self) -> Review:
+        return self.session.gate.review(self.plan)
+
+    def send(self, review: Review, typed: str):
+        return self.session.gate.execute(self.plan, review, typed)
 
     def show_warnings(self) -> None:
         lines = [f"[yellow]{escape(n)}[/]" for n in self.plan.notes]
@@ -958,7 +970,7 @@ class PreviewScreen(BaseScreen):
     def on_input_submitted(self, event: Input.Submitted) -> None:
         if self.outcome or self.booking or self.review is None:
             return
-        gate, plan, review, typed = self.session.gate, self.plan, self.review, event.value
+        review, typed = self.review, event.value
         self.booking = self.app.booking = True
 
         def failed(_error: BaseException) -> None:
@@ -967,8 +979,8 @@ class PreviewScreen(BaseScreen):
                 self.query_one("#word", Input).disabled = True
                 self.query_one("#ask", Label).update(t("Nichts gebucht. F12 zurück, dann neue Vorschau"))
 
-        busy = t("Wird gesendet, bitte warten ...") if plan.sends else t("Wird gebucht, bitte warten ...")
-        if not self.job(lambda: gate.execute(plan, review, typed), self.booked, busy, failed):
+        busy = t("Wird gesendet, bitte warten ...") if self.plan.sends else t("Wird gebucht, bitte warten ...")
+        if not self.job(lambda: self.send(review, typed), self.booked, busy, failed):
             self.booking = self.app.booking = False
 
     def booked(self, outcome: Outcome) -> None:

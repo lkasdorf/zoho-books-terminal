@@ -235,6 +235,29 @@ class Masters:
         found = [Choice(str(r["project_id"]), str(r.get("project_name") or ""), r) for r in rows]
         return sorted(found, key=lambda c: fold(c.label))
 
+    def _load_users(self) -> list[Choice]:
+        """Who can have worked on something, the owner of this login first."""
+        rows = self._rows("users", "users", {"filter_by": "Status.Active"})
+        found = [
+            Choice(str(r["user_id"]), str(r.get("name") or r.get("email") or ""), r)
+            for r in rows
+            if str(r.get("status") or "active").lower() == "active"
+        ]
+        return sorted(found, key=lambda c: (not c.data.get("is_current_user"), fold(c.label)))
+
+    def tasks(self, project_id: str) -> list[Choice]:
+        """The open tasks of a project. Only its single record names them."""
+        kind = f"tasks {project_id}"
+        with self._lock:
+            if kind not in self._cache:
+                project = self.client.get(f"projects/{project_id}").get("project") or {}
+                self._cache[kind] = [
+                    Choice(str(r["task_id"]), str(r.get("task_name") or ""), r)
+                    for r in project.get("tasks") or []
+                    if str(r.get("status") or "active").lower() not in ("closed", "inactive", "completed")
+                ]
+            return self._cache[kind]
+
     def _load_merchants(self) -> list[Choice]:
         found = [
             Choice(str(r["merchant_id"]), str(r.get("merchant_name") or ""), r)

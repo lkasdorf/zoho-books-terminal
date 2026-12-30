@@ -27,16 +27,17 @@ from ..modules import LISTS, MODULES, Column, Entry, menu_for
 from ..reports import REPORTS, SIDES, Side, run
 from ..session import DemoWorld, Query, Session, open_company
 from ..tables import Table
-from ..values import show_date
+from ..values import InputError, parse_date, show_date
 from ..writes import GateError
 from .bank import MatchScreen, choose_way
 from .base import BaseScreen, count, fill_table, key, width_of
-from .booking import FormScreen, form_screen
+from .booking import form_screen
 from .cashchart import HEIGHT, WIDTH, CashChart
 from .dialogs import ChoiceDialog, PeriodDialog, TextDialog, TextView
 from .help import HELP
 from .lists import SORT, ListScreen, RecordScreen, SearchScreen, Sortable, export
 from .logo import Logo
+from .week import WeekScreen
 
 THREADS = 64  # threads start only when needed
 ROOM = (120, 40)  # a window of this size has room for the chart in the menu
@@ -334,7 +335,17 @@ class MenuScreen(BaseScreen):
                 "check": self.check,
                 "help": self.app.action_help,
                 "language": self.app.action_language,
+                "times": lambda: self.times(text),
             }[name]()
+
+    def times(self, text: str) -> None:
+        """The timesheet of this week, or of the one with the day that was typed after the number."""
+        try:
+            day = parse_date(text) if text else date.today()
+        except InputError as exc:
+            self.say(str(exc), "error")
+            return
+        self.app.push_screen(WeekScreen(day))
 
     def switch_mode(self) -> None:
         gate = self.session.gate
@@ -732,7 +743,7 @@ class ZohoTerminal(App):
         """Back to the menu. An open form asks to be left on purpose."""
         if self._dialog_open() or not self.session:
             return
-        if any(isinstance(s, FormScreen) for s in self.screen_stack):
+        if any(getattr(s, "unsaved", False) for s in self.screen_stack):
             self.screen.say(t("Eine Erfassung ist offen. Mit F12 verlassen, dann F3"), "warn")
             return
         while not isinstance(self.screen, MenuScreen):

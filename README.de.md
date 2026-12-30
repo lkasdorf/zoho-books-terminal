@@ -5,7 +5,7 @@
 [![PyPI](https://img.shields.io/pypi/v/zoho-terminal)](https://pypi.org/project/zoho-terminal/)
 [![Tests](https://github.com/lkasdorf/zoho-books-terminal/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/lkasdorf/zoho-books-terminal/actions/workflows/tests.yml)
 
-zoho-terminal ist eine Terminal-Oberfläche (TUI) für die Buchhaltung in Zoho Books und die Mitarbeiterauslagen in Zoho Expense, für eine oder mehrere Firmen und ganz mit der Tastatur bedienbar. Damit lassen sich Rechnungen, Angebote, Eingangsrechnungen, Ausgaben, Zahlungen und Journale erfassen und ändern, Bankumsätze zuordnen und Berichte wie Gewinn und Verlust, Bilanz und Kapitalfluss lesen. Ohne Vorschau und Bestätigung wird nichts gebucht.
+zoho-terminal ist eine Terminal-Oberfläche (TUI) für die Buchhaltung in Zoho Books und die Mitarbeiterauslagen in Zoho Expense, für eine oder mehrere Firmen und ganz mit der Tastatur bedienbar. Damit lassen sich Rechnungen, Angebote, Eingangsrechnungen, Ausgaben, Zahlungen und Journale erfassen und ändern, Arbeitszeiten wochenweise eintragen, Bankumsätze zuordnen und Berichte wie Gewinn und Verlust, Bilanz und Kapitalfluss lesen. Ohne Vorschau und Bestätigung wird nichts gebucht.
 
 Bedient wird sie mit Menünummern, Funktionstasten und Auswahlcodes vor den Zeilen, nach dem Vorbild von [odoo-terminal](https://github.com/mgielissen/odoo-terminal). Sie ist in Python mit [Textual](https://textual.textualize.io/) geschrieben, nutzt die offizielle API von Zoho, läuft unter Windows und Linux und spricht Deutsch und Englisch. Sie ist ein Programm für Menschen an der Tastatur, kein Befehlszeilenwerkzeug (CLI) für Skripte. Eine [Demo mit erfundenen Daten](#demo-ohne-zoho-konto-ausprobieren) läuft ohne Zoho-Konto.
 
@@ -103,12 +103,12 @@ chafa -f symbols --symbols half -s 48x24 logo.png > muster.ans
 | F1 | | Hilfe |
 | F2 | Strg+S | Vorschau, Übernehmen, Ändern |
 | F3 | | Menü |
-| F4 | | Auswahl zum Feld |
+| F4 | | Auswahl zum Feld, Notiz in der Zeiterfassung |
 | F5 | Strg+R | neu laden |
 | F6 | | neuer Datensatz, neue Zeile, Beleg anhängen |
-| F7 | Strg+F | suchen, filtern, sortieren, Zeitraum |
+| F7 | Strg+F | suchen, filtern, sortieren, Zeitraum, Vorwoche in der Zeiterfassung |
 | S | | nach einer Spalte sortieren, in Listen und Berichten |
-| F8 | Strg+B | weitere Zeilen laden, Zeile entfernen |
+| F8 | Strg+B | weitere Zeilen laden, Zeile entfernen, Folgewoche in der Zeiterfassung |
 | F9 | Strg+A | Aktionen zum Datensatz |
 | F10 | Strg+T | Belege |
 | F11 | Strg+W | alle Felder, technische Ansicht |
@@ -150,6 +150,7 @@ Eingaben gehen in beiden Sprachen gleich, bei `05/06/26` steht immer der Tag vor
 | Bankumsätze | ja | zuordnen, verbuchen, ausschließen | Zuordnung lösen | nein, in Zoho selbst |
 | Auslagen in Zoho Expense | ja | ja, in einen Bericht, der nicht eingereicht ist | ja, bis der Bericht eingereicht ist | nein, in Zoho selbst |
 | Berichte in Zoho Expense | ja | ja, auch einreichen und zurückholen | ja, bis der Bericht eingereicht ist | ja, bis der Bericht eingereicht ist |
+| Stunden in der Zeiterfassung | ja | ja | ja, bis sie abgerechnet sind | ja, bis sie abgerechnet sind |
 | Benutzer | ja | nein, in Zoho selbst | nur aktivieren und deaktivieren | nein, in Zoho selbst |
 | Alles andere im Menü | ja | nein | nein | nein |
 
@@ -234,6 +235,19 @@ Eine neue Rechnung beginnt genauso mit der letzten des Kunden: Positionen mit Pr
 
 F9 „Anhalten“ unterbricht eine Vorlage, „Fortsetzen“ lässt sie weiterlaufen. Ob Zoho verstrichene Termine dann nachholt, ist nicht dokumentiert, ein Blick auf die Spalte „Nächste“ zeigt es. Eine Änderung gilt für künftige Belege, schon angelegte bleiben, wie sie sind, und eine angehaltene Vorlage bleibt angehalten. Beim Ändern einer wiederkehrenden Rechnung mit Steuer fragt die Maske unter Umständen noch einmal, ob die Preise brutto oder netto sind, weil Zoho das hier nicht nennt. Eine Kopie braucht einen eigenen Namen und Beginn. Gelöscht wird nur die Vorlage. Wiederkehrende Ausgaben mit mehreren Zeilen werden in Zoho selbst bearbeitet.
 
+**Zeiterfassung (5.4):** eine Woche von Montag bis Sonntag als Tabelle, wie die Wochenansicht in Zoho Books. Jedes Projekt mit seiner Aufgabe hat eine Zeile, jeder Tag eine Spalte, dazu kommen die Summen.
+
+![Zeiterfassung einer Woche im Terminal mit Stunden, die noch nicht gebucht sind](docs/bilder/woche.de.png)
+
+- **Stunden:** direkt in den Tag eintippen, als `8`, `8:30` oder `8,5`. Enter übernimmt sie und geht zum nächsten Tag. `8.30` wird abgelehnt, weil es 8:30 oder 8,3 Stunden heißen kann. Entf leert den Tag.
+- **Notiz:** F4 öffnet die Notiz zum Tag, auch gleich nach dem Eintippen der Stunden. Mit F9 kommt eine Notiz an alle Tage der Zeile.
+- **Zeilen:** Die Aufgaben der letzten vier Wochen stehen bereit. F6 fügt eine weitere hinzu, auch eine zweite Zeile zur selben Aufgabe. F9 macht eine Zeile abrechenbar oder nicht abrechenbar.
+- **Wochen:** F7 und F8 blättern in die Vorwoche und die Folgewoche. `5.4 25.12.` im Menü öffnet die Woche mit diesem Tag, später geht das auch mit F9. F9 zeigt außerdem die Stunden eines anderen Benutzers.
+
+Beim Eintippen wird nichts gesendet, und was noch nicht gebucht ist, steht in Gelb. F2 zeigt alle Änderungen der Woche in einer Vorschau, mit den Stunden vorher und nachher. Eine Bestätigung bucht sie zusammen: `MUSTER`, oder `MUSTER LÖSCHEN`, wenn ein geleerter Eintrag dabei ist. Danach sendet das Programm je Eintrag einen Aufruf und liest jeden zurück. Beim ersten, der nicht genau wie geplant gebucht ist, hält es an, und der Rest bleibt ungesendet in der Woche stehen. Ein neuer Eintrag kostet zwei Zoho-Abrufe, ein geänderter oder gelöschter vier, dazu kommen bis zu zwei für alle zusammen.
+
+Abgerechnete Stunden sind grau und gesperrt. Hat ein Eintrag in Zoho Beginn und Ende, treten neue Stunden an deren Stelle, und die Vorschau sagt es. Die Stoppuhr und das Genehmigen von Stunden bleiben in Zoho selbst.
+
 **T-Konten:** Unter seinen Zeilen zeigt ein Journal für jedes Konto ein T, Soll links und Haben rechts, beim Erfassen, in der Vorschau und in der Ansicht eines gebuchten Journals. Darin stehen nur die Beträge dieses Journals, keine Salden der Konten.
 
 **Journale für den nächsten Monat (Code `N` in der Liste 4.1, oder F9):** `N` vor alle Journale setzen, die im neuen Monat wieder gebucht werden, dann Enter. Das Programm fragt einmal nach dem Monat und öffnet danach jedes Journal ausgefüllt, mit eigener Vorschau und Bestätigung. F12 lässt eines aus und geht zum nächsten. Das Monatsende bleibt Monatsende, sonst bleibt der Tag. In Referenz, Notiz und Zeilentexten rückt der Monat mit, etwa `November 26`, `11/2026` oder `2026-11`. Volle Daten und andere Monate bleiben stehen, die Vorschau nennt die Felder, in denen noch einer vorkommt.
@@ -260,7 +274,7 @@ Nicht vorgesehen sind das Abstimmen des Endsaldos mit dem Kontoauszug und unbeau
 
 1. Das Programm startet immer im Lesemodus. `8.2` schaltet den Schreibmodus ein, die Kopfzeile wird rot. Er endet mit dem Wechsel der Firma und mit dem Programm.
 2. Vor jeder Buchung kommt eine Vorschau. Dabei sucht das Programm in Zoho und im eigenen Protokoll nach Dubletten.
-3. Gebucht wird erst, wenn das Firmenkürzel eingetippt ist, zum Beispiel `MUSTER`. Bei einer möglichen Dublette lautet das Wort `MUSTER DOPPELT`, beim Löschen `MUSTER LÖSCHEN`, bei einer Mail `MUSTER SENDEN`.
+3. Gebucht wird erst, wenn das Firmenkürzel eingetippt ist, zum Beispiel `MUSTER`. Jede Buchung braucht ihre eigene Bestätigung, nur die Zeiterfassung hat eine für alle Einträge ihrer Vorschau. Bei einer möglichen Dublette lautet das Wort `MUSTER DOPPELT`, beim Löschen `MUSTER LÖSCHEN`, bei einer Mail `MUSTER SENDEN`.
 4. Der Aufruf geht genau einmal hinaus und wird nie wiederholt.
 5. Danach liest das Programm den Datensatz zurück und nennt jede Abweichung.
 
@@ -287,7 +301,7 @@ Das Zugriffstoken liegt in `%LOCALAPPDATA%\zoho-terminal\zoho_token.json` oder `
 
 ## Grenzen dieses Stands
 
-Geprüft ist alles gegen den nachgebauten Server. Am echten Zoho laufen Anmeldung und Lesen im Alltag, und die geführte Einrichtung ist für Zoho Books einmal erfolgreich durchlaufen, bisher nur in der Region `zoho.com`. Das Schreiben ist dort in Zoho Books einmal ausprobiert, am 30.12.2026 mit je einer kleinen Buchung: Kontakte, Eingangsrechnungen, Ausgaben, Belege, Angebote, Rechnungen, Gutschriften, Zahlungen, ein Journal und eine Umbuchung, dazu der Mailversand von Angeboten und Rechnungen, das Verrechnen und Erstatten von Gutschriften, das Ändern von Zahlungen und einer Umbuchung und das Löschen. Wiederkehrende Rechnungen, Eingangsrechnungen und Ausgaben sind erfasst und gelöscht worden, eine Eingangsrechnung auch geändert, angehalten und fortgesetzt. Der Bankabgleich (3.6) ist mit einem eigenen Konto und einem eingelesenen Kontoauszug ausprobiert: zuordnen, aus einem Umsatz verbuchen, ausschließen, wieder öffnen und lösen. Noch nicht ausprobiert sind dort das Ändern und Anhalten von wiederkehrenden Rechnungen und Ausgaben, Privatentnahmen und Zahlungsausgänge direkt aus einem Bankumsatz, das Ändern von Auslagen, Stornieren, Erinnerungen, die Mail einer Gutschrift, das Verwalten von Benutzern, das Buchen in Zoho Expense samt den Berichten dort, die geführte Einrichtung mit Zoho Expense und die anderen Regionen. Am unsichersten ist das Hochladen von Belegen zu Zoho Expense.
+Geprüft ist alles gegen den nachgebauten Server. Am echten Zoho laufen Anmeldung und Lesen im Alltag, und die geführte Einrichtung ist für Zoho Books einmal erfolgreich durchlaufen, bisher nur in der Region `zoho.com`. Das Schreiben ist dort in Zoho Books einmal ausprobiert, am 30.12.2026 mit je einer kleinen Buchung: Kontakte, Eingangsrechnungen, Ausgaben, Belege, Angebote, Rechnungen, Gutschriften, Zahlungen, ein Journal und eine Umbuchung, dazu der Mailversand von Angeboten und Rechnungen, das Verrechnen und Erstatten von Gutschriften, das Ändern von Zahlungen und einer Umbuchung und das Löschen. Wiederkehrende Rechnungen, Eingangsrechnungen und Ausgaben sind erfasst und gelöscht worden, eine Eingangsrechnung auch geändert, angehalten und fortgesetzt. Der Bankabgleich (3.6) ist mit einem eigenen Konto und einem eingelesenen Kontoauszug ausprobiert: zuordnen, aus einem Umsatz verbuchen, ausschließen, wieder öffnen und lösen. Noch nicht ausprobiert sind dort die Zeiterfassung, das Ändern und Anhalten von wiederkehrenden Rechnungen und Ausgaben, Privatentnahmen und Zahlungsausgänge direkt aus einem Bankumsatz, das Ändern von Auslagen, Stornieren, Erinnerungen, die Mail einer Gutschrift, das Verwalten von Benutzern, das Buchen in Zoho Expense samt den Berichten dort, die geführte Einrichtung mit Zoho Expense und die anderen Regionen. Am unsichersten ist das Hochladen von Belegen zu Zoho Expense.
 
 Wer damit bucht, prüft das Ergebnis in Zoho selbst nach. Das Programm kommt ohne Gewähr, siehe [Lizenz](LICENSE).
 

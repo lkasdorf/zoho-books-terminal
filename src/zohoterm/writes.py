@@ -2,6 +2,9 @@
 
 Plan (what would be sent) -> review (duplicates, earlier bookings) -> confirmation typed by
 the person -> log -> one request -> verdict -> read back and compare -> log.
+
+A Batch shows several plans in one preview and takes one confirmation for all of them. From there on
+every plan goes the same way on its own, and the first one that is not simply booked ends it.
 """
 
 from __future__ import annotations
@@ -85,6 +88,12 @@ LABELS = {
     "repeat_every": "Abstand",
     "start_date": "Beginn",
     "end_date": "Endet am",
+    "task_id": "Aufgabe",
+    "user_id": "Benutzer",
+    "log_date": "Tag",
+    "log_time": "Stunden",
+    "is_billable": "Abrechenbar",
+    "timesheet_custom_fields": "Zusatzfelder",
 }
 
 
@@ -180,6 +189,24 @@ class Plan:
         return hashlib.sha256(text.encode()).hexdigest()
 
 
+@dataclass(frozen=True)
+class Batch:
+    """Several bookings that belong together, such as the hours of a week: one preview, one confirmation."""
+
+    action: str
+    plans: tuple[Plan, ...]
+    preview: tuple[tuple[str, str], ...] = ()
+    table: tuple[tuple[str, ...], ...] = ()  # one row for each plan below the head, in the order of sending
+    notes: tuple[str, ...] = ()
+    text: str = ""
+    entries: tuple[Entry, ...] = ()
+    sends: bool = False
+
+    @property
+    def digest(self) -> str:
+        return hashlib.sha256("".join(plan.digest for plan in self.plans).encode()).hexdigest()
+
+
 @dataclass
 class Review:
     digest: str
@@ -187,6 +214,7 @@ class Review:
     duplicates: list[str]
     earlier: list[str]
     spent: bool = False
+    parts: list[Review] = field(default_factory=list)  # of a batch: one for each plan
 
 
 @dataclass
@@ -291,13 +319,29 @@ class Gate:
 
     # --- before ---
 
-    def _look(self, search: Search) -> list[dict]:
-        rows = self.client.pages(search.path, search.key, search.params, search.product)
-        return [row for row in rows if search.match(row)]
+    def _look(self, search: Search, kept: dict | None = None) -> list[dict]:
+        """What fits the search. With `kept`, searches that ask the same share one answer."""
+        kept, asked = {} if kept is None else kept, repr((search.product, search.path, search.key, search.params))
+        if asked not in kept:
+            kept[asked] = list(self.client.pages(search.path, search.key, search.params, search.product))
+        return [row for row in kept[asked] if search.match(row)]
 
-    def review(self, plan: Plan) -> Review:
+    def review_all(self, batch: Batch) -> Review:
+        """The same look for every plan of a batch, and one confirmation that names the worst of it."""
+        kept: dict = {}
+        parts = [self.review(plan, kept) for plan in batch.plans]
+        duplicates = [text for part in parts for text in part.duplicates]
+        earlier = [text for part in parts for text in part.earlier]
+        word = self.client.company.word
+        if any(plan.deletes for plan in batch.plans):
+            word += t(" LÖSCHEN")
+        if duplicates or earlier:
+            word += t(" DOPPELT")
+        return Review(batch.digest, word, duplicates, earlier, parts=parts)
+
+    def review(self, plan: Plan, kept: dict | None = None) -> Review:
         """Look for the same booking in Zoho and in the log. Reads only."""
-        found = self._look(plan.search) if plan.search else []
+        found = self._look(plan.search, kept) if plan.search else []
         duplicates = [plan.search.describe(row) for row in found]
         earlier = [
             f"{row['zeit'][:16].replace('T', ' ')} {row['aktion']}: {t(row['ergebnis'])}"
@@ -316,15 +360,49 @@ class Gate:
 
     def execute(self, plan: Plan, review: Review, typed: str) -> Outcome:
         self._check_open(plan)
-        if review.digest != plan.digest:
+        self._confirm(plan.digest, review, typed)
+        return self._book(plan, review)
+
+    def execute_all(self, batch: Batch, review: Review, typed: str) -> list[Outcome]:
+        """Book what was shown and confirmed together, one after the other.
+
+        Anything but a booking that reads back as planned ends it, so the list can be shorter than the batch.
+        """
+        for plan in batch.plans:
+            self._check_open(plan)
+        self._confirm(batch.digest, review, typed)
+        outcomes: list[Outcome] = []
+        ours: list[str] = []  # what this confirmation has booked is no answer to where a lost request went
+        for plan, part in zip(batch.plans, review.parts, strict=True):
+            try:
+                self._check_open(plan)
+                outcome = self._book(plan, part, tuple(ours), again=bool(outcomes))
+            except GateError as exc:
+                outcome = Outcome(REFUSED, str(exc), plan.record_id, check=t("nichts gebucht"))
+            except Exception as exc:  # those before it are booked, and their results must not get lost
+                outcome = Outcome(UNCLEAR, str(exc) or type(exc).__name__, plan.record_id)
+                outcome.check = t("nicht prüfbar, bitte in Zoho nachsehen")
+            outcomes.append(outcome)
+            if outcome.status != BOOKED or outcome.differences or not (outcome.record or outcome.gone):
+                break
+            if plan.search:
+                ours.append(plan.search.describe(outcome.record))
+        return outcomes
+
+    @staticmethod
+    def _confirm(digest: str, review: Review, typed: str) -> None:
+        if review.digest != digest:
             raise GateError(t("Der Plan hat sich seit der Vorschau geändert."))
         if review.spent:
             raise GateError(t("Diese Vorschau ist verbraucht. Eine Buchung wird nie wiederholt."))
         if normalise(typed) != normalise(review.word):
             raise GateError(t("Zur Bestätigung bitte {} eintippen.", review.word))
         review.spent = True
+
+    def _book(self, plan: Plan, review: Review, ours: tuple[str, ...] = (), again: bool = False) -> Outcome:
         try:
-            token = self.client.prepare()
+            # right after another booking the token needs no test of its own, that one was just read back with it
+            token = self.client.tokens.current() if again else self.client.prepare()
             self._still_the_same(plan)
         except (ApiError, TokenError) as exc:
             raise GateError(t("Vor dem Senden abgebrochen, es ging nichts hinaus: {}", exc)) from exc
@@ -365,7 +443,7 @@ class Gate:
         self._log_after(
             "ergebnis", outcome, **common, status=status, meldung=message, http=reply.status, id=outcome.record_id
         )
-        self._read_back(plan, outcome, review)
+        self._read_back(plan, outcome, (*review.duplicates, *ours))
         self._log_after(
             "zurückgelesen",
             outcome,
@@ -409,13 +487,15 @@ class Gate:
             # bookings of the bank are documented with neither, then all that is about to be replaced counts
             wanted = plan.request.body or now
             known = [key for key in wanted if key in plan.before and key in now]
+        # an invoice may have taken up the hours without touching the time of their last change
+        known += [key for key in ("billed_status",) if key in plan.before and key in now]
         return any(plan.before[key] != now[key] for key in known)
 
     def _fetch(self, target: Target, record_id: str) -> dict:
         body = self.client.get(target.path.format(id=record_id), product=target.product, essential=True)
         return booked_record(body, target)
 
-    def _read_back(self, plan: Plan, outcome: Outcome, review: Review) -> None:
+    def _read_back(self, plan: Plan, outcome: Outcome, known: tuple[str, ...]) -> None:
         if outcome.status == REFUSED:
             outcome.check = t("nichts gebucht")
             return
@@ -425,9 +505,7 @@ class Gate:
             elif plan.target and outcome.record_id and (plan.expect or not plan.sends):
                 self._read_record(plan, outcome)
             elif plan.search:
-                fresh = [
-                    text for text in map(plan.search.describe, self._look(plan.search)) if text not in review.duplicates
-                ]
+                fresh = [text for text in map(plan.search.describe, self._look(plan.search)) if text not in known]
                 missing = (
                     t("in Zoho noch nicht verzeichnet, bitte dort nachsehen, bevor noch einmal gesendet wird")
                     if plan.sends

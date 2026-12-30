@@ -393,7 +393,7 @@ ENGLISH: dict[str, str] = {
     "2 Einkauf": "2 Purchases",
     "3 Bank": "3 Banking",
     "4 Buchhaltung": "4 Accounting",
-    "5 Stammdaten": "5 Master data",
+    "5 Zeiten und Stammdaten": "5 Time and master data",
     "6 Berichte": "6 Reports",
     "7 Expense": "7 Expense",
     "8 System": "8 System",
@@ -1340,6 +1340,104 @@ ENGLISH: dict[str, str] = {
     "Laut Zoho verstößt der Bericht gegen die Richtlinie, einen Grund nennt es nicht.": "Zoho says that the report "
     "violates the policy, but gives no reason.",
     "andere Person als gewählt": "not the person chosen",
+    # the timesheet
+    "Zeiterfassung": "Timesheet",
+    "Zeiterfassung KW {}": "Timesheet week {}",
+    "KW {}": "week {}",
+    "KW {}, {} bis {}, Benutzer {}": "Week {}, {} to {}, user {}",
+    "Mo": "Mo",
+    "Di": "Tu",
+    "Mi": "We",
+    "Do": "Th",
+    "Fr": "Fr",
+    "Sa": "Sa",
+    "So": "Su",
+    "bis": "to",
+    "neu": "new",
+    "geändert": "changed",
+    "gelöscht": "deleted",
+    "nicht gesendet": "not sent",
+    "Tag": "Day",
+    "Woche": "Week",
+    "Einträge": "Entries",
+    "Aufgabe": "Task",
+    "Aufgabe in {}": "Task in {}",
+    "Abr.": "Bill",
+    "Abrechenbar": "Billable",
+    "abrechenbar": "billable",
+    "nicht abrechenbar": "not billable",
+    "davon abrechenbar {}": "of these billable {}",
+    "Änderung": "Change",
+    "Vorwoche": "Week before",
+    "Folgewoche": "Next week",
+    "Andere Woche": "Another week",
+    "Woche mit diesem Tag": "Week with this day",
+    "Anderer Benutzer": "Another user",
+    "Zeile abrechnen": "Make the row billable",
+    "Zeile nicht abrechnen": "Make the row not billable",
+    "Eine Notiz für alle Tage der Zeile": "One note for all days of the row",
+    "Notiz für {}, {}": "Note for {}, {}",
+    "Notiz für alle Tage, {}": "Note for all days, {}",
+    "Die Woche wird geladen ...": "Loading the week ...",
+    "In dieser Woche und den vier davor steht nichts. F6 wählt Projekt und Aufgabe": (
+        "Nothing in this week and the four before it. F6 chooses project and task"
+    ),
+    "In Zoho gibt es kein aktives Projekt": "There is no active project in Zoho",
+    "Das Projekt {} hat in Zoho keine offene Aufgabe": "The project {} has no open task in Zoho",
+    "Stunden eintippen: 8, 8:30 oder 8,5. Enter öffnet die Notiz, Entf leert den Tag": (
+        "Type the hours: 8, 8:30 or 8.5. Enter opens the note, Del empties the day"
+    ),
+    "Enter übernimmt und geht zum nächsten Tag, F4 öffnet die Notiz dazu, Esc verwirft": (
+        "Enter takes it and goes to the next day, F4 opens the note for it, Esc drops it"
+    ),
+    "Keine gültige Zeit: {}. Stunden als 8, 8:30 oder 8,5 eintippen": (
+        "Not a valid time: {}. Type hours as 8, 8:30 or 8.5"
+    ),
+    "{} kann {} oder {} heißen. Bitte mit Doppelpunkt eintippen": ("{} can mean {} or {}. Please type it with a colon"),
+    "{} ist mehr als ein Tag": "{} is more than a day",
+    "Zuerst die Stunden eintippen, dann die Notiz": "Type the hours first, then the note",
+    "Zoho nimmt höchstens {} Zeichen, das sind {} zu viel": "Zoho takes {} characters at most, this is {} too many",
+    "keine Zeit": "no time",
+    "noch nicht gebucht": "not booked yet",
+    ", in Zoho {}": ", in Zoho {}",
+    "{} noch nicht gebucht, F2 bucht": "{} not booked yet, F2 books",
+    "Was Zoho hier gespeichert hat, ist nicht geklärt. F5 lädt die Woche neu": (
+        "It is not clear what Zoho has saved here. F5 reloads the week"
+    ),
+    "Diese Zeit ist schon abgerechnet und lässt sich nicht mehr ändern": (
+        "This time is already invoiced and cannot be changed any more"
+    ),
+    "Hier läuft in Zoho eine Stoppuhr. Bitte dort zuerst anhalten": (
+        "A timer is running here in Zoho. Please stop it there first"
+    ),
+    "In dieser Zeile gibt es keine Zeit, die sich ändern lässt": "This row has no time that can be changed",
+    "In dieser Zeile steht eine Zeit, die sich nicht mehr ändern lässt. F6 legt eine neue an": (
+        "This row has a time that cannot be changed any more. F6 adds a new one"
+    ),
+    "Die Zeiten dieser Woche sind nicht gebucht. Noch einmal dieselbe Taste verwirft sie": (
+        "The hours of this week are not booked. The same key once more drops them"
+    ),
+    "Die Zeit vom {} wurde in Zoho inzwischen geändert. F5 lädt die Woche neu": (
+        "The time of {} has been changed in Zoho meanwhile. F5 reloads the week"
+    ),
+    "Es gibt nichts zu buchen, die Woche steht so schon in Zoho": (
+        "There is nothing to book, Zoho has the week like this already"
+    ),
+    "Zeit erfassen": "Enter time",
+    "Zeit ändern": "Change time",
+    "Zeit löschen": "Delete time",
+    "Zeiten {} buchen": "Book the hours of {}",
+    "Stunden der Woche": "Hours of the week",
+    "{}, bisher {}": "{}, before {}",
+    "{} hat zusammen {} Stunden": "{} has {} hours in total",
+    "{}: Beginn {} und Ende {} fallen weg, weil sich die Stunden ändern": (
+        "{}: begin {} and end {} are dropped because the hours change"
+    ),
+    "{} von {} Einträgen gebucht": "{} of {} entries booked",
+    "Danach wurde angehalten. Der Rest ist nicht gesendet und steht noch in der Woche.": (
+        "It stopped there. The rest was not sent and is still in the week."
+    ),
+    "jeder Eintrag zurückgelesen, alles stimmt überein": "every entry read back, everything matches",
 }
 
 # words that are the same for one and for many in German

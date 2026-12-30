@@ -562,7 +562,7 @@ MENU: tuple[tuple[str, tuple[Entry, ...]], ...] = (
     ("3 Bank", _numbered(3, [*_lists("bankaccounts", "banktransactions"), ("Umbuchung erfassen", "form:transfer"),
                               *_lists("due"), ("Kontoauszug", "report:statement"), *_lists("banklines")])),
     ("4 Buchhaltung", _numbered(4, _lists("journals", "chartofaccounts", "fixedassets", "taxes", "currencies"))),
-    ("5 Stammdaten", _numbered(5, _lists("projects", "items", "users"))),
+    ("5 Zeiten und Stammdaten", _numbered(5, _lists("projects", "items", "users") + [("Zeiterfassung", "do:times")])),
     ("6 Berichte", _numbered(6, [
         ("Gewinn und Verlust", "report:profitandloss"), ("Bilanz", "report:balancesheet"),
         ("Saldenliste", "report:trialbalance"), ("Kapitalfluss", "report:cashflow"),
