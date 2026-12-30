@@ -31,6 +31,7 @@ Aus dem Vorbild kommt nur die Bedienung, kein Code.
 | Protokoll | `journal.py` | eine JSON-Zeile je Schritt, vor dem Senden auf die Platte |
 | Module | `modules.py` | Listen, Spalten, Filter, Aktionen je Zoho-Modul |
 | Erfassung | `forms.py` | Masken und Umsetzung in den API-Körper |
+| T-Konten | `taccounts.py` | zeichnet die Zeilen eines Journals als T-Konten |
 | Berichte | `reports.py` | Berichte und ihre Umwandlung in Tabellen |
 | Vorladen | `ahead.py` | holt Verbindung und Grafik der freigegebenen Firmen während der Firmenauswahl |
 | Cashflow | `cashflow.py`, `ui/cashchart.py` | Bestand je Monatsende und seine Grafik aus Blockzeichen im Hauptmenü |
@@ -68,6 +69,8 @@ Eine Gutschrift und ihre Verrechnung sind zwei Buchungen, weil Zoho dafür zwei 
 
 Rabatt, Versandkosten und Anpassung rechnet das Programm nicht nach, weil ihre Wirkung auf die Steuer von Einstellungen in Zoho abhängt. Die Vorschau nennt sie, und nur bei einer Rechnung mit unveränderten Zeilen eines Angebots wird die Endsumme verglichen, dort mit der des Angebots.
 
+T-Konten zeigen nur die Beträge des einen Journals. Für die Salden wäre je Konto eine eigene Anfrage nötig, und die Vorschau soll ohne Warten erscheinen. In der Vorschau stehen sie unter den Warnungen, damit viele Konten keinen Hinweis auf eine Dublette aus dem Bild schieben.
+
 Ein Journal für den nächsten Monat behält seine Beträge, weil sich dort viele Zeilen nie ändern und Soll und Haben sonst neu einzutippen wären. Dafür nennt die Vorschau jede Zeile, deren Betrag noch der alte ist. Den Monat in den Texten verschiebt `months.py` nur, wo er eindeutig ist: Ein volles Datum meint einen bestimmten Tag, `11/26` ohne Jahrhundert zählt nur mit Schrägstrich, und Namen wie `April` oder `May` ohne Jahr können Personen sein. Was stehen bleibt und nach einem anderen Monat aussieht, steht in der Vorschau. `November` heißt auf Deutsch und Englisch gleich, die Sprache kommt dann aus den Monatsnamen der übrigen Journale. Die Suche nach Dubletten lässt das Journal aus, aus dem das neue entsteht.
 
 ## Zugang für jeden
@@ -89,14 +92,15 @@ Wer das Programm für die eigenen Bücher benutzt, braucht einen eigenen Self Cl
 - `subject_content` ist bei Angeboten nicht dokumentiert. Die Maske bietet den Betreff trotzdem an, wie bei Rechnungen, und das Zurücklesen meldet, wenn Zoho ihn übergeht. Das Projekt steht im Angebot unter `project`, gesendet wird `project_id`.
 - Eine eigene Rechnungs- oder Angebotsnummer geht nur mit `ignore_auto_number_generation=true` hinaus, sonst zählt Zoho selbst.
 - Die Rechnung zu einem Angebot entsteht mit `POST invoices` und `invoiced_estimate_id`. So steht es in der Dokumentation der Schnittstelle, ein Hilfeartikel von Zoho nennt stattdessen `estimate_id`. `invoices/fromestimates` ist aufgeführt, aber nicht beschrieben, und hätte keine Vorschau. Übergeht Zoho das Feld, bleibt das Angebot offen, und das Zurücklesen meldet es.
-- Alles zu Angeboten ist nur am nachgebauten Server geprüft, am echten Zoho noch nicht.
+- Am echten Zoho haben Erfassen mit eigener Nummer, Mail, Annehmen, Umwandeln in eine Rechnung und Löschen eines Angebots geklappt (30.12.2026).
 - Gutschriften für Kunden heißen `creditnotes`, die von Lieferanten `vendorcredits`. Nur die ersten kennen `is_draft`, ein Wechsel zurück zum Entwurf (`status/draft`), Mail und Dateien. Einzelne Dateien liegen unter `documents/{id}`, ein GET auf `attachment` ist nicht dokumentiert. Eine eigene Nummer geht bei beiden nur mit `ignore_auto_number_generation=true` hinaus.
 - Die Liste der Lieferantengutschriften steht laut Dokumentation unter `vendorcredits`. Das Programm liest `vendor_credits`, so kam sie bisher am echten Zoho. Fehlt der Schlüssel, meldet es einen Fehler, statt eine leere Liste zu zeigen.
 - Zu einer einzelnen Kundengutschrift dokumentiert Zoho weder `is_inclusive_tax` noch `sub_total`, `is_emailed` und `last_modified_time`, dafür `updated_time`. Ob jemand sie inzwischen geändert hat, sagen deshalb beide Zeitfelder. Fehlt `is_inclusive_tax`, bleibt das Feld in der Maske leer, und sobald eine Zeile Steuer hat, ist die Angabe Pflicht. Verglichen wird die Gesamtsumme. Bei Nettopreisen mit Steuer darf sie um einen halben Cent je Zeile abweichen, denn Zoho kann die Steuer je Zeile oder für alle zusammen runden.
 - Verrechnet wird mit `POST creditnotes/{id}/invoices` oder `POST vendorcredits/{id}/bills`, immer mit `amount_applied`. Gelöst wird mit DELETE auf denselben Pfad und der Nummer des Eintrags. Diese Nummer nennt bei Lieferanten der Datensatz (`bills_credited`), bei Kunden nur ein GET auf den Pfad (`invoices_credited`), dort heißt der Betrag `credited_amount`.
 - Die Mail einer Gutschrift kommt beim GET als Liste mit einem Eintrag unter `data`. Belege lassen sich nicht mitsenden. Ob Zoho einen Entwurf mit dem Versand öffnet, ist nicht dokumentiert, die Vorschau sagt es. Als Nachweis dient `creditnotes/{id}/emailhistory`: Eine Nummer, die vorher nicht da war, ist die neue Mail. Lässt sich die Liste nicht lesen, meldet das Programm „nicht prüfbar“.
 - Was mit den Rechnungen geschieht, wenn eine verrechnete Gutschrift gelöscht oder storniert wird, sagt die Dokumentation nicht. Der nachgebaute Server öffnet sie wieder, das ist eine Annahme.
-- Alles zu Gutschriften ist nur am nachgebauten Server geprüft, am echten Zoho noch nicht. Ausgenommen sind die beiden Listen, die es schon vorher gab.
+- Am echten Zoho haben Erfassen und Verrechnen auf beiden Seiten und das Lösen bei einer Kundengutschrift geklappt (30.12.2026). Stornieren und Mail sind nur am nachgebauten Server geprüft.
+- Eine Rechnung, auf die eine Gutschrift verrechnet ist, löscht Zoho nicht (HTTP 400, Code 12008), einen Kontakt nicht, solange ein Beleg an ihm hängt (Code 3000). Dazu zählt auch eine Gutschrift, die mit nichts verrechnet ist.
 - Eine Erinnerung versendet `POST invoices/{id}/paymentreminder`, den Inhalt nennt vorher ein GET auf denselben Pfad. Zoho nimmt sie nur für offene Rechnungen an. Einen Schalter für die Belege der Rechnung gibt es dort nicht. Zurückgelesen wird `reminders_sent`: Es genügt „mehr als vorher“, weil Zoho zugleich von selbst erinnern kann. Ob von Hand versendete Erinnerungen sofort mitzählen, ist am echten Zoho noch nicht geprüft. Den Sammelversand (`invoices/paymentreminder`) nutzt das Programm nicht, weil er keine Vorschau hat.
 - Zoho kann nach eigenen Regeln von selbst erinnern. Den nächsten Termin nennt `next_reminder_date_formatted`. Das Feld steht nicht in der Dokumentation, kommt aber mit der Rechnung.
 - Umbuchungen brauchen `currency_id`, sonst liest Zoho den Betrag als Basiswährung.

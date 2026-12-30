@@ -782,6 +782,9 @@ ENGLISH: dict[str, str] = {
     "follows as a second step with its own preview.",
     "Die Gutschrift ist schon verrechnet. Fällt sie weg, sind die Rechnungen wieder offen.": "The credit is already "
     "applied. Without it, what it covered is open again.",
+    "Darauf ist schon etwas bezahlt oder verrechnet. Zoho löscht den Beleg erst, wenn die Zahlungen gelöscht "
+    "und die Gutschriften gelöst sind.": "Something is already paid or applied here. Zoho deletes the document only "
+    "after its payments are deleted and its credits are undone.",
     "{} ist schon bezahlt. Die Gutschrift bleibt als Guthaben stehen.": "{} is already paid. The amount stays as a "
     "credit.",
     "Der Betrag ist danach in der Gutschrift und in der Rechnung wieder offen.": "The amount is open again "

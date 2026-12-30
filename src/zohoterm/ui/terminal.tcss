@@ -44,6 +44,10 @@ CompanyScreen #codes, CompanyScreen #welcome { height: auto; margin: 1 0; text-a
 
 #fields { height: auto; max-height: 60%; }
 FormScreen #lines { height: 1fr; min-height: 4; }
+FormScreen.journal #lines { height: auto; max-height: 50%; }
+#t-room { height: 1fr; margin-top: 1; scrollbar-size-vertical: 1; }
+TAccounts { height: auto; }
+#plan-accounts, #record-accounts { margin-top: 1; }
 #line-title, .section { color: $accent; text-style: bold; margin-top: 1; height: 1; }
 RecordScreen DataTable, #plan-lines { height: auto; max-height: 24; }
 SetOffScreen #fields { display: none; }

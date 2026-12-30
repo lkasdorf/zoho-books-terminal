@@ -194,6 +194,8 @@ Eine neue Rechnung beginnt genauso mit der letzten des Kunden: Positionen mit Pr
 
 **Verrechnen (Code `V` in den Listen 1.4 und 2.5, oder F9):** rechnet eine offene Gutschrift mit offenen Rechnungen des Kunden oder offenen Eingangsrechnungen des Lieferanten in derselben Währung auf. Die Rechnung aus der Referenz oder die einzige offene steht schon in der Maske, F6 nimmt weitere dazu. Ein leerer Betrag nimmt so viel wie möglich. Mehr, als auf einer der beiden Seiten offen ist, lehnt das Programm ab. Danach vergleicht es den Rest der Gutschrift und die Liste der verrechneten Rechnungen. F9 „Verrechnung lösen“ nimmt eine Rechnung wieder heraus. Erstattungen werden in Zoho selbst erfasst.
 
+**T-Konten:** Unter seinen Zeilen zeigt ein Journal für jedes Konto ein T, Soll links und Haben rechts, beim Erfassen, in der Vorschau und in der Ansicht eines gebuchten Journals. Darin stehen nur die Beträge dieses Journals, keine Salden der Konten.
+
 **Journale für den nächsten Monat (Code `N` in der Liste 4.1, oder F9):** `N` vor alle Journale setzen, die im neuen Monat wieder gebucht werden, dann Enter. Das Programm fragt einmal nach dem Monat und öffnet danach jedes Journal ausgefüllt, mit eigener Vorschau und Bestätigung. F12 lässt eines aus und geht zum nächsten. Das Monatsende bleibt Monatsende, sonst bleibt der Tag. In Referenz, Notiz und Zeilentexten rückt der Monat mit, etwa `November 26`, `11/2026` oder `2026-11`. Volle Daten und andere Monate bleiben stehen, die Vorschau nennt die Felder, in denen noch einer vorkommt.
 
 Anders als bei Rechnungen bleiben die Beträge stehen. Die Vorschau sagt, welche Zeilen noch den alten Betrag haben. Kontakt, Projekt und Tags der Zeilen kommen mit. Zusatzfelder, Steuer und Belege kommen nicht mit, bei Fremdwährung gilt der heutige Kurs aus Zoho. Gibt es im neuen Monat schon ein Journal mit derselben Referenz, meldet das Programm eine Dublette.
@@ -245,7 +247,7 @@ Das Zugriffstoken liegt in `%LOCALAPPDATA%\zoho-terminal\zoho_token.json` oder `
 
 ## Grenzen dieses Stands
 
-Geprüft ist alles gegen den nachgebauten Server. Am echten Zoho laufen Anmeldung und Lesen im Alltag, und die geführte Einrichtung ist für Zoho Books einmal erfolgreich durchlaufen, bisher nur in der Region `zoho.com`. Das Schreiben ist dort noch nicht geprüft, ebenso wenig die geführte Einrichtung mit Zoho Expense und die anderen Regionen. Am unsichersten ist das Hochladen von Belegen zu Zoho Expense.
+Geprüft ist alles gegen den nachgebauten Server. Am echten Zoho laufen Anmeldung und Lesen im Alltag, und die geführte Einrichtung ist für Zoho Books einmal erfolgreich durchlaufen, bisher nur in der Region `zoho.com`. Das Schreiben ist dort in Zoho Books einmal ausprobiert, am 30.12.2026 mit je einer kleinen Buchung: Kontakte, Eingangsrechnungen, Ausgaben, Belege, Angebote, Rechnungen, Gutschriften, Zahlungen, ein Journal und eine Umbuchung, dazu der Mailversand von Angeboten und Rechnungen, das Verrechnen und das Löschen. Noch nicht ausprobiert sind dort Stornieren, Erinnerungen, die Mail einer Gutschrift, das Verwalten von Benutzern, das Buchen in Zoho Expense, die geführte Einrichtung mit Zoho Expense und die anderen Regionen. Am unsichersten ist das Hochladen von Belegen zu Zoho Expense.
 
 Wer damit bucht, prüft das Ergebnis in Zoho selbst nach. Das Programm kommt ohne Gewähr, siehe [Lizenz](LICENSE).
 

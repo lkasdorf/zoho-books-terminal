@@ -194,6 +194,8 @@ A new invoice starts the same way with the customer's last one: items with proje
 
 **Applying a credit (code `V` in lists 1.4 and 2.5, or F9):** sets an open credit off against open invoices of the customer or open bills of the vendor, in the same currency. The document named in the reference, or the only open one, is already filled in. F6 adds more. An empty amount takes as much as possible. The program does not accept more than is open on either side, and afterwards compares what is left of the credit and what Zoho lists as applied. F9 “Undo applied credit” takes one document back out. Refunds are entered in Zoho itself.
 
+**T accounts:** below its lines a journal shows one T for each account, debit on the left and credit on the right, while you enter it, in the preview and in the view of a booked journal. The T's hold only the amounts of this journal, not the balances of the accounts.
+
 **Journals for the next month (code `N` in list 4.1, or F9):** put `N` in front of all journals that are booked again in the new month, then press Enter. The program asks for the month once and then opens each journal filled in, with its own preview and confirmation. F12 skips one and goes on to the next. The end of a month stays the end of a month, otherwise the day stays. In reference, note and line texts the month moves along, for example `November 26`, `11/2026` or `2026-11`. Full dates and other months stay as they are, and the preview names the fields that still contain one.
 
 Unlike invoices, the amounts stay. The preview says which lines still have the old amount. Contact, project and tags of the lines are taken over. Custom fields, tax and receipts are not, and for a foreign currency today's rate from Zoho applies. If the new month already has a journal with the same reference, the program reports a duplicate.
@@ -245,7 +247,7 @@ The access token is in `%LOCALAPPDATA%\zoho-terminal\zoho_token.json` or `~/.loc
 
 ## Limits of this version
 
-Everything is tested against the simulated server. With the real Zoho, sign-in and reading are in daily use, and the guided setup has been run successfully for Zoho Books, so far only in the region `zoho.com`. Writing has not been verified there yet, and neither have the guided setup with Zoho Expense and the other regions. The least certain part is uploading receipts to Zoho Expense.
+Everything is tested against the simulated server. With the real Zoho, sign-in and reading are in daily use, and the guided setup has been run successfully for Zoho Books, so far only in the region `zoho.com`. Writing was tried there once in Zoho Books, on 2026-12-30 with one small booking of each kind: contacts, bills, expenses, receipts, quotes, invoices, credits, payments, a journal and a transfer, including sending quotes and invoices by email, applying credits and deleting. Not tried there yet are voiding, reminders, emailing credit notes, managing users, booking in Zoho Expense, the guided setup with Zoho Expense and the other regions. The least certain part is uploading receipts to Zoho Expense.
 
 If you book with it, check the result in Zoho itself. The program comes without any warranty, see the [license](https://github.com/lkasdorf/zoho-books-terminal/blob/main/LICENSE).
 

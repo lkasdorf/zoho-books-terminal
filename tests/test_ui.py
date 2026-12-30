@@ -1221,6 +1221,43 @@ async def test_two_deletes_each_with_its_own_confirmation(writing, zoho):
     assert isinstance(ui.screen, ListScreen) and len(ui.rows()) == before - 2
 
 
+async def test_a_journal_as_t_accounts(writing):
+    ui = writing
+    await ui.go("4.1+")
+    assert not ui.screen.query_one("#accounts").display
+    for field, value in (("reference_number", "ABG 12"), ("notes", "Abgrenzung")):
+        ui.screen.query_one(f"#f-{field}", Input).value = value
+    for account, side, amount in (("2030", "s", "1200"), ("2050", "s", "300,50"), ("3010", "h", "1500,50")):
+        await ui.keys("f6")
+        for field, value in (("account", account), ("side", side), ("amount", amount)):
+            ui.screen.query_one(f"#f-{field}", Input).value = value
+        await ui.keys("f2")
+        assert "Enter öffnet eine" in ui.message()
+    accounts = ui.shown("#accounts")
+    assert accounts.count("Soll") == 3 and "1.200,00" in accounts and "1.500,50" in accounts
+    ui.screen.query_one("#lines", DataTable).move_cursor(row=1)
+    await ui.keys("f8")
+    assert ui.shown("#accounts").count("Soll") == 2
+    await ui.keys("f6")
+    for field, value in (("account", "2050"), ("side", "s"), ("amount", "300,50")):
+        ui.screen.query_one(f"#f-{field}", Input).value = value
+    await ui.keys("f2", "f2")
+    assert ui.shown("#plan-accounts").count("Soll") == 3
+    await ui.type("muster", "enter", "f12")
+    await ui.go("4.1")
+    row = [row[3] for row in ui.rows()].index("ABG 12")
+    ui.screen.query_one("#table", DataTable).move_cursor(row=row)
+    await ui.keys("enter")
+    assert "2050_Miete" in ui.shown("#record-accounts") and "300,50" in ui.shown("#record-accounts")
+    await ui.keys("f11")
+    assert not ui.screen.query_one("#record-accounts").display
+
+
+async def test_only_journals_have_t_accounts(writing):
+    await writing.go("2.2+")
+    assert not writing.screen.query("#accounts")
+
+
 async def test_journals_for_the_next_month(writing, zoho):
     ui = writing
     await ui.go("4.1")

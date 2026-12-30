@@ -17,9 +17,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - F9 on an invoice or a bill enters a credit for it, with its lines, prices and exchange rate. If the document is still open, applying the credit follows as a second step with its own preview.
 - Credit notes can be sent by email, with code 7 in list 1.4 or with F9. The program finds the email afterwards in the list that Zoho keeps.
 - The lists of credit notes and vendor credits can be filtered by status and period. The view of a credit shows what it was applied to.
+- Journals show their lines as T accounts, debit on the left and credit on the right: while you enter one, in the preview and in the view of a booked journal.
 
 ### Changed
 
+- The preview for deleting an invoice or a bill says if something is already paid or applied. Zoho refuses to delete it until its payments are deleted and its credits are undone.
 - Forms with line items now say at the bottom that Tab goes to the lines and Enter opens one for editing.
 - In invoices and credit notes for customers, F4 on the account shows the income accounts first. The other accounts follow below.
 - After the first of two steps, such as a credit that is then set off against its invoice, the result says that the second step is still open, and the key line shows "F12 Continue" in place of "F12 Back".

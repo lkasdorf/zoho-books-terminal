@@ -19,10 +19,12 @@ from .i18n import Text, seconds, t
 from .masters import OWN_FIELDS, Choice, Masters, own_name
 from .modules import MODULES, Module, StatusAction
 from .months import Month, move, strays
+from .taccounts import of_lines
 from .values import (
     InputError,
     clean_path,
     file_problem,
+    is_void,
     parse_date,
     parse_mails,
     parse_number,
@@ -406,6 +408,10 @@ OFFSETS: dict[str, Offset] = {
     ),
 }
 SET_OFF_NOTE = "Die Gutschrift ist schon verrechnet. Fällt sie weg, sind die Rechnungen wieder offen."
+SETTLED_NOTE = (
+    "Darauf ist schon etwas bezahlt oder verrechnet. Zoho löscht den Beleg erst, wenn die Zahlungen gelöscht "
+    "und die Gutschriften gelöst sind."
+)
 CREDIT_FORMS = {"invoices": "creditnote", "bills": "vendorcredit"}  # what takes back a document of this module
 
 
@@ -2059,6 +2065,7 @@ def build(
     draft = BUILDERS[form.key](form, values, lines, masters, old)
     # the receipt is not part of this booking, so not in its preview
     preview = _preview(form, {k: v for k, v in values.items() if k != "receipt"}, draft.extra)
+    entries = of_lines(lines) if form.key == "journal" else ()
     if not old:
         return Plan(
             company.key,
@@ -2072,6 +2079,7 @@ def build(
             notes=(*draft.notes, *after),
             then=step or draft.then,
             source=draft.source,
+            entries=entries,
         )
     record_id = str(old[module.id_field])
     was, was_lines = load(form, old, masters)
@@ -2094,6 +2102,7 @@ def build(
         old,
         notes=(t("Die Änderung ersetzt den ganzen Datensatz in Zoho."), *draft.notes, *after),
         then=step,
+        entries=entries,
     )
 
 
@@ -2114,6 +2123,8 @@ def delete_plan(module: Module, record: dict, company: Company) -> Plan:
         notes.append(t("Die ganze Zahlung verschwindet, die Rechnungen sind danach wieder offen."))
     if _is_set_off(module, record):
         notes.append(t(SET_OFF_NOTE))
+    if module.key in CREDIT_FORMS and _is_settled(record):
+        notes.append(t(SETTLED_NOTE))
     return Plan(
         company.key,
         t("{} löschen", module.single),
@@ -2167,6 +2178,12 @@ def _set_off(rows, doc: str) -> dict[str, Decimal]:
 
 def _is_set_off(module: Module, record: dict) -> bool:
     return module.key in OFFSETS and bool(record.get(OFFSETS[module.key].shown))
+
+
+def _is_settled(record: dict) -> bool:
+    """Something of a bill or an invoice is paid or set off. A void one owes nothing for another reason."""
+    total, balance = to_decimal(record.get("total")), to_decimal(record.get("balance"))
+    return not is_void(record) and None not in (total, balance) and balance < total
 
 
 def spread(lines: list[dict], doc: str, free: Decimal) -> list[dict]:

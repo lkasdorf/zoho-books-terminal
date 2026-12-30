@@ -262,6 +262,14 @@ def test_delete_refused_by_zoho(writer):
     assert outcome.status == REFUSED and "cannot be deleted" in outcome.message
 
 
+@pytest.mark.parametrize("key, status, warned", [("bills", "paid", True), ("invoices", "draft", False)])
+def test_the_preview_says_what_keeps_a_document_from_being_deleted(writer, key, status, warned):
+    record = record_of(writer, key, status=status)
+    for change, expected in (({}, warned), ({"status": "void", "balance": 0}, False), ({"balance": None}, False)):
+        notes = delete_plan(MODULES[key], {**record, **change}, writer.company).notes
+        assert any("bezahlt oder verrechnet" in n for n in notes) is expected
+
+
 def test_deleting_a_payment_warns_and_reopens_the_bill(writer):
     record = record_of(writer, "vendorpayments", reference_number="AUSG-1")
     plan = delete_plan(MODULES["vendorpayments"], record, writer.company)

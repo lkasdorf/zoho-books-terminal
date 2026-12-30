@@ -23,6 +23,7 @@ from ..journal import LogError
 from ..masters import Choice, fold
 from ..secrets import SecretsError
 from ..tables import Table
+from ..taccounts import Entry, draw
 from ..token import TokenError
 from ..values import NUMBERS, InputError, show_date
 from ..writes import GateError
@@ -47,6 +48,27 @@ def key(name: str, action: str, text: str, other: str = "") -> list[Binding]:
     if other:
         out.append(Binding(other, action, text, show=False, priority=True))
     return out
+
+
+class TAccounts(Static):
+    """The lines of a journal as T accounts, as many side by side as the width allows."""
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self.entries: tuple[Entry, ...] = ()
+        self.drawn_for = 0
+
+    def show(self, entries: tuple[Entry, ...]) -> None:
+        self.entries, self.display = entries, bool(entries)
+        self._draw_accounts(self.size.width or self.app.size.width - 4)
+
+    def on_resize(self) -> None:
+        if self.size.width != self.drawn_for:  # its height changes with every account
+            self._draw_accounts(self.size.width)
+
+    def _draw_accounts(self, width: int) -> None:
+        self.drawn_for = width
+        self.update(draw(self.entries, width))
 
 
 class BaseScreen(Screen):

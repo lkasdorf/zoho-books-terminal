@@ -33,9 +33,10 @@ from ..i18n import many, t
 from ..mail import MAIL, REMINDER, letter_plan, people, plain, start
 from ..masters import Choice, Prepared
 from ..modules import MODULES, Module
+from ..taccounts import of_lines
 from ..values import InputError, clean_path, file_problem, show, show_amount, show_date, to_decimal
 from ..writes import BOOKED, REFUSED, Outcome, Plan, Review
-from .base import BaseScreen, Dialog, key
+from .base import BaseScreen, Dialog, TAccounts, key
 from .dialogs import ChoiceDialog, LongTextDialog, TextDialog
 
 LOOKUPS = {
@@ -336,11 +337,17 @@ class FormScreen(FieldsMixin, BaseScreen):
             VerticalScroll(id="fields", can_focus=False),  # Tab would stop there without a trace
             Static(id="line-title"),
             DataTable(id="lines", cursor_type="row"),
+            *([VerticalScroll(TAccounts(id="accounts"), id="t-room", can_focus=False)] if self.is_journal else []),
             Static(id="sums"),
         ]
 
+    @property
+    def is_journal(self) -> bool:
+        return self.form.key == "journal"
+
     def on_mount(self) -> None:
         super().on_mount()
+        self.set_class(self.is_journal, "journal")
         self.query_one("#lines").display = bool(self.form.lines)
         masters = self.session.masters
         lists = {
@@ -508,10 +515,12 @@ class FormScreen(FieldsMixin, BaseScreen):
         if self.lines:
             table.move_cursor(row=min(row, len(self.lines) - 1))
         self.query_one("#sums", Static).update(self.sums())
+        if self.is_journal:
+            self.query_one(TAccounts).show(of_lines(self.lines))
 
     def sums(self) -> str:
         zero = Decimal(0)
-        if self.form.key == "journal":
+        if self.is_journal:
             debit, credit = (
                 sum((ln.get("amount") or zero for ln in self.lines if ln.get("side") == s), zero)
                 for s in ("debit", "credit")
@@ -564,6 +573,7 @@ class FormScreen(FieldsMixin, BaseScreen):
             else:
                 self.lines[index] = values
             self.show_lines()
+            self.note("")  # with the first line the hint says how to get back into it
             table = self.query_one("#lines", DataTable)
             table.move_cursor(row=len(self.lines) - 1 if index is None else index)
             table.focus()
@@ -749,6 +759,7 @@ class PreviewScreen(BaseScreen):
                 Static(id="fields-view"),
                 DataTable(id="plan-lines", cursor_type="none"),
                 Static(id="warnings"),
+                TAccounts(id="plan-accounts"),  # below the warnings, or many accounts would push them out of sight
                 Static(escape(self.plan.text), id="plan-text"),
                 Static(id="technical"),
                 id="plan",
@@ -775,6 +786,7 @@ class PreviewScreen(BaseScreen):
                 table.add_column(escape(head), width=min(longest, 40))
             for row in plan.table[1:]:
                 table.add_row(*[escape(cell) for cell in row], height=None)  # long texts take several lines
+        self.query_one(TAccounts).show(plan.entries)
         self.query_one("#plan-text").display = bool(plan.text)
         self.query_one("#technical").display = False
         self.show_warnings()
