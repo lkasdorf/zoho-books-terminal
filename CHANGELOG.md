@@ -8,9 +8,16 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Added
 
+- Employee expenses (7.1) have the field “Reimbursable”, which starts with “yes”. With “no”, the field “Paid through” appears and asks for the account of the company that paid. Both can be changed until the report is submitted.
+- F6 in an open report of Zoho Expense enters a new expense that goes straight into it. F9 offers the same.
+- The view of an employee expense names the account it was paid through, and a report shows which of its expenses are reimbursable.
 - F4 in the field “Receipt” and wherever the program asks for a file shows the folders and files of the computer, the newest file first. It starts in the folder the last receipt came from, at first in the downloads. In WSL these are the downloads of Windows.
 - F10 in a form and in the same question takes the receipt from the clipboard: a screenshot, which is saved as a PNG file in the export folder, or a file copied in the Explorer. This works on Windows, in WSL and on Linux with `wl-clipboard` or `xclip`.
 - Invoices, expenses and employee expenses have the field “Receipt” that bills already had. The file is attached after the booking in a second step. This includes expenses booked from a bank statement line.
+
+### Changed
+
+- Whether prices include tax no longer has to be entered if all lines have a tax of 0 %, such as "Zero Rate". Both answers come to the same amounts there.
 
 ## [0.8.0] - 2026-12-31
 

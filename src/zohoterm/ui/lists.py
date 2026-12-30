@@ -43,7 +43,7 @@ from ..forms import (
 )
 from ..i18n import language, t
 from ..mail import CREDIT_MAIL, MAIL, REMINDER, fetch_draft
-from ..masters import OPEN_REPORTS, Choice, expense_label
+from ..masters import OPEN_REPORTS, Choice, expense_label, report_label
 from ..modules import GLOBAL_SEARCH, LISTS, MODULES, Column, Module, label_of, module_of, parts_of
 from ..months import Month, spoken
 from ..session import Listing, Query, load_next, load_page, load_record, load_rest
@@ -56,6 +56,7 @@ from ..values import (
     is_linked,
     is_void,
     owed,
+    parse_date,
     show,
     show_amount,
     show_date,
@@ -296,6 +297,17 @@ class RecordActions:
             ready,
             t("Auslagen ohne Bericht werden gesucht ..."),
         )
+
+    def enter_expense(self, report: dict, after: Callable) -> None:
+        """A new expense that goes straight into this report."""
+        if report.get("status") not in OPEN_REPORTS:
+            self.say(t("Der Bericht ist eingereicht und nimmt keine Auslagen mehr auf"), "warn")
+            return
+        values: dict = {"report": Choice(str(report["report_id"]), report_label(report), report)}
+        first, last = (str(report.get(key) or "")[:10] for key in ("start_date", "end_date"))
+        if not first <= parse_date("h").isoformat() <= (last or "9999"):
+            values["date"] = None  # today would be refused, and any other day only a guess
+        self.app.push_screen(form_screen("ze_expense", values), after)
 
     def remove_expense(self, report_id: str, after: Callable, expense_id: str = "") -> None:
         """Take an expense out of its report. In the report itself the person chooses which."""
@@ -622,6 +634,7 @@ class RecordActions:
             out.append(("N", t("Für den nächsten Monat anlegen")))
         if module.key == "ze_reports" and row.get("status") in OPEN_REPORTS:
             out += [
+                ("new", t("Neue Auslage")),
                 ("add", t("Auslagen hinzufügen")),
                 ("remove", t("Auslage herausnehmen")),
                 ("submit", t("Einreichen")),
@@ -685,6 +698,8 @@ class RecordActions:
                 self.take_back(module, row, after)
             elif code == "undo":
                 self.undo_set_off(module, row, after)
+            elif code == "new":
+                self.enter_expense(row, after)
             elif code == "add":
                 self.add_expenses(row, after)
             elif code == "remove" and module.key == "ze_expenses":
@@ -1129,6 +1144,7 @@ class RecordScreen(RecordActions, BaseScreen):
     BINDINGS = [
         *key("f2", "edit", "Ändern", "ctrl+s"),
         *key("f5", "reload", "Neu laden", "ctrl+r"),
+        *key("f6", "new", "Neue Auslage"),
         *key("f9", "actions", "Aktionen", "ctrl+a"),
         *key("f10", "receipts", "Belege", "ctrl+t"),
         *key("f11", "all", "Alle Felder", "ctrl+w"),
@@ -1224,6 +1240,15 @@ class RecordScreen(RecordActions, BaseScreen):
             self.run_code("2", self.row, self.after)
         else:
             self.say(t("{} lassen sich hier nicht ändern", self.module.title), "warn")
+
+    def check_action(self, action: str, parameters: tuple) -> bool | None:
+        return action != "new" or self.module.key == "ze_reports"
+
+    def action_new(self) -> None:
+        if self.working:  # its status and its days are still on their way
+            self.say(t("Bitte warten, es läuft noch eine Abfrage"), "warn")
+        else:
+            self.enter_expense({**self.row, **self.record}, self.after)
 
     def action_actions(self) -> None:
         self.open_actions({**self.row, **self.record}, self.after)
