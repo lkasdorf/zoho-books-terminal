@@ -348,6 +348,7 @@ def test_an_account_without_a_statement(muster, monkeypatch):
 
 def test_the_import_is_in_the_log_before_it_goes_out(writer):
     run(writer, plan_for(writer, new_lines()))
-    steps = [json.loads(line) for file in sorted(writer.gate.log.folder.glob("*.jsonl")) for line in open(file)]
+    files = sorted(writer.gate.log.folder.glob("*.jsonl"))
+    steps = [json.loads(line) for file in files for line in file.read_text(encoding="utf-8").splitlines()]
     assert [s["schritt"] for s in steps[-3:]] == ["gesendet", "ergebnis", "zurückgelesen"]
     assert len(steps[-3]["anfrage"]["inhalt"]["transactions"]) == 2
