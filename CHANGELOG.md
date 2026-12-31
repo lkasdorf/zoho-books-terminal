@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+### Added
+
+- Invoice hours (5.5): turns the open hours of a customer into the lines of an invoice, for the days you choose and with one line per task, person, project or entry. The price is the rate that the project has in Zoho, everything else comes from the customer's last invoice. F9 on a customer (1.6) or a project (5.1) opens the same.
+- Before an invoice with hours is sent, the program checks that none of them has been changed or invoiced in the meantime, and afterwards that Zoho lists each one as invoiced.
+- The projects of the demo have rates.
+
+### Changed
+
+- Before an invoice with hours is voided or deleted, the preview points out that Zoho does not document whether they are open again afterwards.
+- The second view of the main menu needs one row more for the new entry, about 200 by 76 characters.
+
 ## [0.9.0] - 2026-12-31
 
 ### Added

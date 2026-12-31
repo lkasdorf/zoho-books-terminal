@@ -100,11 +100,11 @@ def _tasks(*rows: tuple) -> list[dict]:
             "task_id": number,
             "task_name": name,
             "description": "",
-            "rate": 0,
+            "rate": rate,
             "status": "active",
             "is_billable": not billable or billable[0],
         }
-        for number, name, *billable in rows
+        for number, name, rate, *billable in rows
     ]
 
 
@@ -638,9 +638,10 @@ def books(company: str, today: date) -> dict[str, list[dict]]:
                 "customer_id": "K001",
                 "status": "active",
                 "billing_type": "based_on_task_hours",
-                "rate": 120.0,
+                "rate": 0.0,
+                "currency_code": other,
                 "total_hours": "148:30",
-                "tasks": _tasks(("TA1", "Konzept"), ("TA2", "Umsetzung"), ("TA3", "Abstimmung")),
+                "tasks": _tasks(("TA1", "Konzept", 140.0), ("TA2", "Umsetzung", 120.0), ("TA3", "Abstimmung", 95.0)),
             },
             {
                 "project_id": "PR2",
@@ -648,10 +649,11 @@ def books(company: str, today: date) -> dict[str, list[dict]]:
                 "customer_name": "Uferwind AG",
                 "customer_id": "K003",
                 "status": "active",
-                "billing_type": "based_on_task_hours",
+                "billing_type": "based_on_project_hours",
                 "rate": 110.0,
+                "currency_code": other,
                 "total_hours": "36:15",
-                "tasks": _tasks(("TA4", "Schulung"), ("TA5", "Wartung"), ("TA6", "Reisezeit", False)),
+                "tasks": _tasks(("TA4", "Schulung", 0.0), ("TA5", "Wartung", 0.0), ("TA6", "Reisezeit", 0.0, False)),
             },
         ],
         "invoices": invoices,

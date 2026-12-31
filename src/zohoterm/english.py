@@ -65,8 +65,8 @@ ENGLISH: dict[str, str] = {
     "Nicht übernommen, es gibt nur eine Rechnung zum Vergleich: {}": "Not taken over, there is only one invoice to "
     "compare with: {}",
     "Nicht übernommen, weil es sich zuletzt geändert hat: {}": "Not taken over because it changed last time: {}",
-    "{} rechnete erfasste Zeiten ab. Diese hier tut das nicht, das geht nur in Zoho.": "{} billed recorded time. "
-    "This one does not, that works only in Zoho.",
+    "{} rechnete erfasste Zeiten ab. Diese hier tut das nicht, dafür gibt es 5.5 im Menü.": "{} billed recorded time. "
+    "This one does not, that is what 5.5 in the menu is for.",
     "noch keine Rechnung dieses Kunden": "no invoice of this customer yet",
     "Artikel": "Item",
     "Benutzer": "User",
@@ -1476,6 +1476,54 @@ ENGLISH: dict[str, str] = {
         "It stopped there. The rest was not sent and is still in the week."
     ),
     "jeder Eintrag zurückgelesen, alles stimmt überein": "every entry read back, everything matches",
+    # an invoice for the hours of the timesheet
+    "Stunden abrechnen": "Invoice hours",
+    "{}: Stunden abrechnen": "{}: invoice hours",
+    "Offene Stunden, welcher Kunde?": "Open hours, which customer?",
+    "Offene Stunden werden geladen ...": "Loading the open hours ...",
+    "Projekte und Preise werden geladen ...": "Loading projects and rates ...",
+    "Es sind keine Stunden offen, die sich abrechnen lassen": "There are no open hours that can be invoiced",
+    "In diesem Zeitraum sind keine Stunden offen": "There are no open hours in this period",
+    "eine je Aufgabe": "one per task",
+    "eine je Mitarbeiter": "one per person",
+    "eine je Projekt": "one per project",
+    "eine je Eintrag": "one per entry",
+    "Notizen der Einträge in den Text der Zeilen": "Notes of the entries into the text of the lines",
+    "F2 oder Enter öffnet die Rechnung, F12 bricht ab": "F2 or Enter opens the invoice, F12 cancels",
+    "Eintrag": "entry",
+    "Rechnungszeile": "invoice line",
+    "Rechnungszeilen": "invoice lines",
+    "in Zoho fehlt ein Preis": "Zoho lacks a rate",
+    "{} Stunden": "{} hours",
+    "{} Stunden in {} Einträgen, {}": "{} hours in {} entries, {}",
+    "aus {} erfassten Stunden, {}": "from {} recorded hours, {}",
+    "Erfasste Zeiten": "Recorded time",
+    "Die erfassten Zeiten": "The recorded hours",
+    "Die Notizen zu {} sind zusammen länger als die {} Zeichen, die Zoho für eine Zeile nimmt": (
+        "The notes on {} are longer than the {} characters that Zoho takes for a line"
+    ),
+    "Die Stunden gehören zu {}, der Kunde muss bleiben": "The hours belong to {}, the customer has to stay",
+    "Zeile {}: Die Stunden gehören zu {}, das Projekt muss bleiben": (
+        "Line {}: the hours belong to {}, the project has to stay"
+    ),
+    "Zeile {} rechnet {} Stunden ab, die Menge ist {}": "Line {} bills {} hours, the quantity is {}",
+    "Zeile {} hat keine Steuer, {} hatte eine": "Line {} has no tax, {} had one",
+    "Die Stundensätze der Projekte sind in {}": "The rates of the projects are in {}",
+    "Nicht mehr dabei und weiter offen: {} Stunden": "Left out and still open: {} hours",
+    "{} hat einen Festpreis über {}. Bitte prüfen, was davon schon berechnet ist": (
+        "{} has a fixed price of {}. Please check how much of it has been invoiced already"
+    ),
+    "In Zoho inzwischen geändert, gelöscht oder abgerechnet: {}. Bitte die Stunden neu laden": (
+        "Changed, deleted or invoiced in Zoho meanwhile: {}. Please reload the hours"
+    ),
+    "In Zoho nicht als abgerechnet verzeichnet: {}": "Zoho does not show as invoiced: {}",
+    " und {} weitere": " and {} more",
+    "{} zeigen die Buchung": "{} show the booking",
+    "Diese Rechnung enthält erfasste Zeiten. Ob Zoho sie danach wieder als offen führt, ist nicht dokumentiert. "
+    "Bitte in 5.5 nachsehen, bevor sie noch einmal abgerechnet werden.": (
+        "This invoice contains recorded time. Whether Zoho lists it as open again afterwards is not documented. "
+        "Please check in 5.5 before it is invoiced once more."
+    ),
     # the main menu in a large window
     "Zu erledigen": "To do",
     "Überfällige Rechnungen": "Overdue invoices",
@@ -1507,6 +1555,7 @@ ENGLISH: dict[str, str] = {
 MANY = {
     "Artikel": "Items",
     "Benutzer": "Users",
+    "Einträge": "entries",
     "Händler": "Merchants",
     "Zeilen": "rows",
 }

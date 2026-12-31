@@ -38,7 +38,7 @@ from .values import (
     to_decimal,
     unpaid,
 )
-from .writes import Plan, Search, Source, Target, booked_record, same_text
+from .writes import Plan, Search, Source, Taken, Target, booked_record, same_text
 
 ZERO = Decimal(0)
 
@@ -607,6 +607,10 @@ REFUNDED_NOTE = "Von dieser Gutschrift ist schon Geld erstattet. Bitte zuerst mi
 SETTLED_NOTE = (
     "Darauf ist schon etwas bezahlt oder verrechnet. Zoho löscht den Beleg erst, wenn die Zahlungen gelöscht "
     "und die Gutschriften gelöst sind."
+)
+HOURS_NOTE = (
+    "Diese Rechnung enthält erfasste Zeiten. Ob Zoho sie danach wieder als offen führt, ist nicht dokumentiert. "
+    "Bitte in 5.5 nachsehen, bevor sie noch einmal abgerechnet werden."
 )
 CREDIT_FORMS = {"invoices": "creditnote", "bills": "vendorcredit"}  # what takes back a document of this module
 PAYMENTS = {"vendorpayment": ("bill", "vendor"), "customerpayment": ("invoice", "customer")}  # settles what of whom
@@ -1203,7 +1207,7 @@ def _from_last(form: FormSpec, values: dict, lines: list[dict]) -> tuple[dict, d
         )
     if was["hours"]:
         notes.append(
-            t("{} rechnete erfasste Zeiten ab. Diese hier tut das nicht, das geht nur in Zoho.", was["number"])
+            t("{} rechnete erfasste Zeiten ab. Diese hier tut das nicht, dafür gibt es 5.5 im Menü.", was["number"])
         )
     return body, expect, shown, notes
 
@@ -1390,6 +1394,8 @@ def _table(form: FormSpec, lines: list[dict]) -> tuple[tuple[str, ...], ...]:
     hidden = {}  # what a line carries along without a field for it
     if form.key in (*TAGGED, "journal"):
         hidden[t("Tags")] = [_tag_text(line) for line in lines]
+    if form.key == "invoice":
+        hidden[t("Stunden")] = [(line.get("_line") or {}).get("clock") or "" for line in lines]
     if form.key == "journal":
         hidden[t("Kontakt")] = [str((line.get("_line") or {}).get("customer_name") or "") for line in lines]
     if any("_was" in line for line in lines):  # a payment that is changed
@@ -1416,6 +1422,7 @@ class _Draft:
     notes: tuple[str, ...] = ()
     params: dict = field(default_factory=dict)
     source: Source | None = None
+    taken: Taken | None = None
     then: Callable[[dict], Plan] | None = None
 
 
@@ -1891,6 +1898,7 @@ def _invoice(form: FormSpec, values: dict, lines: list[dict], masters: Masters, 
     customer, number, day, due = values["customer"], values.get("invoice_number"), values["date"], _due(values)
     standing, standing_back, shown, notes = ({}, {}, [], []) if old else _from_last(form, values, lines)
     offered, offered_back, offer, more, source = ({}, {}, [], [], None) if old else _behind(values, lines)
+    worked, check, taken = values["_hours"].about(values, lines) if values.get("_hours") else ([], [], None)
     body = {
         **standing,
         **offered,
@@ -1919,6 +1927,7 @@ def _invoice(form: FormSpec, values: dict, lines: list[dict], masters: Masters, 
         "line_items": [
             {"rate": line["rate"], "quantity": line["quantity"]}
             | ({"project_id": line["project"].id} if line.get("project") else {})
+            | ({"time_entry_ids": _those(ids)} if (ids := _hours_of(line)) else {})
             for line in lines
         ],
         **({"terms": values["terms"]} if values.get("terms") else {}),
@@ -1927,16 +1936,33 @@ def _invoice(form: FormSpec, values: dict, lines: list[dict], masters: Masters, 
         **offered_back,
     }
     if not old:
-        notes = [t("Die Rechnung wird als Entwurf angelegt und nicht verschickt."), *more, *notes]
+        notes = [t("Die Rechnung wird als Entwurf angelegt und nicht verschickt."), *check, *more, *notes]
     return _Draft(
         _clean(body),
         _clean(expect),
-        [*offer, *sums, *shown],
+        [*offer, *worked, *sums, *shown],
         _same_document("invoices", customer, number, day, total, "void"),
         (*notes, *later),
         _own_number(number, (old or {}).get("invoice_number")),
         source=source,
+        taken=taken,
     )
+
+
+def _hours_of(line: dict) -> list[str]:
+    """The entries of the timesheet that a line of an invoice bills."""
+    return [str(number) for number in (line.get("_line") or {}).get("time_entry_ids") or []]
+
+
+def _those(ids: list[str]) -> Callable[[object], str]:
+    """For the read-back: a line still names these entries, in any order. Zoho may leave the field out."""
+
+    def same(found) -> str:
+        if found is None or {str(number) for number in found} == set(ids):
+            return ""
+        return t("{} erwartet, {} gefunden", len(ids), len(found))
+
+    return same
 
 
 def _against(form: FormSpec, values: dict, who: Choice, currency: Choice, total: Decimal, company: Company) -> _Draft:
@@ -2980,6 +3006,7 @@ def build(
             notes=(*draft.notes, *after),
             then=step or draft.then,
             source=draft.source,
+            taken=draft.taken,
             entries=entries,
         )
     record_id = str(old[module.id_field])
@@ -3034,6 +3061,8 @@ def delete_plan(module: Module, record: dict, company: Company) -> Plan:
         notes.append(t(REFUNDED_NOTE))
     if module.key in CREDIT_FORMS and _is_settled(record):
         notes.append(t(SETTLED_NOTE))
+    if _bills_hours(module, record):
+        notes.append(t(HOURS_NOTE))
     if module.key == "ze_reports":
         notes += in_hand(record, "draft", "rejected")
         notes.append(t("Die Auslagen bleiben in Zoho und gehören danach zu keinem Bericht mehr."))
@@ -3066,6 +3095,8 @@ def status_plan(module: Module, action: StatusAction, record: dict, company: Com
         notes.append(t(SET_OFF_NOTE))
     if wanted == "void" and refunded(module, record):
         notes.append(t(REFUNDED_NOTE))
+    if wanted == "void" and _bills_hours(module, record):
+        notes.append(t(HOURS_NOTE))
     return Plan(
         company.key,
         f"{module.single}: {action.title}",
@@ -3094,6 +3125,11 @@ def _set_off(rows, doc: str, field: str = "amount") -> dict[str, Decimal]:
 
 def _is_set_off(module: Module, record: dict) -> bool:
     return module.key in OFFSETS and bool(record.get(OFFSETS[module.key].shown))
+
+
+def _bills_hours(module: Module, record: dict) -> bool:
+    lines = record.get("line_items") or [] if module.key == "invoices" else []
+    return any(line.get("time_entry_ids") for line in lines)
 
 
 def _is_settled(record: dict) -> bool:

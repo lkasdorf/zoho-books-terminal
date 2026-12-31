@@ -37,6 +37,7 @@ from .cashchart import HEIGHT, WIDTH, CashChart
 from .desk import Desk, Layout, lay_out
 from .dialogs import ChoiceDialog, PeriodDialog, TextDialog, TextView
 from .help import HELP
+from .hours import bill_hours
 from .lists import SORT, ListScreen, RecordScreen, SearchScreen, Sortable, export
 from .logo import Logo
 from .week import WeekScreen
@@ -383,6 +384,7 @@ class MenuScreen(Desk, BaseScreen):
                 "language": self.app.action_language,
                 "view": self.action_view,
                 "times": lambda: self.times(text),
+                "bill": lambda: bill_hours(self),
             }[name]()
 
     def times(self, text: str) -> None:
