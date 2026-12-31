@@ -95,9 +95,23 @@ class Settings:
     token_cache: str = ""
     language: str = ""  # empty: nobody has chosen one, then it is STANDARD
     view: str = ""  # empty: the same, then it is ROOMY
+    receipt_dir: str = ""  # empty: the search for a receipt starts where the last one came from
+    receipt_dirs: dict[str, str] = field(default_factory=dict)  # of single companies, before the one for all
 
     def level(self, company: str) -> str:
         return self.access.get(company, LOCKED)
+
+    def receipts(self, company: str) -> str:
+        """The folder in which the search for a receipt starts, empty if nobody has chosen one."""
+        return self.receipt_dirs.get(company) or self.receipt_dir
+
+    def set_receipts(self, folder: str, company: str = "") -> None:
+        """For one company or for all. An empty folder takes the choice back."""
+        if company:
+            chosen = {**self.receipt_dirs, company: folder}
+            self.receipt_dirs = {name: place for name, place in chosen.items() if place}
+        else:
+            self.receipt_dir = folder
 
     @property
     def export_path(self) -> Path:
@@ -184,14 +198,21 @@ def _parse(raw: dict) -> Settings:
         raise ConfigError(t("sprache: möglich sind {}", ", ".join(LANGUAGES)))
     if (view := raw.get("ansicht", "")) not in ("", *VIEWS):
         raise ConfigError(t("ansicht: möglich sind {}", ", ".join(VIEWS)))
+    companies, receipts = _companies(raw.get("firmen") or {}), raw.get("belegordner") or {}
+    if not isinstance(receipts, dict):
+        raise ConfigError(t("belegordner ist kein Abschnitt"))
+    if unknown := set(receipts) - set(companies):
+        raise ConfigError(t("belegordner: Diese Firma ist nicht eingerichtet: {}", ", ".join(sorted(unknown))))
     return Settings(
         {},
         str(folders.get("export") or ""),
         str(folders.get("protokoll") or ""),
-        _companies(raw.get("firmen") or {}),
+        companies,
         str(token.get("cache") or ""),
         language,
         view,
+        str(folders.get("belege") or ""),
+        {key: str(folder) for key, folder in receipts.items() if folder},
     )
 
 
@@ -231,6 +252,8 @@ def set_up(source: Path) -> tuple[Settings, list[str]]:
     merged.token_cache = new.token_cache or old.token_cache
     merged.language = new.language or old.language
     merged.view = new.view or old.view
+    merged.receipt_dir = new.receipt_dir or old.receipt_dir
+    merged.receipt_dirs = {**old.receipt_dirs, **new.receipt_dirs}
     return merged, locked
 
 
@@ -277,6 +300,9 @@ def save_settings(settings: Settings, path: Path | None = None) -> Path:
     for key, company in settings.companies.items():
         lines += ["", f"[firmen.{key}]", *(f"{name} = {quoted(value)}" for name, value in _raw(company).items())]
     lines += ["", "[ordner]", f"export = {quoted(settings.export_dir)}", f"protokoll = {quoted(settings.log_dir)}"]
+    lines += [f"belege = {quoted(settings.receipt_dir)}"]
+    if own := [key for key in settings.companies if settings.receipt_dirs.get(key)]:
+        lines += ["", "[belegordner]", *(f"{key} = {quoted(settings.receipt_dirs[key])}" for key in own)]
     lines += ["", "[token]", f"cache = {quoted(settings.token_cache)}", ""]
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join(lines), encoding="utf-8")
@@ -291,3 +317,15 @@ def save_language(language: str) -> Path:
 def save_view(view: str) -> Path:
     """The same for the view of the main menu."""
     return save_settings(replace(load_settings(), view=view))
+
+
+def save_export(folder: str) -> Path:
+    """The same for the folder of the exports."""
+    return save_settings(replace(load_settings(), export_dir=folder))
+
+
+def save_receipts(folder: str, company: str = "") -> Path:
+    """The same for the folder of the receipts, of one company or for all."""
+    settings = load_settings()
+    settings.set_receipts(folder, company)
+    return save_settings(settings)

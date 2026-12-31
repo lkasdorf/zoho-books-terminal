@@ -138,6 +138,19 @@ F2 in the company selection or in the main menu switches between English and Ger
 
 Input works the same in both languages. In `05/06/26` the day always comes first. Names and texts from Zoho stay as they are there, and so do the keywords in the settings file and in the booking log, which are German.
 
+### Settings
+
+Menu entry 8.8 shows the settings of the program. The number or Enter changes one, and the change holds at once and for the next start.
+
+| Setting | Effect |
+|---|---|
+| Folder for receipts | the list of files starts here when you attach a receipt, for all companies or with a folder of its own for each one |
+| Folder for exports | exports, saved receipts, PDF files and pictures from the clipboard go here |
+| Language | English or German, like F2 in the main menu |
+| View of the main menu | which of the two views a large window shows, like F4 in the main menu |
+
+For a folder, Enter opens the folders of the list and F2 takes the one that is open. A path can be typed or pasted too. Del takes the choice back: receipts then start in the folder used last again, and exports go to the downloads. The screen also names the settings file, the folder of the booking log and the releases. These are changed in `config.toml` and with `zoho-terminal release` only. In the demo, the choice of a folder is not saved.
+
 ## What works and what does not
 
 | Area | View | Enter | Edit | Delete |
@@ -230,7 +243,7 @@ A new invoice starts the same way with the customer's last one: items with proje
 
 **Receipts:** bills, purchase orders, invoices, expenses and employee expenses have the field “Receipt”. The file is attached after the booking in a second step with its own preview. For all other records, and later on, F10 or code `8` attaches a file. There are three ways to name it, in the field as well as in that question:
 
-- **F4** lists folders and files, with the cursor on the newest file. Enter opens a folder or takes a file, Backspace goes up one folder. Typing narrows the list by name or date, and a path can be typed too. The list starts in the folder the last receipt came from, at first in the downloads. In WSL these are the downloads of Windows.
+- **F4** lists folders and files, with the cursor on the newest file. Enter opens a folder or takes a file, Backspace goes up one folder. Typing narrows the list by name or date, and a path can be typed too. The list starts in the folder from the settings (8.8). Without one it is the folder the last receipt came from, at first the downloads. In WSL these are the downloads of Windows.
 - **F10** takes a screenshot or another picture from the clipboard, or a single file that was copied in the Explorer. A picture is saved as a PNG file in the export folder and stays there. On Windows and in WSL this works without anything else, on Linux it needs `wl-clipboard` (Wayland) or `xclip` (X11).
 - **The path**, typed or pasted. In WSL a Windows path works as well.
 
@@ -307,10 +320,10 @@ P&L by month (6.8) starts with the last 12 months, up to 24 are possible. You al
 
 The main menu shows the balance of bank and cash at the end of each of the last 12 months as a chart. It needs a window of about 120 by 40 characters and costs 13 Zoho requests. F5 reloads it.
 
-**Large window:** from about 180 by 44 characters the main menu also shows what is waiting: overdue invoices and bills, bills due within 14 days, open statement lines and missing receipts, each with number, sum per currency and oldest date. A click opens the list with these rows. There are two views, and F4 or menu entry 8.7 switches between them:
+**Large window:** from about 180 by 45 characters the main menu also shows what is waiting: overdue invoices and bills, bills due within 14 days, open statement lines and missing receipts, each with number, sum per currency and oldest date. A click opens the list with these rows. There are two views, and F4 or menu entry 8.7 switches between them:
 
 - The first one has the menu in two columns, one table with all figures, the due dates and the chart, in a wide window also the open statement lines. In a very high window a free line separates the entries.
-- The second one has the menu in one narrow column, the figures in large digits, two or three lists and the chart. It needs about 200 by 76 characters. If the window is too small for it, the first one appears.
+- The second one has the menu in one narrow column, the figures in large digits, two or three lists and the chart. It needs about 200 by 77 characters. If the window is too small for it, the first one appears.
 
 The choice is saved (`ansicht = "menue"` or `"uebersicht"` in `config.toml`). A smaller font in the terminal, usually Ctrl and minus, makes room for more, a larger one makes the menu easier to read. The figures cost additional Zoho requests for each opening, 8 with the books of the demo and more with many bank accounts or receipts. After a booking they are loaded again.
 
@@ -347,7 +360,7 @@ In Zoho, every booking appears under the user who owns the API login. Who sat at
 | Booking log | `%LOCALAPPDATA%\zoho-terminal\protokoll` | `~/.local/state/zoho-terminal/protokoll` |
 | Export, saved receipts, pictures from the clipboard | `Downloads` | `~/Downloads` |
 
-You can change the folders for export and log in `config.toml` under `[ordner]` with `export` and `protokoll`. The log contains booking data, but never tokens or logins.
+The settings (8.8) change the folder for exports. In `config.toml` it is `export` under `[ordner]`, next to `belege` for the receipts of all companies and `protokoll` for the log. Folders for the receipts of single companies stand under `[belegordner]`. The log contains booking data, but never tokens or logins.
 
 The access token is in `%LOCALAPPDATA%\zoho-terminal\zoho_token.json` or `~/.local/share/zoho-terminal/zoho_token.json`. If other programs use the same API login, they can share the file (`[token]`, `cache`). That way all of them together stay below Zoho's limit for token requests.
 

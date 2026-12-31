@@ -87,8 +87,9 @@ class FileDialog(Jobs, ChoiceDialog):
 
     LIMIT = 5000
 
-    def __init__(self) -> None:
+    def __init__(self, standard: str = "") -> None:
         super().__init__(t("Datei wählen"), [])
+        self.standard = standard  # the folder from the settings
         self.folder: Path | None = None  # None are the drives of Windows
 
     def compose(self) -> ComposeResult:
@@ -99,11 +100,13 @@ class FileDialog(Jobs, ChoiceDialog):
             yield Static(classes="hint")
 
     def on_mount(self) -> None:
-        self.open(start_folder)
+        self.open(lambda: start_folder(self.standard))
+
+    def usual(self) -> str:
+        return t("Enter öffnet oder wählt, Rücktaste geht einen Ordner höher, F12 bricht ab")
 
     def say(self, text: str, _kind: str = "") -> None:
-        usual = t("Enter öffnet oder wählt, Rücktaste geht einen Ordner höher, F12 bricht ab")
-        self.query_one(".hint", Static).update(escape(text or usual))
+        self.query_one(".hint", Static).update(escape(text or self.usual()))
 
     def open(self, place: Callable[[], Path | None]) -> None:
         def work() -> tuple:
@@ -132,6 +135,9 @@ class FileDialog(Jobs, ChoiceDialog):
         with self.prevent(Input.Changed):
             needle.value = ""
         self.show("")
+        wanted, self.standard = self.standard, ""  # only the first folder is that of the settings
+        if wanted and folder != Path(clean_path(wanted)):
+            self.say(t("Ordner aus den Einstellungen nicht gefunden: {}", wanted))
 
     @staticmethod
     def line(name: str, changed: str, size: str) -> str:
@@ -147,11 +153,15 @@ class FileDialog(Jobs, ChoiceDialog):
         if first is not None:
             self.query_one("#choices", OptionList).highlighted = first
 
-    def enter(self) -> None:
+    def typed(self) -> Path | None:
+        """The path in the line, None if it holds a search word or nothing."""
         text = self.query_one("#needle", Input).value.strip()
         path = Path(clean_path(text + "\\" if re.fullmatch(r"[A-Za-z]:", text) else text))
-        if text and (path.is_absolute() or not self.shown):
-            self.go((self.folder or Path()) / path)
+        return (self.folder or Path()) / path if text and (path.is_absolute() or not self.shown) else None
+
+    def enter(self) -> None:
+        if path := self.typed():
+            self.go(path)
         else:
             super().enter()
 
@@ -175,6 +185,43 @@ class FileDialog(Jobs, ChoiceDialog):
         if event.key == "backspace" and not self.query_one("#needle", Input).value:
             self.open(lambda: above(self.folder))
             event.stop()
+
+
+class FolderDialog(FileDialog):
+    """A folder of this computer. Enter opens one, F2 takes the one that is open."""
+
+    BINDINGS = [*key("f2", "take_folder", "Übernehmen", "ctrl+s")]
+
+    def __init__(self, title: str, standard: str = "") -> None:
+        super().__init__(standard)
+        self.what = title
+
+    def usual(self) -> str:
+        return t("{}: F2 nimmt den Ordner oben, Enter öffnet einen, Rücktaste geht höher, F12 bricht ab", self.what)
+
+    def opened(self, folder: Path | None, found: list[Found]) -> None:
+        super().opened(folder, [item for item in found if item.is_folder])
+
+    def go(self, path: Path) -> None:
+        if path.is_dir():
+            self.open(lambda: path)
+        else:
+            self.say(t("Ordner nicht gefunden"))
+
+    def action_take_folder(self) -> None:
+        if self.working:
+            return
+        folder, word = self.typed(), self.query_one("#needle", Input).value.strip()
+        if folder is None and not word:
+            folder = self.folder
+        if folder is None:  # a search word or the drives
+            self.say(t("Erst mit Enter einen Ordner öffnen, dann F2"))
+        elif not folder.is_dir():
+            self.say(t("Ordner nicht gefunden"))
+        elif not str(folder).isprintable():
+            self.say(t("Der Name dieses Ordners lässt sich nicht speichern"))
+        else:
+            self.dismiss(str(folder))
 
 
 class MenuDialog(Dialog):
@@ -235,17 +282,18 @@ class ReceiptDialog(Jobs, TextDialog):
         *key("f10", "clipboard", "Zwischenablage", "ctrl+t"),
     ]
 
-    def __init__(self, folder: Path):
+    def __init__(self, folder: Path, standard: str = ""):
         hint = t("F4 Dateiauswahl, F10 Bild oder Datei aus der Zwischenablage, F12 bricht ab")
         super().__init__(t("Beleg anhängen: Pfad der Datei"), hint=hint, check=file_problem)
         self.folder = folder  # where a picture is saved
+        self.standard = standard  # where the list of files starts
 
     def say(self, text: str, _kind: str = "") -> None:
         self.query_one(".hint", Static).update(escape(text or self.hint))
 
     def action_lookup(self) -> None:
         if not self.working:  # the clipboard closes this box, which must be the top one then
-            self.app.push_screen(FileDialog(), lambda path: path and self.dismiss(path))
+            self.app.push_screen(FileDialog(self.standard), lambda path: path and self.dismiss(path))
 
     def action_clipboard(self) -> None:
         self.job(lambda: str(clipboard.take(self.folder)), self.dismiss, t("Die Zwischenablage wird gelesen ..."))

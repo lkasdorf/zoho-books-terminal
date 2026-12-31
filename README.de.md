@@ -138,6 +138,19 @@ F2 in der Firmenauswahl oder im Hauptmenü wechselt zwischen Englisch und Deutsc
 
 Eingaben gehen in beiden Sprachen gleich, bei `05/06/26` steht immer der Tag vorn. Für heute und gestern gelten auch `t` und `y`. Namen und Texte aus Zoho bleiben, wie sie dort stehen, ebenso die Schlüsselwörter in der Einstellungsdatei und im Buchungsprotokoll.
 
+### Einstellungen
+
+Der Menüpunkt 8.8 zeigt die Einstellungen des Programms. Die Nummer oder Enter ändert eine, und die Änderung gilt sofort und beim nächsten Start.
+
+| Einstellung | Wirkung |
+|---|---|
+| Ordner für Belege | hier beginnt die Dateiauswahl, wenn du einen Beleg anhängst, für alle Firmen oder mit einem eigenen Ordner je Firma |
+| Ordner für Exporte | hier landen Exporte, gespeicherte Belege, PDF und Bilder aus der Zwischenablage |
+| Sprache | Englisch oder Deutsch, wie F2 im Hauptmenü |
+| Ansicht des Hauptmenüs | welche der beiden Ansichten ein großes Fenster zeigt, wie F4 im Hauptmenü |
+
+Bei einem Ordner öffnet Enter die Ordner der Liste, und F2 nimmt den geöffneten. Auch ein Pfad lässt sich eintippen oder einfügen. Entf nimmt die Wahl zurück: Belege beginnen dann wieder im zuletzt benutzten Ordner, Exporte gehen in die Downloads. Der Bildschirm nennt auch die Einstellungsdatei, den Ordner des Buchungsprotokolls und die Freigaben. Diese ändern sich nur in `config.toml` und mit `zoho-terminal freigabe`. In der Vorführung wird die Wahl eines Ordners nicht gespeichert.
+
 ## Was geht und was nicht
 
 | Bereich | Ansehen | Erfassen | Ändern | Löschen |
@@ -230,7 +243,7 @@ Eine neue Rechnung beginnt genauso mit der letzten des Kunden: Positionen mit Pr
 
 **Belege:** Eingangsrechnungen, Bestellungen, Rechnungen, Ausgaben und Auslagen haben das Feld „Beleg“. Angehängt wird die Datei nach der Buchung in einem zweiten Schritt mit eigener Vorschau. Bei allen anderen Datensätzen und nachträglich hängen F10 oder der Code `8` eine Datei an. Im Feld und bei dieser Frage gibt es drei Wege zur Datei:
 
-- **F4** zeigt Ordner und Dateien, der Cursor steht auf der neuesten Datei. Enter öffnet einen Ordner oder nimmt eine Datei, die Rücktaste geht einen Ordner höher. Tippen grenzt die Liste nach Name oder Datum ein, auch ein Pfad lässt sich eintippen. Die Liste beginnt in dem Ordner, aus dem der letzte Beleg kam, beim ersten Mal in den Downloads. In WSL sind das die Downloads von Windows.
+- **F4** zeigt Ordner und Dateien, der Cursor steht auf der neuesten Datei. Enter öffnet einen Ordner oder nimmt eine Datei, die Rücktaste geht einen Ordner höher. Tippen grenzt die Liste nach Name oder Datum ein, auch ein Pfad lässt sich eintippen. Die Liste beginnt in dem Ordner aus den Einstellungen (8.8). Ohne Angabe ist es der Ordner, aus dem der letzte Beleg kam, beim ersten Mal die Downloads. In WSL sind das die Downloads von Windows.
 - **F10** nimmt ein Bildschirmfoto oder ein anderes Bild aus der Zwischenablage, oder eine einzelne Datei, die im Explorer kopiert wurde. Ein Bild wird als PNG-Datei im Exportordner gespeichert und bleibt dort. Unter Windows und in WSL geht das ohne Weiteres, unter Linux braucht es `wl-clipboard` (Wayland) oder `xclip` (X11).
 - **Der Pfad**, getippt oder eingefügt. In WSL gilt auch ein Windows-Pfad.
 
@@ -307,10 +320,10 @@ Gewinn und Verlust nach Monaten (6.8) beginnt mit den letzten 12 Monaten, mögli
 
 Das Hauptmenü zeigt den Bestand von Bank und Kasse an jedem Monatsende der letzten 12 Monate als Grafik. Sie braucht ein Fenster mit etwa 120 mal 40 Zeichen und kostet 13 Zoho-Abrufe. F5 lädt sie neu.
 
-**Großes Fenster:** Ab etwa 180 mal 44 Zeichen zeigt das Hauptmenü auch, was zu erledigen ist: überfällige Rechnungen und Eingangsrechnungen, Eingangsrechnungen der nächsten 14 Tage, offene Bankumsätze und fehlende Belege, jeweils mit Anzahl, Summe je Währung und ältestem Datum. Ein Klick öffnet die Liste mit diesen Zeilen. Es gibt zwei Ansichten, F4 oder der Menüpunkt 8.7 wechselt zwischen ihnen:
+**Großes Fenster:** Ab etwa 180 mal 45 Zeichen zeigt das Hauptmenü auch, was zu erledigen ist: überfällige Rechnungen und Eingangsrechnungen, Eingangsrechnungen der nächsten 14 Tage, offene Bankumsätze und fehlende Belege, jeweils mit Anzahl, Summe je Währung und ältestem Datum. Ein Klick öffnet die Liste mit diesen Zeilen. Es gibt zwei Ansichten, F4 oder der Menüpunkt 8.7 wechselt zwischen ihnen:
 
 - Die erste hat das Menü in zwei Spalten, eine Tabelle mit allen Zahlen, die Fälligkeiten und die Grafik, in einem breiten Fenster auch die offenen Bankumsätze. Ist das Fenster sehr hoch, trennt eine Leerzeile die Menüpunkte.
-- Die zweite hat das Menü in einer schmalen Spalte, die Zahlen in großen Ziffern, zwei oder drei Listen und die Grafik. Sie braucht etwa 200 mal 76 Zeichen. Ist das Fenster dafür zu klein, erscheint die erste.
+- Die zweite hat das Menü in einer schmalen Spalte, die Zahlen in großen Ziffern, zwei oder drei Listen und die Grafik. Sie braucht etwa 200 mal 77 Zeichen. Ist das Fenster dafür zu klein, erscheint die erste.
 
 Die Wahl wird gespeichert (`ansicht = "menue"` oder `"uebersicht"` in `config.toml`). Eine kleinere Schrift im Terminal, meist mit Strg und Minus, schafft Platz für mehr, eine größere macht das Menü besser lesbar. Die Zahlen kosten bei jedem Öffnen weitere Zoho-Abrufe, mit den Büchern der Vorführung 8, bei vielen Bankkonten oder Belegen mehr. Nach einer Buchung werden sie neu geladen.
 
@@ -347,7 +360,7 @@ In Zoho erscheint jede Buchung unter dem Benutzer, dem der API-Zugang gehört. W
 | Buchungsprotokoll | `%LOCALAPPDATA%\zoho-terminal\protokoll` | `~/.local/state/zoho-terminal/protokoll` |
 | Export, gespeicherte Belege, Bilder aus der Zwischenablage | `Downloads` | `~/Downloads` |
 
-Export- und Protokollordner lassen sich in `config.toml` unter `[ordner]` mit `export` und `protokoll` ändern. Das Protokoll enthält Buchungsdaten, aber nie Token oder Zugangsdaten.
+Den Ordner für Exporte ändern die Einstellungen (8.8). In `config.toml` steht er als `export` unter `[ordner]`, neben `belege` für die Belege aller Firmen und `protokoll` für das Protokoll. Ordner für die Belege einzelner Firmen stehen unter `[belegordner]`. Das Protokoll enthält Buchungsdaten, aber nie Token oder Zugangsdaten.
 
 Das Zugriffstoken liegt in `%LOCALAPPDATA%\zoho-terminal\zoho_token.json` oder `~/.local/share/zoho-terminal/zoho_token.json`. Benutzen noch andere Programme denselben API-Zugang, können sie sich die Datei teilen (`[token]`, `cache`). So bleiben alle zusammen unter der Grenze von Zoho für Token-Anfragen.
 

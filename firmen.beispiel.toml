@@ -22,7 +22,12 @@ expense = false                 # true if the company uses Zoho Expense
 # [token]
 # cache = "zoho-terminal/zoho_token.json"
 
-# Folders for the export and for the booking log
+# Folders for the export, for the booking log and for the receipts of all companies
 # [ordner]
 # export = ""
 # protokoll = ""
+# belege = ""
+
+# Folder for the receipts of a single company
+# [belegordner]
+# muster = ""

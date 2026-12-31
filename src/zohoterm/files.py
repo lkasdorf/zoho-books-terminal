@@ -13,7 +13,7 @@ from pathlib import Path
 
 from .config import folder_file
 from .i18n import t
-from .values import WINDOWS, InputError
+from .values import WINDOWS, InputError, clean_path
 
 UNSEEN = getattr(stat, "FILE_ATTRIBUTE_HIDDEN", 2) | getattr(stat, "FILE_ATTRIBUTE_SYSTEM", 4)
 
@@ -38,13 +38,14 @@ def home() -> Path:
     return Path.home()
 
 
-def start_folder() -> Path:
-    """Where the last file was taken from, otherwise the downloads."""
+def start_folder(standard: str = "") -> Path:
+    """The folder from the settings, otherwise where the last file was taken from, otherwise the downloads."""
     try:
         last = folder_file().read_text(encoding="utf-8").strip()
     except (OSError, UnicodeDecodeError):
         last = ""
-    places = [*([Path(last)] if last else []), home() / "Downloads", home()]
+    chosen = [Path(place) for place in (standard and clean_path(standard), last) if place]
+    places = [*chosen, home() / "Downloads", home()]
     return next((place for place in places if place.is_dir()), Path.home())
 
 
