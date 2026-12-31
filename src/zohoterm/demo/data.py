@@ -101,11 +101,17 @@ def _tasks(*rows: tuple) -> list[dict]:
             "task_name": name,
             "description": "",
             "rate": rate,
+            "budget_hours": "",
             "status": "active",
             "is_billable": not billable or billable[0],
         }
         for number, name, rate, *billable in rows
     ]
+
+
+def _worker(rate: float = 0.0) -> dict:
+    """The person who uses this program, on a project."""
+    return {"user_id": "U1", "rate": rate, "budget_hours": "", "cost_rate": 45.0}
 
 
 def _hours(today: date) -> list[dict]:
@@ -641,6 +647,10 @@ def books(company: str, today: date) -> dict[str, list[dict]]:
                 "rate": 0.0,
                 "currency_code": other,
                 "total_hours": "148:30",
+                "description": "Warenwirtschaft für das neue Lager",
+                "budget_type": "total_project_hours",
+                "budget_hours": "200",
+                "users": [_worker()],
                 "tasks": _tasks(("TA1", "Konzept", 140.0), ("TA2", "Umsetzung", 120.0), ("TA3", "Abstimmung", 95.0)),
             },
             {
@@ -653,6 +663,8 @@ def books(company: str, today: date) -> dict[str, list[dict]]:
                 "rate": 110.0,
                 "currency_code": other,
                 "total_hours": "36:15",
+                "description": "",
+                "users": [_worker()],
                 "tasks": _tasks(("TA4", "Schulung", 0.0), ("TA5", "Wartung", 0.0), ("TA6", "Reisezeit", 0.0, False)),
             },
         ],
@@ -701,8 +713,12 @@ def books(company: str, today: date) -> dict[str, list[dict]]:
                 "description": "Beratungsstunde",
                 "rate": 120.0,
                 "unit": "h",
+                "sku": "BER-1",
+                "product_type": "service",
+                "item_type": "sales",
                 "status": "active",
                 "account_id": "A4000",
+                "account_name": "4000_Beratungserlöse",
             },
             {
                 "item_id": "I2",
@@ -710,8 +726,30 @@ def books(company: str, today: date) -> dict[str, list[dict]]:
                 "description": "Schulung vor Ort",
                 "rate": 900.0,
                 "unit": "Tag",
+                "sku": "",
+                "product_type": "service",
+                "item_type": "sales",
                 "status": "active",
                 "account_id": "A4000",
+                "account_name": "4000_Beratungserlöse",
+            },
+            {
+                "item_id": "I3",
+                "name": "Handscanner",
+                "description": "Handscanner für das Lager",
+                "rate": 260.0,
+                "unit": "Stück",
+                "sku": "HS-20",
+                "product_type": "goods",
+                "item_type": "sales_and_purchases",
+                "status": "active",
+                "account_id": "A4000",
+                "account_name": "4000_Beratungserlöse",
+                "purchase_rate": 180.0,
+                "purchase_description": "Scanner HS-20",
+                "purchase_account_id": "A2010",
+                "purchase_account_name": "2010_Büromaterial",
+                "hsn_or_sac": "8471",
             },
         ],
         "users": [

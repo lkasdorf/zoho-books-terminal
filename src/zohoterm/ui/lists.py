@@ -31,6 +31,7 @@ from ..forms import (
     from_estimate,
     load,
     payment_for,
+    people_of,
     refund_record,
     refund_text,
     refund_undo_plan,
@@ -78,6 +79,7 @@ from .booking import (
 )
 from .dialogs import MenuDialog, QueryDialog
 from .hours import bill_hours
+from .projects import add_task, change_people, change_task, delete_task
 
 SOON = 7  # days
 SUMMED = ("total", "amount", "balance", "total|amount", "in", "out")
@@ -97,6 +99,7 @@ CODES = {
     "V": "Verrechnen",
     "Z": "Zuordnen",
 }
+PROJECT_STEPS = {"task": add_task, "task2": change_task, "task4": delete_task, "people": change_people}
 ACCOUNTS = {"vendors": "vendoraccount", "customers": "customeraccount"}
 
 
@@ -636,6 +639,11 @@ class RecordActions:
             out.append(("B", t(CODES["B"])))
         elif module.key == "ze_expenses" and row.get("status") not in LOCKED:
             out.append(("remove", t("Aus dem Bericht nehmen")))
+        if module.key == "projects":  # the list does not say whether there are any tasks
+            out.append(("task", t("Neue Aufgabe")))
+            if row.get("tasks", True):
+                out += [("task2", t("Aufgabe ändern")), ("task4", t("Aufgabe löschen"))]
+            out.append(("people", t("Mitarbeiter und Sätze")))
         out += [(a.key, a.title) for a in module.actions if a.fits(row)]
         if module.key in ("bills", "invoices") and unpaid(row):
             out.append(("pay", t("Zahlung erfassen")))
@@ -711,6 +719,8 @@ class RecordActions:
                 self.app.push_screen(ListScreen(LISTS["banklines"], Query(text=str(row["account_name"]))), after)
             elif code == "line":
                 self.app.open_line(row, after, new=True)
+            elif code in PROJECT_STEPS:
+                PROJECT_STEPS[code](self, row, after)
             elif code == "hours":
                 bill_hours(self, after, **{module.id_field: str(row[module.id_field])})
             elif code in ("exclude", "restore", "release"):
@@ -1185,6 +1195,11 @@ class RecordScreen(RecordActions, BaseScreen):
 
         def fetch() -> tuple[dict, str]:
             record = load_record(session, module, self.row)
+            if module.key == "projects":
+                try:  # nor does a project name the people on it, as far as it is documented
+                    return {**record, "users": people_of(record, session.masters)}, ""
+                except ApiError as exc:
+                    return record, t("Die Mitarbeiter ließen sich nicht laden: {}", exc)
             if not refunded(module, record) or (shown := REFUNDS[module.key].shown) in record:
                 return record, ""
             try:  # a credit note does not name them
@@ -1239,11 +1254,21 @@ class RecordScreen(RecordActions, BaseScreen):
             self.say(t("{} lassen sich hier nicht ändern", self.module.title), "warn")
 
     def check_action(self, action: str, parameters: tuple) -> bool | None:
-        return action != "new" or self.module.key == "ze_reports"
+        return action != "new" or self.module.key in ("ze_reports", "projects")
+
+    @property
+    def active_bindings(self) -> dict:
+        """F6 adds what this record is made of."""
+        keys = super().active_bindings
+        if self.module.key == "projects" and "f6" in keys:
+            keys["f6"] = keys["f6"]._replace(binding=replace(keys["f6"].binding, description=t("Neue Aufgabe")))
+        return keys
 
     def action_new(self) -> None:
         if self.working:  # its status and its days are still on their way
             self.say(t("Bitte warten, es läuft noch eine Abfrage"), "warn")
+        elif self.module.key == "projects":
+            add_task(self, self.row, self.after)
         else:
             self.enter_expense({**self.row, **self.record}, self.after)
 

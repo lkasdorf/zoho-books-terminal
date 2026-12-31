@@ -17,7 +17,7 @@ from textual.widgets._footer import FooterKey
 from test_ui import LISTS, Driver, cash
 from test_writes import bill, book, record_of
 from zohoterm import __main__ as cli
-from zohoterm import bank, cashflow, expense_reports, i18n, modules, reports, times, values, work, writes
+from zohoterm import bank, cashflow, expense_reports, i18n, modules, projects, reports, times, values, work, writes
 from zohoterm.config import ConfigError, Settings, load_settings, save_language, save_settings, settings_file
 from zohoterm.english import ENGLISH, MANY
 from zohoterm.export import save
@@ -28,6 +28,7 @@ from zohoterm.forms import (
     OFFSETS,
     REFUNDED_NOTE,
     REFUNDS,
+    ROW_LABELS,
     SET_OFF_NOTE,
     SETTLED_NOTE,
     delete_plan,
@@ -76,11 +77,11 @@ def declared() -> set[str]:
                 walk(value)
 
     described = (MODULES_AND_LISTS, MENU, FORMS, OFFSETS, REFUNDS, bank.OUT, bank.IN, LETTERS, reports.REPORTS)
-    described += (expense_reports.ADD, expense_reports.SUBMIT, work.TASKS)
+    described += (expense_reports.ADD, expense_reports.SUBMIT, work.TASKS, projects.ONE_TASK, projects.PEOPLE)
     for thing in (*described, screens.LogScreen, lists.SearchScreen, bank_screens.MatchScreen):
         walk(getattr(thing, "COLUMNS", thing))
     found.update(title for title, _ in MENU)
-    for texts in (writes.LABELS, values.BOOKING, values.CYCLE, booking.LOOKUPS, lists.CODES, CHARGES, WAYS):
+    for texts in (writes.LABELS, *values.WORDS.values(), booking.LOOKUPS, lists.CODES, CHARGES, WAYS, ROW_LABELS):
         found.update(texts.values())
     found.update(cashflow.MONTHS)
     found.update(bank.COLUMNS)

@@ -95,6 +95,22 @@ LABELS = {
     "is_billable": "Abrechenbar",
     "timesheet_custom_fields": "Zusatzfelder",
     "time_entry_ids": "Erfasste Zeiten",
+    "name": "Name",
+    "product_type": "Art",
+    "item_type": "Verwendung",
+    "unit": "Einheit",
+    "sku": "Artikelnummer",
+    "purchase_rate": "Einkaufspreis",
+    "purchase_account_id": "Aufwandskonto",
+    "purchase_description": "Einkaufstext",
+    "project_name": "Name",
+    "billing_type": "Abrechnung",
+    "budget_type": "Budget",
+    "budget_amount": "Budget als Betrag",
+    "budget_hours": "Budget in Stunden",
+    "tasks": "Aufgaben",
+    "users": "Mitarbeiter im Projekt",
+    "task_name": "Name",
 }
 
 
@@ -189,6 +205,8 @@ class Plan:
     taken: Taken | None = None  # what it uses up
     entries: tuple[Entry, ...] = ()  # of a journal, shown as T accounts
     trace: Trace | None = None
+    # for what goes back with the record but is not named in it: what has changed there meanwhile, or ""
+    beside: Callable[[], str] | None = None
 
     @property
     def digest(self) -> str:
@@ -490,6 +508,8 @@ class Gate:
         for asked in (plan.taken, plan.trace):
             if asked and (problem := asked.ready(self.client)):
                 raise GateError(problem)
+        if plan.beside and (problem := plan.beside()):
+            raise GateError(problem)
 
     @staticmethod
     def _moved_on(plan: Plan, now: dict) -> bool:

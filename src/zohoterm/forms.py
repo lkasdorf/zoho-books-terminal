@@ -21,7 +21,11 @@ from .modules import MODULES, SOURCES, Module, StatusAction
 from .months import Month, move, strays
 from .taccounts import of_lines
 from .values import (
+    BILLING,
+    BUDGET,
     CYCLE,
+    ITEM_USE,
+    PRODUCT,
     InputError,
     clean_path,
     file_problem,
@@ -56,17 +60,17 @@ class FormField:
     choices: tuple[tuple[str, str], ...] = Text((), seconds)  # value and label
     default: str = ""  # as typed: "h" for today
     hint: str = Text("")
-    only: tuple[str, str] = ()  # another field and its value: this one is asked for only then
+    only: tuple[str, ...] = ()  # another field and its values: this one is asked for only then
 
     @property
     def long(self) -> bool:
         """A text that may have several lines."""
-        return self.kind == "text" and self.key in ("description", "notes", "terms")
+        return self.kind == "text" and self.key in ("description", "notes", "terms", "purchase_description")
 
 
 def asked(spec: FormField, values: dict) -> bool:
-    """Whether the other values leave a question for this field."""
-    return not spec.only or values.get(spec.only[0]) == spec.only[1]
+    """Whether the other values leave a question for this field. A line needs those of the head as well."""
+    return not spec.only or values.get(spec.only[0]) in spec.only[1:]
 
 
 @dataclass(frozen=True)
@@ -157,6 +161,49 @@ REPORT = (
     FormField("start_date", "Von", "date", True, default="1"),
     FormField("end_date", "Bis", "date", True),
     FormField("description", "Zweck"),
+)
+
+SOLD, BOUGHT = ("sales", "sales_and_purchases"), ("purchases", "sales_and_purchases")
+ITEM = (
+    FormField("name", "Name", required=True),
+    FormField("product_type", "Art", "choice", True, choices=tuple(PRODUCT.items())),
+    FormField("item_type", "Verwendung", "choice", True, choices=tuple(ITEM_USE.items()), default="sales"),
+    FormField("unit", "Einheit", hint="zum Beispiel h, Stück, kg"),
+    FormField("sku", "Artikelnummer", hint="gibt es in Zoho nur einmal"),
+    FormField("rate", "Verkaufspreis", "number", True, only=("item_type", *SOLD)),
+    FormField("account", "Erlöskonto", "lookup", True, "sales_accounts", only=("item_type", *SOLD)),
+    FormField("description", "Beschreibung", hint="steht auf Rechnungen, F4 für mehrere Zeilen"),
+    FormField("purchase_rate", "Einkaufspreis", "number", only=("item_type", *BOUGHT)),
+    FormField("purchase_account", "Aufwandskonto", "lookup", True, "accounts", only=("item_type", *BOUGHT)),
+    FormField("purchase_description", "Einkaufstext", only=("item_type", *BOUGHT)),
+    FormField("vendor", "Lieferant", "lookup", lookup="vendors", only=("item_type", *BOUGHT)),
+    FormField("tax", "Steuer", "lookup", lookup="taxes"),
+)
+
+PROJECT = (
+    FormField("project_name", "Name", required=True),
+    FormField("customer", "Kunde", "lookup", True, "customers"),
+    FormField("billing_type", "Abrechnung", "choice", True, choices=tuple(BILLING.items())),
+    FormField("project_rate", "Stundensatz", "number", True, only=("billing_type", "based_on_project_hours")),
+    FormField("fixed_price", "Festpreis", "amount", True, only=("billing_type", "fixed_cost_for_project")),
+    FormField("budget_type", "Budget", "choice", choices=tuple(BUDGET.items()), hint="leer: ohne Budget, F4 Auswahl"),
+    FormField("budget_amount", "Budget als Betrag", "amount", True, only=("budget_type", "total_project_cost")),
+    FormField("budget_hours", "Budget in Stunden", "number", True, only=("budget_type", "total_project_hours")),
+    FormField("description", "Beschreibung"),
+)
+# whoever works on the project; the others follow with F9
+FIRST_PERSON = (
+    FormField("user", "Mitarbeiter", "lookup", True, "users", hint="weitere danach mit F9, F4 Auswahl"),
+    FormField("user_rate", "Stundensatz", "number", True, only=("billing_type", "based_on_staff_hours")),
+    FormField("user_hours", "Budget in Stunden", "number", only=("budget_type", "hours_per_staff")),
+)
+YES_NO = (("yes", "ja"), ("no", "nein"))
+TASK = (
+    FormField("task_name", "Aufgabe", required=True),
+    FormField("rate", "Stundensatz", "number", True, only=("billing_type", "based_on_task_hours")),
+    FormField("budget_hours", "Budget in Stunden", "number", only=("budget_type", "hours_per_task")),
+    FormField("billable", "Abrechenbar", "choice", True, choices=YES_NO, default="yes"),
+    FormField("description", "Text"),
 )
 
 FORMS: dict[str, FormSpec] = {
@@ -477,7 +524,7 @@ FORMS: dict[str, FormSpec] = {
                     "Erstattungsfähig",
                     "choice",
                     True,
-                    choices=(("yes", "ja"), ("no", "nein")),
+                    choices=YES_NO,
                     default="yes",
                     hint="ja: privat bezahlt, nein: von der Firma bezahlt",
                 ),
@@ -513,6 +560,10 @@ FORMS: dict[str, FormSpec] = {
         ),
         # a change leaves the expenses alone, they come and go by requests of their own
         FormSpec("ze_report_head", "Expense-Bericht", "ze_reports", REPORT),
+        FormSpec("item", "Artikel", "items", ITEM),
+        FormSpec("project", "Projekt", "projects", (*PROJECT[:-1], *FIRST_PERSON, PROJECT[-1]), TASK, "Aufgaben"),
+        # a change leaves tasks and people alone, F9 has steps of their own for them
+        FormSpec("project_head", "Projekt", "projects", PROJECT),
     )
 }
 
@@ -776,9 +827,26 @@ def form_for(module: Module, record: dict, copy: bool = False) -> FormSpec:
     if module.key == "ze_reports" and not copy:
         in_hand(record)
         return FORMS["ze_report_head"]
+    if module.key == "items":
+        ordinary(record)
+    if module.key == "projects":
+        if (billing := record.get("billing_type")) not in BILLING:  # by the day, for one: Zoho does not document it
+            raise InputError(t("Die Abrechnung '{}' ist hier unbekannt, bitte in Zoho selbst bearbeiten", billing))
+        return form if copy else FORMS["project_head"]
     if module.key == "recurringexpenses" and len(record.get("line_items") or []) > 1:
         raise InputError(t("Diese Ausgabe hat mehrere Zeilen, bitte in Zoho selbst bearbeiten"))
     return form
+
+
+def ordinary(item: dict) -> None:
+    """Refuse items that have more to them than this form shows."""
+    kinds = {
+        t("ein Lagerartikel"): item.get("item_type") == "inventory",
+        t("ein Kombiartikel"): item.get("is_combo_product") is True,
+        t("eine Variante einer Artikelgruppe"): bool(item.get("group_id")),
+    }
+    if found := next((kind for kind, fits in kinds.items() if fits), ""):
+        raise InputError(t("Das ist {}, bitte in Zoho selbst bearbeiten", found))
 
 
 def in_hand(report: dict, *documented: str) -> tuple[str, ...]:
@@ -873,6 +941,24 @@ def load(form: FormSpec, record: dict, masters: Masters, copy: bool = False) -> 
                 name = record.get(f"{spec.key}_name") or ""
                 values[spec.key] = look(spec.lookup, record.get(f"{spec.key}_id"), name)
         values["kind"], values["payment_mode"] = record.get("transaction_type"), record.get("payment_mode") or None
+    elif form.key == "item":
+        values.update(
+            product_type=record.get("product_type"),
+            item_type=record.get("item_type"),
+            rate=to_decimal(record.get("rate")),
+            purchase_rate=to_decimal(record.get("purchase_rate")),
+            account=look("accounts", record.get("account_id"), record.get("account_name") or ""),
+            purchase_account=look(
+                "accounts", record.get("purchase_account_id"), record.get("purchase_account_name") or ""
+            ),
+            vendor=look("vendors", record.get("vendor_id"), record.get("vendor_name") or ""),
+            tax=look("taxes", record.get("tax_id"), record.get("tax_name") or ""),
+        )
+    elif form.module == "projects":
+        values.update(_project_values(record, masters))
+        if form.lines:
+            values["user"] = _first_active(record, masters)
+            lines = [task_values(row) for row in record.get("tasks") or []]
     elif form.key == "ze_expense":
         values["merchant"] = look("merchants", record.get("merchant_id"), record.get("merchant_name") or "")
         values["payment_mode"] = record.get("payment_mode") or None
@@ -950,6 +1036,9 @@ def load(form: FormSpec, record: dict, masters: Masters, copy: bool = False) -> 
             "reference_number",
             "control_number",
             "recurrence_name",
+            "project_name",
+            "name",  # of an item
+            "sku",
         )
         for key in (*numbers, *OWN_FIELDS):
             values.pop(key, None)
@@ -975,6 +1064,44 @@ def _paid(form: FormSpec, payment: dict, values: dict, masters: Masters) -> tupl
         choice = known.get(key) or Choice(key, str(row.get(f"{doc}_number") or key))
         lines.append({doc: choice, "amount_applied": to_decimal(row.get("amount_applied")), "_line": row})
     return paid, lines
+
+
+def _project_values(project: dict, masters: Masters) -> dict:
+    """The head of a project. Zoho keeps a price for the hour and one for the whole in the same place."""
+    billing, budget, price = project.get("billing_type"), project.get("budget_type"), to_decimal(project.get("rate"))
+    return {
+        "customer": masters.by_id("customers", project.get("customer_id"), project.get("customer_name") or ""),
+        "billing_type": billing,
+        "project_rate": price if billing == "based_on_project_hours" else None,
+        "fixed_price": price if billing == "fixed_cost_for_project" else None,
+        "budget_type": budget if budget in BUDGET else None,
+        "budget_hours": budget_of(project.get("budget_hours")),
+    }
+
+
+def _first_active(project: dict, masters: Masters) -> Choice | None:
+    """Somebody of this project who can still work on another one."""
+    active = {c.id: c for c in masters.choices("users")}
+    return next((c for row in people_of(project, masters) if (c := active.get(str(row.get("user_id"))))), None)
+
+
+def task_values(row: dict) -> dict:
+    """A task as it stands in the form."""
+    return {
+        "task_name": str(row.get("task_name") or ""),
+        "rate": to_decimal(row.get("rate")),
+        "budget_hours": budget_of(row.get("budget_hours")),
+        "billable": "no" if row.get("is_billable") is False else "yes",
+        "description": str(row.get("description") or ""),
+        "_line": row,
+    }
+
+
+def budget_of(value) -> Decimal | None:
+    """The hours of a budget. Zoho documents a text without its form, so 40, 40.5 and 40:30 all count."""
+    if m := re.fullmatch(r"(\d+):([0-5]\d)", str(value or "").strip()):
+        return (int(m[1]) + Decimal(int(m[2])) / 60) or None
+    return to_decimal(value) or None
 
 
 def _project(estimate: dict, masters: Masters) -> Choice | None:
@@ -1212,13 +1339,13 @@ def _from_last(form: FormSpec, values: dict, lines: list[dict]) -> tuple[dict, d
     return body, expect, shown, notes
 
 
-def _need(form: FormSpec, values: dict, lines: list[dict], free: tuple[str, ...] = ()) -> None:
+def need(form: FormSpec, values: dict, lines: list[dict], free: tuple[str, ...] = ()) -> None:
     for spec in form.fields:
         if spec.required and asked(spec, values) and spec.key not in free and values.get(spec.key) in (None, "", ()):
             raise InputError(t("{} fehlt", spec.label))
     for number, line in enumerate(lines, 1):
         for spec in form.lines:
-            if spec.required and line.get(spec.key) in (None, ""):
+            if spec.required and asked(spec, {**values, **line}) and line.get(spec.key) in (None, ""):
                 raise InputError(t("Zeile {}: {} fehlt", number, spec.label))
 
 
@@ -1371,12 +1498,12 @@ def _sales_amounts(lines: list[dict]) -> list[Decimal]:
     return amounts
 
 
-def _preview(form: FormSpec, values: dict, extra: list[tuple[str, str]]) -> tuple[tuple[str, str], ...]:
+def preview_of(form: FormSpec, values: dict, extra: list[tuple[str, str]]) -> tuple[tuple[str, str], ...]:
     shown = [(f.label, write_field(f, values.get(f.key))) for f in form.fields if values.get(f.key) not in (None, "")]
     return tuple(shown + extra)
 
 
-def _before(form: FormSpec, was: dict, values: dict, but: tuple[str, ...] = ()) -> list[tuple[str, str]]:
+def what_changed(form: FormSpec, was: dict, values: dict, but: tuple[str, ...] = ()) -> list[tuple[str, str]]:
     """What the fields said that are different now."""
     return [
         (t("{} bisher", f.label), write_field(f, was.get(f.key)) or t("leer"))
@@ -1385,7 +1512,7 @@ def _before(form: FormSpec, was: dict, values: dict, but: tuple[str, ...] = ()) 
     ]
 
 
-def _table(form: FormSpec, lines: list[dict]) -> tuple[tuple[str, ...], ...]:
+def table_of(form: FormSpec, lines: list[dict]) -> tuple[tuple[str, ...], ...]:
     used = [f for f in form.lines if any(line.get(f.key) not in (None, "") for line in lines)]
     if not lines:
         return ()
@@ -1424,6 +1551,7 @@ class _Draft:
     source: Source | None = None
     taken: Taken | None = None
     then: Callable[[dict], Plan] | None = None
+    beside: Callable[[], str] | None = None
 
 
 def _status(*good: str, kind: str = "status") -> Callable[[object], str]:
@@ -2944,6 +3072,385 @@ def _recurring_expense(form: FormSpec, values: dict, lines: list[dict], masters:
     return replace(profile, body=_clean(body), expect=expect, extra=[*profile.extra, *shown])
 
 
+# --- items and projects ---
+
+TITLE, DETAILS = 100, 500  # characters that Zoho takes for a name and for the text of a project or a task
+ITEM_TEXT = 2000
+# what only Zoho itself shows of an item; a change sends it back
+ITEM_KEPT = (
+    "hsn_or_sac",
+    "sat_item_key_code",
+    "unitkey_code",
+    "item_code",
+    "is_taxable",
+    "tax_exemption_id",
+    "purchase_tax_exemption_id",
+    "purchase_tax_rule_id",
+    "sales_tax_rule_id",
+    "avatax_tax_code",
+    "avatax_use_code",
+    "product_tax_category",
+    "item_tax_preferences",
+)
+
+
+def short(label: str, text: str, limit: int) -> str:
+    """This text, unless Zoho has no room for it."""
+    if (much := len(text) - limit) > 0:
+        raise InputError(t("{}: Zoho nimmt höchstens {} Zeichen, das sind {} zu viel", label, limit, much))
+    return text
+
+
+def not_negative(fields: tuple[FormField, ...], values: dict) -> None:
+    for spec in fields:
+        if spec.kind in ("number", "amount") and (values.get(spec.key) or ZERO) < 0:
+            raise InputError(t("{} darf nicht negativ sein", spec.label))
+
+
+def _item(form: FormSpec, values: dict, lines: list[dict], masters: Masters, old: dict | None) -> _Draft:
+    name = short(t("Name"), " ".join(values["name"].split()), TITLE)
+    use, tax, notes = values["item_type"], values.get("tax"), []
+    sold, bought = use in SOLD, use in BOUGHT
+    not_negative(form.fields, values)
+    texts = {key: values.get(key) or "" for key in ("unit", "sku", "description", "purchase_description")}
+    short(t("Beschreibung"), texts["description"], ITEM_TEXT)
+    short(t("Einkaufstext"), texts["purchase_description"], ITEM_TEXT)
+    price, cost = values.get("rate"), values.get("purchase_rate")
+    if not sold:
+        price = to_decimal((old or {}).get("rate")) or ZERO
+        notes.append(t("Zoho verlangt auch hier einen Verkaufspreis. Gesendet wird {}.", show_rate(price)))
+    ids = {"tax_id": tax}
+    if sold:
+        ids["account_id"] = values["account"]
+    if bought:
+        ids |= {"purchase_account_id": values["purchase_account"], "vendor_id": values.get("vendor")}
+    if not bought:
+        del texts["purchase_description"]
+    body = {
+        **_keep(old, *ITEM_KEPT),
+        "name": name,
+        "product_type": values["product_type"],
+        "item_type": use,
+        "rate": _num(price),
+        "purchase_rate": _num(cost or ZERO) if bought and (cost is not None or old) else None,
+        # an empty text or id takes away what stood there
+        **{key: text if text or (old or {}).get(key) else None for key, text in texts.items()},
+        **{key: one.id if one else ("" if (old or {}).get(key) else None) for key, one in ids.items()},
+    }
+    if tax:  # it is taxed now, whatever kept it from that before
+        for key in ("is_taxable", "tax_exemption_id"):
+            body.pop(key, None)
+    expect = {
+        "name": name,
+        "rate": price,
+        "description": texts["description"],
+        **{key: _told(body[key]) for key in ("product_type", "item_type")},
+        **{key: _told(text) for key, text in texts.items() if key != "description"},
+        **{key: _told(one.id if one else "") for key, one in ids.items()},
+        **({"purchase_rate": _told(cost or ZERO)} if bought else {}),
+        **({} if old else {"status": _status("active")}),
+    }
+    if body.get("custom_fields"):
+        expect["custom_fields"] = _still_there(body["custom_fields"])
+    code = masters.base_currency().label
+    return _Draft(
+        _clean(body),
+        expect,
+        [(t("Währung"), code)] if price or cost else [],
+        Search(
+            "items",
+            "items",
+            {"name_contains": name.split()[0], "filter_by": "Status.All"},
+            lambda r: same_text(r.get("name"), name),
+            lambda r: f"{r.get('name')} ({show_rate(r.get('rate'))} {code}, {show(r.get('status'), 'status')})",
+        ),
+        tuple(notes),
+    )
+
+
+WORKED = ("total_hours", "billed_hours", "un_billed_hours", "non_billable_hours", "log_time")
+
+
+def has_hours(record: dict) -> bool:
+    """Whether hours are recorded on this project or task."""
+    return any(re.search("[1-9]", str(record.get(key) or "")) for key in WORKED)
+
+
+def people_of(project: dict, masters: Masters) -> list[dict]:
+    """Who works on a project. Zoho does not document them in its record, but in a list below it."""
+    if isinstance(rows := project.get("users"), list):
+        return rows
+    return list(masters.client.pages(f"projects/{project['project_id']}/users", "users"))
+
+
+def with_people(project: dict, masters: Masters) -> dict:
+    """The project with those who work on it, for a change that sends them along and for the log."""
+    return {**project, "users": people_of(project, masters)}
+
+
+def _people_moved(project: dict, masters: Masters) -> Callable[[], str]:
+    """Asked right before a change: it replaces the people too, and the record itself does not show them."""
+
+    def known(rows: list[dict]) -> list:
+        return sorted([str(row.get(key) or "") for key in ("user_id", *ROW_LABELS)] for row in rows)
+
+    def moved() -> str:
+        if known(people_of({"project_id": project["project_id"]}, masters)) == known(project["users"]):
+            return ""
+        return t("Die Mitarbeiter des Projekts wurden in Zoho inzwischen geändert. Bitte neu laden.")
+
+    return moved
+
+
+def whole_hours(label: str, wanted: Decimal | None, was=None) -> str | None:
+    """A budget as Zoho takes it. How it wants minutes is not documented, so only an old one may have some."""
+    if wanted is None:
+        return "" if budget_of(was) else None
+    if was is not None and budget_of(was) == wanted:
+        return str(was)
+    if wanted < 1 or wanted != wanted.to_integral_value():
+        raise InputError(t("{}: bitte ganze Stunden ab 1 eingeben", label))
+    return str(int(wanted))
+
+
+def task_body(line: dict, billing: str, budget: str) -> dict:
+    """What Zoho gets of a task. What the form does not ask for goes back as it was."""
+    old = line.get("_line") or {}
+    not_negative(TASK, line)
+    text = short(t("Text"), line.get("description") or "", DETAILS)
+    billable = line.get("billable") != "no"
+    by_task, limited = billing == "based_on_task_hours", budget == "hours_per_task"
+    return _clean(
+        {
+            "task_id": old.get("task_id"),
+            "task_name": short(t("Aufgabe"), " ".join(line["task_name"].split()), TITLE),
+            "description": text if text or old.get("description") else None,
+            "rate": _num(line["rate"]) if by_task else old.get("rate"),
+            "budget_hours": whole_hours(t("Budget in Stunden"), line.get("budget_hours"), old.get("budget_hours"))
+            if limited
+            else old.get("budget_hours"),
+            # not documented for requests, so only sent where it says something
+            "is_billable": billable if "is_billable" in old or not billable else None,
+        }
+    )
+
+
+def person_row(line: dict, billing: str, budget: str) -> dict:
+    """The same for somebody who works on the project."""
+    old, user = line.get("_line") or {}, line["user"]
+    if str(old.get("user_id")) != user.id:  # somebody else was put into this line
+        old = {}
+    by_person, limited = billing == "based_on_staff_hours", budget == "hours_per_staff"
+    label = t("Budget in Stunden")
+    return {
+        "user_id": user.id,
+        "user_name": user.label,
+        "rate": _num(line["rate"]) if by_person else old.get("rate"),
+        "budget_hours": whole_hours(label, line.get("budget_hours"), old.get("budget_hours"))
+        if limited
+        else old.get("budget_hours"),
+        "cost_rate": old.get("cost_rate"),
+    }
+
+
+def _alike(key: str, want, have) -> bool:
+    if key == "budget_hours":
+        return budget_of(want) == budget_of(have)
+    if isinstance(want, bool):
+        return want is (str(have).lower() == "true")
+    numbers = to_decimal(want), to_decimal(have)
+    if key in ("rate", "cost_rate"):
+        return abs((numbers[0] or ZERO) - (numbers[1] or ZERO)) <= Decimal("0.005")
+    return " ".join(str(want or "").split()) == " ".join(str(have or "").split())
+
+
+def told_as(key: str, wanted) -> Callable[[object], str]:
+    """For the read-back: this value of a project, a task or a person, however Zoho writes it."""
+
+    def same(found) -> str:
+        if found is None or _alike(key, wanted, found):
+            return ""
+        return t("{} erwartet, {} gefunden", *(show(v) or t("leer") for v in (wanted, found)))
+
+    return same
+
+
+ROW_LABELS = {
+    "rate": "Stundensatz",
+    "cost_rate": "Kostensatz",
+    "budget_hours": "Budget in Stunden",
+    "is_billable": "Abrechenbar",
+    "description": "Text",
+    "task_name": "Name",
+}
+
+
+def rows_there(
+    wanted: list[dict], key: str, name: Callable[[dict], str], alone: bool = True, fetch: Callable | None = None
+) -> Callable[[object], str]:
+    """For the read-back: each of these rows once and with its values, and nothing next to them.
+
+    What a row is not documented with cannot tell anything. The same goes for a list that is missing altogether,
+    unless there is a way to fetch it.
+    """
+
+    def there(found) -> str:
+        if found is None and fetch:
+            found = fetch()
+        if found is None:
+            return ""
+        rows, problems = [r for r in found if isinstance(r, dict)], []
+        for want in wanted:
+            hits = [r for r in rows if _alike(key, want[key], r.get(key))]
+            if len(hits) != 1:
+                problems.append(t("{} steht mehrfach da", name(want)) if hits else t("{} fehlt", name(want)))
+                continue
+            for field_key, label in ROW_LABELS.items():
+                value = want.get(field_key)
+                if value is not None and (problem := told_as(field_key, value)(hits[0].get(field_key))):
+                    problems.append(f"{name(want)}, {t(label)}: {problem}")
+        known = [want[key] for want in wanted]
+        if alone:
+            more = [r for r in rows if not any(_alike(key, one, r.get(key)) for one in known)]
+            problems += [t("{} ist dazugekommen", name(r)) for r in more]
+        return ", ".join(problems)
+
+    return there
+
+
+def task_title(row: dict) -> str:
+    return str(row.get("task_name") or row.get("task_id") or "")
+
+
+def person_title(row: dict) -> str:
+    return str(row.get("user_name") or row.get("user_id") or "")
+
+
+def once(names: list[str], keys: list[str]) -> None:
+    """Two tasks of the same name could not be told apart in the timesheet, and nobody works on a project twice."""
+    seen: dict[str, int] = {}
+    for number, (name, one) in enumerate(zip(names, keys, strict=True), 1):
+        if first := seen.get(one):
+            raise InputError(t("Zeile {}: {} steht schon in Zeile {}", number, name, first))
+        seen[one] = number
+
+
+def plain(name) -> str:
+    return " ".join(str(name or "").split()).casefold()
+
+
+def project_draft(
+    form: FormSpec,
+    values: dict,
+    lines: list[dict],
+    masters: Masters,
+    old: dict | None,
+    people: list[dict] | None = None,
+) -> _Draft:
+    """A project with its tasks. A change sends the tasks and the people along, or Zoho might drop them.
+
+    `people` replaces those who work on it. `old` names them as well, see with_people.
+    """
+    name = short(t("Name"), " ".join(values["project_name"].split()), TITLE)
+    customer, billing, budget = values["customer"], values["billing_type"], values.get("budget_type")
+    text, notes = short(t("Beschreibung"), values.get("description") or "", DETAILS), []
+    not_negative(form.fields, values)
+    price = values.get("fixed_price") if billing == "fixed_cost_for_project" else values.get("project_rate")
+    hours_label = t("Budget in Stunden")
+    if old:
+        tasks = [
+            {k: row[k] for k in ("task_id", *ROW_LABELS) if row.get(k) not in (None, "")}
+            for row in old.get("tasks") or []
+        ]
+        staff = old["users"] if people is None else people
+        moved = str(old.get("customer_id") or "") != customer.id
+        if moved and has_hours(old):
+            raise InputError(t("Auf dieses Projekt sind schon Stunden gebucht, der Kunde lässt sich nicht mehr ändern"))
+        notes += _about_billing(old, billing)
+        first = str(staff[0]["user_id"]) if staff else next((c.id for c in masters.choices("users")), None)
+    else:
+        names = [line["task_name"] for line in lines]
+        once(names, [plain(name) for name in names])
+        tasks, moved = [task_body(line, billing, budget) for line in lines], False
+        first, rate = values["user"].id, values.get("user_rate")
+        limit = whole_hours(hours_label, values.get("user_hours"))
+        person = _clean({"user_id": first, "rate": None if rate is None else _num(rate), "budget_hours": limit})
+        staff = [person] if len(person) > 1 else []
+        if not tasks:
+            notes.append(t("Ohne Aufgabe lassen sich in 5.4 keine Zeiten auf das Projekt erfassen."))
+    had = (old or {}).get("budget_type")
+    body = {
+        **_keep(old, "cost_budget_amount", *(() if moved else ("currency_id",))),
+        "project_name": name,
+        "customer_id": customer.id,
+        "description": text if text or old else None,
+        "billing_type": billing,
+        "rate": None if price is None else _num(price),
+        # a word that is not documented goes back as it is, a budget that is gone leaves an empty one
+        "budget_type": budget or (had if had and had not in BUDGET else "" if had else None),
+        "budget_amount": _num(values["budget_amount"]) if values.get("budget_amount") is not None else None,
+        "budget_hours": whole_hours(hours_label, values.get("budget_hours"), (old or {}).get("budget_hours"))
+        if budget == "total_project_hours"
+        else None,
+        "user_id": first,
+        "tasks": tasks or None,
+        "users": [{k: row[k] for k in ("user_id", *ROW_LABELS) if row.get(k) not in (None, "")} for row in staff]
+        or None,
+    }
+    code = customer.data.get("currency_code") or masters.contact_currency(customer.id)
+    names = {str(row.get("user_id")): person_title(row) for row in staff}
+    fetch = (lambda: people_of({"project_id": old["project_id"]}, masters)) if old else None
+
+    def named(row: dict) -> str:
+        return names.get(str(row.get("user_id"))) or person_title(row)
+
+    expect = {
+        "project_name": name,
+        "customer_id": customer.id,
+        "billing_type": billing,
+        "description": _told(text),
+        **({"currency_code": _told(code)} if code else {}),
+        **({} if price is None else {"rate": _told(price)}),
+        **({"budget_type": _told(body["budget_type"])} if body["budget_type"] is not None else {}),
+        **({"budget_amount": _told(values["budget_amount"])} if values.get("budget_amount") is not None else {}),
+        **({"tasks": rows_there(tasks, "task_id" if old else "task_name", task_title)} if tasks else {}),
+        **({"users": rows_there(staff, "user_id", named, bool(old), fetch)} if staff else {}),
+        **({} if old else {"status": _status("active")}),
+    }
+    if body["budget_hours"] is not None:
+        expect["budget_hours"] = told_as("budget_hours", body["budget_hours"])
+    if body.get("custom_fields"):
+        expect["custom_fields"] = _still_there(body["custom_fields"])
+    return _Draft(
+        _clean(body),
+        expect,
+        [(t("Währung"), code)] if code else [],
+        Search(
+            "projects",
+            "projects",
+            {"filter_by": "Status.All"},
+            lambda r: same_text(r.get("project_name"), name),
+            lambda r: f"{r.get('project_name')} ({r.get('customer_name')}, {show(r.get('status'), 'status')})",
+        ),
+        tuple(notes),
+        beside=_people_moved(old, masters) if old else None,
+    )
+
+
+def _about_billing(old: dict, billing: str) -> list[str]:
+    """What to do and to know when the hours are billed another way from now on."""
+    if billing == old.get("billing_type"):
+        return []
+    notes = []
+    if has_hours(old):
+        notes.append(t("Auf dieses Projekt sind schon Stunden gebucht. Offene rechnet 5.5 danach zum neuen Preis ab."))
+    if billing == "based_on_task_hours":
+        notes.append(t("Den Stundensatz jeder Aufgabe bitte danach mit F9 eintragen."))
+    if billing == "based_on_staff_hours":
+        notes.append(t("Den Stundensatz jedes Mitarbeiters bitte danach mit F9 eintragen."))
+    return notes
+
+
 BUILDERS: dict[str, Callable[..., _Draft]] = {
     "customer": _contact,
     "vendor": _contact,
@@ -2965,6 +3472,9 @@ BUILDERS: dict[str, Callable[..., _Draft]] = {
     "ze_expense": _ze_expense,
     "ze_report": _ze_report,
     "ze_report_head": _ze_report,
+    "item": _item,
+    "project": project_draft,
+    "project_head": project_draft,
 }
 
 
@@ -2979,19 +3489,25 @@ def build(
     module = MODULES[form.module]
     if old:
         form_for(module, old)  # the record may have moved on since the list was loaded
+        if module.key == "projects":
+            old = with_people(old, masters)
     values, lines = dict(values), [dict(line) for line in lines]
     for spec in form.fields:
         if not asked(spec, values):
             values.pop(spec.key, None)  # typed before the other field made it pointless
+    for line in lines:
+        for spec in form.lines:
+            if not asked(spec, {**values, **line}):
+                line.pop(spec.key, None)
     # an expense that is in no report yet may stay there
-    _need(form, values, lines, ("report",) if old and not old.get("report_id") else ())
+    need(form, values, lines, ("report",) if old and not old.get("report_id") else ())
     step, after = None, ()
     if values.get("receipt"):
         step, name = _receipt_step(module, values["receipt"], company)
         after = (t("Der Beleg {} folgt danach als zweiter Schritt und bekommt eine eigene Vorschau.", name),)
     draft = BUILDERS[form.key](form, values, lines, masters, old)
     # the receipt is not part of this booking, so not in its preview
-    preview = _preview(form, {k: v for k, v in values.items() if k != "receipt"}, draft.extra)
+    preview = preview_of(form, {k: v for k, v in values.items() if k != "receipt"}, draft.extra)
     entries = of_lines(lines) if form.key == "journal" else ()
     if not old:
         return Plan(
@@ -2999,7 +3515,7 @@ def build(
             t("{} anlegen", form.title),
             Request("POST", module.path, module.product, draft.params, draft.body),
             preview,
-            _table(form, lines),
+            table_of(form, lines),
             target_of(module),
             expect=draft.expect,
             search=draft.search,
@@ -3011,7 +3527,7 @@ def build(
         )
     record_id = str(old[module.id_field])
     was, was_lines = load(form, old, masters)
-    changed = _before(form, was, values, ("receipt",))
+    changed = what_changed(form, was, values, ("receipt",))
     if step and not changed and lines == was_lines:
         return step(old)
     return Plan(
@@ -3019,7 +3535,7 @@ def build(
         t("{} ändern", form.title),
         Request("PUT", f"{module.path}/{record_id}", module.product, draft.params, draft.body),
         (*preview, *changed),
-        _table(form, lines),
+        table_of(form, lines),
         target_of(module),
         record_id,
         draft.expect,
@@ -3032,6 +3548,7 @@ def build(
         ),
         then=step,
         entries=entries,
+        beside=draft.beside,
     )
 
 
@@ -3066,6 +3583,18 @@ def delete_plan(module: Module, record: dict, company: Company) -> Plan:
     if module.key == "ze_reports":
         notes += in_hand(record, "draft", "rejected")
         notes.append(t("Die Auslagen bleiben in Zoho und gehören danach zu keinem Bericht mehr."))
+    if module.key == "items":
+        notes.append(t("Steht der Artikel schon auf einem Beleg, lehnt Zoho das Löschen ab. Dann hilft Stilllegen."))
+    if module.key == "projects":
+        if has_hours(record):
+            raise InputError(
+                t(
+                    "Auf dieses Projekt sind Stunden gebucht, und was beim Löschen aus ihnen wird, ist nicht "
+                    "dokumentiert. Bitte mit F9 stilllegen"
+                )
+            )
+        if record.get("tasks"):
+            notes.append(t("Die Aufgaben des Projekts verschwinden mit ihm."))
     if module.key in RECURRING:
         notes.append(t("Gelöscht wird nur die Vorlage. Belege, die Zoho daraus schon angelegt hat, bleiben."))
     return Plan(
@@ -3164,7 +3693,7 @@ def set_off_plan(module: Module, record: dict, lines: list[dict], company: Compa
     if not lines:
         raise InputError(t("Mindestens eine Rechnung angeben"))
     lines = spread([dict(line) for line in lines], doc, free)
-    _need(offset.form, {}, lines)
+    need(offset.form, {}, lines)
     if any(not line.get("amount_applied") for line in lines):
         raise InputError(t("{} ist mit den Zeilen davor schon aufgebraucht", name))
     applied = _applied(lines, doc)
@@ -3335,7 +3864,7 @@ def refund_plan(
     if amount > free:
         raise InputError(t("Erstattet würden {}, offen sind nur {}", show_amount(amount), show_amount(free)))
     values = {**values, "currency": _currency(record, masters), "amount": amount}
-    _need(refund.form, values, [])
+    need(refund.form, values, [])
     currency, rate = _money(values, masters)
     day, account, mode, rest = values["date"], values["account"], values["payment_mode"], free - amount
     texts = {key: values.get(key) or "" for key in ("reference_number", "description")}
@@ -3343,7 +3872,7 @@ def refund_plan(
     if old:
         was = refund_values(module, record, masters, old)
         # for a credit note Zoho does not say which account it was
-        changed = _before(refund.form, was, values, () if was.get("account") else ("account",))
+        changed = what_changed(refund.form, was, values, () if was.get("account") else ("account",))
         notes = _on_statement(old, refund_amount(old) != amount or was.get("account", account).id != account.id)
         if not was.get("account"):
             notes.append(t("Zoho nennt das bisherige Konto dieser Erstattung nicht. Gebucht wird das hier gewählte."))
@@ -3368,7 +3897,7 @@ def refund_plan(
         (
             (module.single, f"{record.get(module.name_field)}, {record.get(f'{refund.party}_name')}"),
             (t("Offen ohne diese Erstattung") if old else t("Offen bisher"), f"{show_amount(free)} {code}"),
-            *_preview(refund.form, values, _sums(ZERO, ZERO, amount, currency, rate, masters)),
+            *preview_of(refund.form, values, _sums(ZERO, ZERO, amount, currency, rate, masters)),
             *changed,
             (t("Bleibt offen"), f"{show_amount(rest)} {code}"),
         ),

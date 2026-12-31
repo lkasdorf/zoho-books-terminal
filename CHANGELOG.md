@@ -8,12 +8,17 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Added
 
+- Projects (5.1) can be entered, edited, copied, deleted and made inactive: with customer, budget and tasks, billed at a fixed price or at an hourly rate for the project, per task or per person. The form only asks for the prices that belong to the way of billing.
+- F6 in an open project adds a task, F9 changes or deletes one. F9 “People and rates” sets who works on a project and at which rate.
+- Items (5.2) can be entered, edited, copied, deleted and made inactive, for sale, for purchase or for both.
+- The view of a project shows its billing, its budget, open and invoiced hours, its tasks and the people on it, the view of an item its prices and accounts.
 - Invoice hours (5.5): turns the open hours of a customer into the lines of an invoice, for the days you choose and with one line per task, person, project or entry. The price is the rate that the project has in Zoho, everything else comes from the customer's last invoice. F9 on a customer (1.6) or a project (5.1) opens the same.
 - Before an invoice with hours is sent, the program checks that none of them has been changed or invoiced in the meantime, and afterwards that Zoho lists each one as invoiced.
-- The projects of the demo have rates.
+- The projects of the demo have rates, a budget and people, and there is an item that is both bought and sold.
 
 ### Changed
 
+- The list of projects names the way of billing in words.
 - Before an invoice with hours is voided or deleted, the preview points out that Zoho does not document whether they are open again afterwards.
 - The second view of the main menu needs one row more for the new entry, about 200 by 76 characters.
 
