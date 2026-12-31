@@ -37,6 +37,7 @@ It copies what is known about the real one:
 - the record of an item or a project lacks last_modified_time, and that of a project the people who work on it: they
   stand in a list below it, as the tasks do as well, and only that of the people names rates and budgets
 - a project needs a name, a customer, a way of billing and somebody who works on it
+- what Zoho would put on a bill for an order stands below bills/editpage, and the bill names the order and its lines
 What Zoho does with a credit that is already set off when it is deleted or voided is a guess, and so are
 the choice of bookings it suggests for a line and what it says when they do not add up. The same goes for a
 booking that has a line behind it and is changed: here the line stays with it. That a credit with a refund
@@ -52,6 +53,10 @@ For items and projects it is a guess that the record names what an item is for, 
 name is taken only once, that a changed project loses the tasks and people it is not sent with, that a task with its
 number is the same one as before, that a budget of hours comes back as it was sent, and that neither a project nor a
 task can be deleted once somebody has worked on it.
+For orders to vendors it is a guess that a mail opens a draft and how that mail looks, that one which is billed in part
+says "partially_billed", offers only the rest and can still be billed, that a draft cannot, that no more can be billed
+than was ordered, that an order is open again once its bill is gone, and that one with a bill cannot be deleted.
+The same goes for the list of items: that it names what an item costs and the account for that is not documented.
 Faults can be switched on for the tests, see Fault.
 """
 
@@ -145,6 +150,7 @@ DETAIL_ONLY = (
     "tasks",
     "users",
     "terms",
+    "purchaseorder_ids",
     "bills",
     "bills_credited",
     "is_inclusive_tax",
@@ -174,6 +180,7 @@ COUNTED = {
     "estimates": "Estimate",
     "creditnotes": "Credit note",
     "vendorcredits": "Vendor credit",
+    "purchaseorders": "Purchase order",
 }
 
 
@@ -223,6 +230,7 @@ SEARCHED = (
     "estimate_number",
     "creditnote_number",
     "vendor_credit_number",
+    "purchaseorder_number",
     "recurrence_name",
 )
 
@@ -305,12 +313,17 @@ class Books:
                         self._fill_payment(path, row)
                     wish, written_off = row.get("status"), row.pop("written_off", "")
                     covers = row.pop("covers", None)  # which invoice or bill a credit has paid the rest of
+                    billed = row.pop("billed", "")  # number of the bill for the first line of an order
                     record = self.create(product, path, row)
                     if wish and path in RECURRING:
                         self.set_status(path, record[ids[(product, path)]], wish)
                     if wish and path in ("invoices", "bills", "estimates", *OFFSETS):
                         record["status"] = wish
                         self._settle(path, record)
+                    if path == "purchaseorders":
+                        record["status"] = wish
+                    if billed:
+                        self._bill_first(record, billed)
                     if covers is not None:
                         self._cover(path, record, covers)
                     if written_off:
@@ -339,6 +352,12 @@ class Books:
         amount = min(open_one["balance"], record["balance"])
         part = {f"{doc}_id": open_one[f"{doc}_id"], "amount_applied": amount}
         self.set_off(path, record, {doc + "s": [part]}, record["date"])
+
+    def _bill_first(self, order: dict, number: str) -> None:
+        bill = next(b for b in self.table("books", "bills").values() if b["bill_number"] == number)
+        bill["purchaseorder_ids"] = [order["purchaseorder_id"]]
+        bill["line_items"][0]["purchaseorder_item_id"] = order["line_items"][0]["line_item_id"]
+        self._settle_orders(bill)
 
     def write_off(self, invoice_id: str, day: str) -> None:
         """Give up what is still open of an invoice. Only the ledger says when, as in the real one."""
@@ -555,6 +574,8 @@ class Books:
         record["created_time"] = record["last_modified_time"] = self._stamp()
         record.setdefault("documents", [])
         self.table(product, path)[record[id_field]] = record
+        if path == "bills":
+            self._settle_orders(record)
         return record
 
     def change(self, product: str, path: str, record_id: str, body: dict) -> dict:
@@ -564,6 +585,8 @@ class Books:
         record[id_field], record["documents"] = record_id, old.get("documents", [])
         record["created_time"], record["last_modified_time"] = old.get("created_time"), self._stamp()
         self.table(product, path)[record_id] = record
+        if path == "bills":
+            self._settle_orders(old, record)
         return record
 
     def record(self, product: str, path: str, record_id: str) -> dict:
@@ -583,6 +606,8 @@ class Books:
             self._release(path, record)
         if path == "invoices":
             self._bill_hours([], record_id)
+        if path == "purchaseorders" and any(left < line["quantity"] for line, left in self.open_lines(record)):
+            raise Refusal(400, 36023, "Bills are recorded for this purchase order. It cannot be deleted.")
         if path == "items" and self._sells(record_id):
             raise Refusal(400, 2006, "Items which are a part of other transactions cannot be deleted.")
         if path == "projects" and self.worked("project_id", record_id):
@@ -592,6 +617,8 @@ class Books:
                 raise Refusal(400, 3011, f"This report is {record['status']}. It cannot be deleted.")
             self._put_into(None, self.in_report(record_id))
         del self.table(product, path)[record_id]
+        if path == "bills":
+            self._settle_orders(record)
         self._let_go(record_id)
 
     def _let_go(self, record_id: str) -> None:
@@ -623,6 +650,12 @@ class Books:
             self._plan_next(path, record)
             record["last_modified_time"] = self._stamp()
             return
+        if path == "purchaseorders":
+            before = {"open": ("draft",), "billed": ("open", "partially_billed"), "cancelled": ("open",)}
+            if record["status"] not in before.get(action, ()):
+                raise Refusal(400, 36012, f"This purchase order is {record['status']}.")
+            record.update(status=action, last_modified_time=self._stamp())
+            return
         record["status"] = {
             "open": "open",
             "void": "void",
@@ -639,7 +672,130 @@ class Books:
             self._bill_hours([], record_id)
         if path in ("bills", "invoices", "estimates", *OFFSETS) and action != "void":
             self._settle(path, record)
+        if path == "bills":
+            self._settle_orders(record)
         record["last_modified_time"] = self._stamp()
+
+    # --- orders to vendors and the bills for them ---
+
+    def open_lines(self, order: dict, but: str = "") -> list[tuple[dict, float]]:
+        """The lines of an order, each with what no bill has taken of it. The bill `but` does not count."""
+        taken: dict[str, float] = {}
+        for bill in self.table("books", "bills").values():
+            if bill["status"] == "void" or bill["bill_id"] == but:
+                continue
+            for line in bill["line_items"]:
+                if key := line.get("purchaseorder_item_id"):
+                    taken[key] = taken.get(key, 0.0) + _num(line["quantity"])
+        return [
+            (line, max(_num(line["quantity"]) - taken.get(line["line_item_id"], 0.0), 0.0))
+            for line in order["line_items"]
+        ]
+
+    def _settle_orders(self, *bills: dict) -> None:
+        """What the orders behind these bills say, now that something about the bills is different."""
+        for number in {number for bill in bills for number in bill.get("purchaseorder_ids") or []}:
+            if (order := self.table("books", "purchaseorders").get(number)) is None:
+                continue
+            rows = self.open_lines(order)
+            rest, whole = sum(left for _, left in rows), sum(_num(line["quantity"]) for line, _ in rows)
+            order["status"] = "billed" if rest <= 0 else "open" if rest == whole else "partially_billed"
+            order["last_modified_time"] = self._stamp()
+
+    def bill_proposal(self, number: str) -> dict:
+        """What stands on the page for a new bill once an order is chosen."""
+        order = self.record("books", "purchaseorders", number)
+        if order["status"] not in ("open", "partially_billed"):
+            raise Refusal(400, 36012, f"This purchase order is {order['status']}.")
+        kept = ("item_id", "name", "account_id", "account_name", "description", "rate", "tax_id", "tax_name", "tags")
+        lines = [
+            {"purchaseorder_item_id": line["line_item_id"], "quantity": left}
+            | {key: line[key] for key in (*kept, "project_id", "project_name", "unit") if line.get(key)}
+            for line, left in self.open_lines(order)
+            if left > 0
+        ]
+        head = ("vendor_id", "vendor_name", "currency_id", "currency_code", "exchange_rate", "is_inclusive_tax")
+        bill = {key: order[key] for key in head}
+        bill |= {"reference_number": order["purchaseorder_number"], "adjustment": 0.0, "line_items": lines}
+        return {"purchaseorder_ids": [number], "bill": {**bill, "purchaseorders": self.orders_of([number])}}
+
+    def orders_of(self, numbers: list[str]) -> list[dict]:
+        """The orders of a bill, as its record names them."""
+        orders = [order for n in numbers if (order := self.table("books", "purchaseorders").get(n))]
+        return [
+            {
+                "purchaseorder_id": order["purchaseorder_id"],
+                "purchaseorder_number": order["purchaseorder_number"],
+                "purchaseorder_date": date.fromisoformat(order["date"]).strftime("%d %b %Y"),
+                "purchaseorder_status": order["status"],
+            }
+            for order in orders
+        ]
+
+    def _check_orders(self, body: dict, bill_id: str, had: list[str]) -> None:
+        """The orders of a bill are those of its vendor, and it takes no more than is open there."""
+        left: dict[str, float] = {}
+        for number in body["purchaseorder_ids"]:
+            self._known("purchaseorders", number, "Purchase order")
+            order = self.table("books", "purchaseorders")[number]
+            fits = number in had or order["status"] in ("open", "partially_billed")
+            if order["vendor_id"] != body["vendor_id"] or not fits:
+                raise Refusal(400, 4, "Invalid value passed for purchaseorder_ids")
+            left |= {line["line_item_id"]: open_ for line, open_ in self.open_lines(order, bill_id)}
+        for line in body["line_items"]:
+            if key := line.get("purchaseorder_item_id"):
+                if key not in left:
+                    raise Refusal(400, 4, "Invalid value passed for purchaseorder_item_id")
+                left[key] -= _num(line["quantity"])
+                if left[key] < 0:
+                    raise Refusal(400, 36022, "Quantity recorded cannot be more than quantity ordered.")
+
+    def _order(self, path: str, body: dict, old: dict | None) -> dict:
+        self._must(body, "vendor_id", "date")
+        self._known("contacts", body["vendor_id"], "Vendor")
+        number = body.get("purchaseorder_number") or (old or {}).get("purchaseorder_number")
+        number = number or f"BE-AUTO-{self._number(path):03}"
+        if any(row is not old and row["purchaseorder_number"] == number for row in self.table("books", path).values()):
+            raise Refusal(400, 13011, f"{number} has already been used.")
+        for line in body.get("line_items") or []:
+            self._must(line, "account_id")
+            if not (line.get("item_id") or line.get("name") or line.get("description")):
+                raise Refusal(400, 12020, "Item name or description is mandatory.")
+        net, tax = self._lines(body, "rate")
+        body.update(
+            vendor_name=self._name("contacts", body["vendor_id"], "contact_name"),
+            purchaseorder_number=number,
+            delivery_date=body.get("delivery_date") or "",
+            custom_fields=self._own_fields(body, "purchaseorder"),
+            template_name="Standard" if body.get("template_id") else "",
+            status=(old or {}).get("status") or "draft",
+            is_emailed=(old or body).get("is_emailed", False),
+            **self._total(body, net, tax),
+        )
+        return body
+
+    def order_draft(self, order: dict) -> dict:
+        number, company = order["purchaseorder_number"], COMPANIES[self.company].name
+        persons = self.table("books", "contacts")[order["vendor_id"]]["contact_persons"]
+        until = f"<p>Please deliver by {order['delivery_date']}.</p>" if order["delivery_date"] else ""
+        return {
+            "subject": f"Purchase Order {number} from {company}",
+            "body": f"<p>Dear {persons[0]['first_name']} {persons[0]['last_name']},</p>"
+            f"<p>Purchase order <b>{number}</b> for {order['currency_code']} {order['total']:,.2f} is attached.</p>"
+            f"{until}<p>Regards,<br>{company}</p>",
+            "to_contacts": [{**p, "selected": p["is_primary_contact"]} for p in persons],
+            "from_emails": [{"user_name": company, "email": "demo@terminal.example", "selected": True}],
+            "file_name": f"{number}.pdf",
+            "error_list": [],
+        }
+
+    def send_order(self, order: dict, body: dict, files: bool) -> None:
+        self._must(body, "to_mail_ids", "body")
+        names = [d["file_name"] for d in order["documents"]] if files else []
+        self.mails.append({**body, "purchaseorder_number": order["purchaseorder_number"], "files": names})
+        if order["status"] == "draft":
+            order["status"] = "open"
+        order.update(is_emailed=True, last_modified_time=self._stamp())
 
     # --- credits against invoices and bills ---
 
@@ -917,6 +1073,7 @@ class Books:
             "invoices": self._document,
             "bills": self._document,
             "estimates": self._estimate,
+            "purchaseorders": self._order,
             "creditnotes": self._credit,
             "vendorcredits": self._credit,
             "expenses": self._expense,
@@ -1053,6 +1210,9 @@ class Books:
         quote = self._quote_behind(body) if path == "invoices" and old is None else None
         invoice_id = (old or {}).get("invoice_id", str(self.next_id))  # create() has counted already
         hours = self._hours_behind(body, invoice_id) if path == "invoices" else []
+        if path == "bills":
+            body["purchaseorder_ids"] = [str(n) for n in body.get("purchaseorder_ids") or []]
+            self._check_orders(body, (old or {}).get("bill_id", ""), (old or {}).get("purchaseorder_ids") or [])
         net, tax = self._lines(body, "rate", account=SALES if party == "customer" else "")
         paid = round(old["total"] - old["balance"], 2) if old else 0.0
         body.update(
@@ -2226,6 +2386,8 @@ class _Handler(BaseHTTPRequestHandler):
             return 200, {**ok, "fields": rows}, ""
         if product == "expense" and path == "users" and self.command == "GET":
             return 200, {**ok, **self._page(list(books.table(product, path).values()), "users", params)}, ""
+        if path == "bills/editpage/frompurchaseorders" and self.command == "GET":
+            return 200, {**ok, **books.bill_proposal(params.get("purchaseorder_ids", ""))}, ""
         module, rest = self._module(product, path)
         if module is None:
             raise Refusal(404, 5, "Invalid URL Passed")
@@ -2274,6 +2436,11 @@ class _Handler(BaseHTTPRequestHandler):
                 return 200, {**ok, **books.quote_draft(record)}, ""
             books.send_quote(record, body or {})
             return 200, {**ok, "message": "Your estimate has been sent."}, ""
+        if module.path == "purchaseorders" and action == "email":
+            if self.command == "GET":
+                return 200, {**ok, "data": books.order_draft(record)}, ""
+            books.send_order(record, body or {}, params.get("send_attachment") == "true")
+            return 200, {**ok, "message": "Your purchase order has been sent."}, ""
         if module.path == "creditnotes" and action == "emailhistory" and self.command == "GET":
             return 200, {**ok, "email_history": record["mailed"]}, ""
         if module.path == "creditnotes" and action == "email":
@@ -2304,6 +2471,7 @@ class _Handler(BaseHTTPRequestHandler):
             "inactive",
             *(("draft",) if module.path == "creditnotes" else ()),
             *(("stop", "resume") if module.path in RECURRING else ()),
+            *(("billed", "cancelled") if module.path == "purchaseorders" else ()),
         ):
             books.set_status(module.path, record_id, action.removeprefix("status/"))
             return 200, ok, ""
@@ -2491,6 +2659,8 @@ class _Handler(BaseHTTPRequestHandler):
         if module.path == "vendorpayments":
             number = books.booked.get((record["paid_through_account_id"], record["payment_id"]), "")
             return {**record, "imported_transactions": books.imported(number)}
+        if module.path == "bills":
+            return {**record, "purchaseorders": books.orders_of(record["purchaseorder_ids"])}
         if module.path == "estimates":  # only the list says it
             return {k: v for k, v in record.items() if k != "is_emailed"}
         if module.path == "creditnotes":
@@ -2625,6 +2795,6 @@ class _Handler(BaseHTTPRequestHandler):
         slim = [{k: v for k, v in r.items() if k not in left_out} for r in rows]
         if module.path == "recurringexpenses":
             slim = [_spelled(row) for row in slim]
-        if module.key in ("bills", "expenses", "invoices"):
+        if module.key in ("bills", "expenses", "invoices", "purchaseorders"):
             slim = [{**row, "has_attachment": bool(r["documents"])} for row, r in zip(slim, rows, strict=True)]
         return self._page(slim, module.list_key, params)

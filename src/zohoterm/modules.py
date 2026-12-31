@@ -92,7 +92,7 @@ def _status(*values: str) -> tuple[tuple[str, dict], ...]:
              "Nonbillable": "Nicht berechenbar", "Reimbursed": "Erstattet", "Submitted": "Eingereicht",
              "Approved": "Genehmigt", "Rejected": "Zurückgewiesen", "TakenBack": "Zurückgeholt", "Uncategorized": "Nicht kategorisiert",
              "Categorized": "Kategorisiert", "ManuallyAdded": "Manuell", "Matched": "Zugeordnet",
-             "Excluded": "Ausgeschlossen", "Closed": "Geschlossen"}
+             "Excluded": "Ausgeschlossen", "Closed": "Geschlossen", "Billed": "Berechnet", "Cancelled": "Stornierte"}
     return tuple((names[v], {"filter_by": f"Status.{v}"}) for v in values)
 
 
@@ -127,6 +127,7 @@ PROFILE_ACTIONS = (
 # for master data that is no longer needed but stands on old documents
 PUT_BY = (StatusAction("active", "Aktivieren", "active", {"status": "active"}, ("inactive",)),
           StatusAction("inactive", "Stilllegen", "inactive", {"status": "inactive"}, ("active",)))
+OPENED = ("open", "issued")  # what an order says that has gone to the vendor, the second with the inventory of Zoho
 DOCUMENTS = Section("documents", "Belege", (_c("file_name", "Datei", 60), _c("file_size_formatted", "Größe", 10)))
 
 MODULES: dict[str, Module] = {m.key: m for m in (
@@ -245,7 +246,10 @@ MODULES: dict[str, Module] = {m.key: m for m in (
                  _c("total", "Gesamt", 0, "amount"), _c("balance", "Offen", 0, "amount"), _c("notes", "Notiz", 0)),
            sections=(BILL_LINES, Section("payments", "Zahlungen", (
                _c("date", "Datum", 10, "date"), _c("payment_mode", "Zahlart", 16),
-               _c("paid_through_account_name", "Bezahlt über", 32), _c("amount", "Betrag", 16, "amount"))), DOCUMENTS),
+               _c("paid_through_account_name", "Bezahlt über", 32), _c("amount", "Betrag", 16, "amount"))),
+               Section("purchaseorders", "Bestellungen", (
+                   _c("purchaseorder_number", "Nummer", 20), _c("purchaseorder_date", "Datum", 12),
+                   _c("purchaseorder_status", "Status", 16, "status"))), DOCUMENTS),
            filters=_status("All", "Open", "Overdue", "PartiallyPaid", "Paid", "Void"), dates="date",
            sorts=(("date", "Datum"), ("bill_number", "Nummer"), ("vendor_name", "Lieferant"), ("due_date", "Fällig"),
                   ("total", "Gesamt"), ("balance", "Offen")),
@@ -328,8 +332,28 @@ MODULES: dict[str, Module] = {m.key: m for m in (
     Module("purchaseorders", "Bestellungen", "Bestellung", "purchaseorders", "purchaseorders", "purchaseorder",
            "purchaseorder_id", "purchaseorder_number",
            (_c("date", "Datum", 10, "date"), _c("purchaseorder_number", "Nummer", 18), _c("vendor_name", "Lieferant", 30),
-            _c("status", "Status", 12, "status"), _c("currency_code", "Whg", 4), _c("total", "Gesamt", 16, "amount")),
-           sections=(BILL_LINES, DOCUMENTS), attachment="attachment"),
+            _c("reference_number", "Referenz", 14), _c("delivery_date", "Lieferung", 10, "date"),
+            _c("status", "Status", 16, "status"), _c("currency_code", "Whg", 4), _c("total", "Gesamt", 16, "amount")),
+           head=(_c("purchaseorder_number", "Nummer", 0), _c("vendor_name", "Lieferant", 0), _c("date", "Datum", 0, "date"),
+                 _c("delivery_date", "Liefertermin", 0, "date"), _c("status", "Status", 0, "status"),
+                 _c("reference_number", "Referenz", 0), _c("currency_code", "Währung", 0),
+                 _c("exchange_rate", "Kurs", 0, "rate"), _c("is_inclusive_tax", "Preise brutto", 0),
+                 _c("sub_total", "Netto", 0, "amount"), _c("tax_total", "Steuer", 0, "amount"),
+                 _c("total", "Gesamt", 0, "amount"), _c("is_emailed", "Per Mail versendet", 0),
+                 _c("ship_via", "Versandart", 0), _c("attention", "Zu Händen", 0),
+                 _c("notes", "Notiz", 0), _c("terms", "Bedingungen", 0)),
+           sections=(SALES_LINES, DOCUMENTS), filters=_status("All", "Draft", "Open", "Billed", "Cancelled"), dates="date",
+           sorts=(("date", "Datum"), ("purchaseorder_number", "Nummer"), ("vendor_name", "Lieferant"),
+                  ("delivery_date", "Lieferung"), ("total", "Gesamt")),
+           order=("date", "D"), form="purchaseorder", attachment="attachment", pdf=True, mail=True, deletable=True,
+           actions=(StatusAction("open", "Öffnen (ohne Mail)", "status/open", {"status": "open"}, ("draft",),
+                                 "Die Bestellung geht damit nicht hinaus. Der Lieferant muss sie auf anderem Weg bekommen."),
+                    StatusAction("billed", "Als berechnet markieren (ohne Rechnung)", "status/billed", {"status": "billed"},
+                                 (*OPENED, "partially_billed"),
+                                 "Das legt keine Eingangsrechnung an. Dafür gibt es R in der Liste."),
+                    StatusAction("cancelled", "Endgültig stornieren", "status/cancelled", {"status": "cancelled"}, OPENED,
+                                 "Eine stornierte Bestellung lässt sich in Zoho nicht wieder öffnen. Der Lieferant erfährt "
+                                 "davon nichts."))),
     # neither a search nor filter_by is documented for these, only status
     Module("recurringbills", "Wiederkehrende Eingangsrechnungen", "Wiederkehrende Eingangsrechnung", "recurringbills",
            "recurring_bills", "recurring_bill", "recurring_bill_id", "recurrence_name",

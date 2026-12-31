@@ -8,6 +8,12 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Added
 
+- Purchase orders (2.6) can be entered, edited, copied and deleted, with delivery date, items, tax, note, terms and receipts. A new one is created as a draft. A chosen item brings its purchase price and purchase account if Zoho names them, never its selling price.
+- Purchase orders by email to the vendor, with code `7` or F9: recipients, copy, subject and attachments as for invoices. The PDF can be saved too.
+- From purchase order to bill, with code `R` or F9: opens the bill form with everything that is still open on the order. A part of it can be billed, the rest stays open and is offered the next time. Before sending, the program checks that the order is unchanged, and afterwards that Zoho has linked it with the bill.
+- F9 opens the draft of a purchase order without an email, marks an open one as billed or cancels it. Zoho cannot reopen a cancelled order, and the preview says so.
+- The view of a bill names the purchase orders behind it. Before such a bill is deleted or voided, the preview points out that Zoho does not document whether the order is open again afterwards.
+- The demo has purchase orders in every status.
 - Projects (5.1) can be entered, edited, copied, deleted and made inactive: with customer, budget and tasks, billed at a fixed price or at an hourly rate for the project, per task or per person. The form only asks for the prices that belong to the way of billing.
 - F6 in an open project adds a task, F9 changes or deletes one. F9 “People and rates” sets who works on a project and at which rate.
 - Items (5.2) can be entered, edited, copied, deleted and made inactive, for sale, for purchase or for both.
@@ -18,6 +24,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Changed
 
+- The list of purchase orders (2.6) has the delivery date and filters by status. Cancelled orders do not count in the totals.
 - The list of projects names the way of billing in words.
 - Before an invoice with hours is voided or deleted, the preview points out that Zoho does not document whether they are open again afterwards.
 - The second view of the main menu needs one row more for the new entry, about 200 by 76 characters.

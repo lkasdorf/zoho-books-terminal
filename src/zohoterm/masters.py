@@ -110,6 +110,8 @@ class Masters:
         if kind == "source_accounts":
             rows, types = self.choices("sales_accounts"), SOURCE_TYPES.get((values or {}).get("kind"), ())
             return [c for c in rows if c.data.get("account_type") in types] or rows
+        if kind == "bought_items":  # an item that does not say what it is for stays in
+            return [c for c in self.choices("items") if c.data.get("item_type") != "sales"]
         with self._lock:
             if kind not in self._cache:
                 self._cache[kind] = getattr(self, f"_load_{kind}")()
@@ -352,6 +354,10 @@ class Masters:
         rows = [r for r in rows if r.get("status") != "void" and str(r.get(party)) == contact_id]
         rows.sort(key=lambda r: (str(r.get("date") or ""), str(r.get("created_time") or "")), reverse=True)
         return [self.client.get(f"{path}/{r[f'{doc}_id']}")[doc] for r in rows[:count]]
+
+    def bill_from_order(self, order_id: str) -> dict:
+        """What Zoho would put on a bill for this order. Only it knows how much of it is still open."""
+        return self.client.get("bills/editpage/frompurchaseorders", {"purchaseorder_ids": order_id})
 
     def base_currency(self) -> Choice:
         for choice in self.choices("currencies"):

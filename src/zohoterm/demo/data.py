@@ -209,6 +209,85 @@ def _estimates(base: str, other: str, unit: float, rate: float, vat: str, today:
     ]
 
 
+def _orders(base: str, other: str, unit: float, rate: float, vat: str, today: date) -> list[dict]:
+    """Orders to vendors in every state. "billed" is the bill for the first line."""
+
+    def day(back: int) -> str:
+        return (today - timedelta(days=back)).isoformat()
+
+    def line(name: str, text: str, price: float, quantity: float, account: str = "A2010", **more) -> dict:
+        about = {"name": name, "description": text, "rate": price, "quantity": quantity, "account_id": account}
+        return {**about, "tax_id": vat, **more}
+
+    net = "A2030"
+    rows = [
+        ("K011", base, 142, "billed", [line("Büromaterial", "Lieferung 6", unit * 1.2, 1)], "SB/4106"),
+        ("K012", base, 84, "cancelled", [line("Richtfunk", "Antenne für den zweiten Standort", unit * 7, 1, net)]),
+        (
+            "K011",
+            base,
+            52,
+            "open",
+            [
+                line("Büromaterial", "Lieferung 12", unit * 1.2, 1),
+                line("Aktenschrank", "Abschließbar, zwei Meter hoch", unit * 3, 2),
+            ],
+            "SB/4112",
+        ),
+        (
+            "K014",
+            other,
+            12,
+            "open",
+            [
+                line("Handscanner", "Scanner HS-20", 180.0, 5, item_id="I3", unit="Stück", tax_id=""),
+                line("Einrichtung", "Je Gerät, aus der Ferne", 25.0, 5, "A2040", tax_id=""),
+            ],
+        ),
+        (
+            "K011",
+            base,
+            6,
+            "open",
+            [
+                line("Kopierpapier", "A4, 80 g, Karton", unit * 0.25, 12, tags=[dict(TAG)]),
+                line("Toner", "Schwarz, für zwei Drucker", unit * 0.9, 4),
+            ],
+        ),
+        (
+            "K012",
+            base,
+            1,
+            "draft",
+            [
+                line("Router", "Für den Empfang und das Lager", unit * 1.8, 2, net),
+                line("Montage", "Vor Ort, ein halber Tag", unit * 1.5, 1, net),
+            ],
+        ),
+    ]
+    return [
+        {
+            "vendor_id": vendor,
+            "purchaseorder_number": f"BE-{today.year}-{n:03}",
+            "date": day(back),
+            "delivery_date": day(back - 14),
+            "currency_id": f"C-{currency}",
+            "exchange_rate": 1 if currency == base else rate,
+            "is_inclusive_tax": bool(vat) and currency == base,
+            "reference_number": f"Angebot {500 + n}" if n % 2 else "",
+            "notes": "Bitte die Bestellnummer auf der Rechnung nennen.",
+            "terms": "Lieferung frei Haus.",
+            "template_id": "V3",
+            "status": status,
+            "is_emailed": status != "draft",
+            "documents": _files("angebot-505.pdf") if n == 5 else [],
+            "line_items": lines,
+            "billed": "".join(bill),
+        }
+        for n, (vendor, currency, back, status, lines, *bill) in enumerate(rows, 1)
+    ]
+
+
 def _credits(base: str, other: str, unit: float, rate: float, vat: str, today: date) -> tuple[list[dict], list[dict]]:
     """Credit notes for customers and credits from vendors, in every state. The first of each is used up."""
 
@@ -798,6 +877,7 @@ def books(company: str, today: date) -> dict[str, list[dict]]:
         "vendorcredits": vendors,
         **_recurring(base, other, unit, vat, today),
         "projects/timeentries": _hours(today),
+        "purchaseorders": _orders(base, other, unit, rate, vat, today),
     }
 
 

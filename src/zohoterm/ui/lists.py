@@ -29,7 +29,9 @@ from ..forms import (
     for_month,
     form_for,
     from_estimate,
+    from_order,
     load,
+    order_to_bill,
     payment_for,
     people_of,
     refund_record,
@@ -54,6 +56,7 @@ from ..values import (
     InputError,
     days_until,
     is_linked,
+    is_void,
     owed,
     parse_date,
     show,
@@ -177,15 +180,21 @@ class RecordActions:
             self.say(t("Erinnern lässt sich nur an offene Rechnungen"), "warn")
             after(None)
         elif code == "7":
-            self.say(t("Per Mail gehen von hier nur Rechnungen, Angebote und Gutschriften hinaus"), "warn")
+            what = t("Per Mail gehen von hier nur Rechnungen, Angebote, Gutschriften und Bestellungen hinaus")
+            self.say(what, "warn")
             after(None)
         elif code == "R" and module.key == "estimates" and row.get("status") == "invoiced":
             self.say(t("Angebot {} ist schon abgerechnet", row.get("estimate_number")), "warn")
             after(None)
         elif code == "R" and module.key == "estimates":
             self.to_invoice(module, row, after)
+        elif code == "R" and module.key == "purchaseorders" and (problem := order_to_bill(row)):
+            self.say(problem, "warn")
+            after(None)
+        elif code == "R" and module.key == "purchaseorders":
+            self.to_bill(module, row, after)
         elif code == "R":
-            self.say(t("In eine Rechnung umwandeln lassen sich nur Angebote"), "warn")
+            self.say(t("In eine Rechnung umwandeln lassen sich nur Angebote und Bestellungen"), "warn")
             after(None)
         elif code == "V" and module.key in OFFSETS and unpaid(row):
             self.set_off(module, row, after)
@@ -398,6 +407,23 @@ class RecordActions:
         def ready(found: tuple[dict, tuple[dict, list[dict]]]) -> None:
             record, (values, lines) = found
             self.app.push_screen(FormScreen("invoice", values, lines, origin=origin_of(module, record)), after)
+
+        self.job(prepare, ready, t("Auswahllisten werden geladen ..."))
+
+    def to_bill(self, module: Module, row: dict, after: Callable) -> None:
+        """The form of a bill with what is still open of this order in it."""
+        session = self.session
+
+        def prepare() -> tuple[dict, tuple]:
+            record = load_record(session, module, row)
+            if problem := order_to_bill(record):
+                raise InputError(problem)
+            proposal = session.masters.bill_from_order(str(record[module.id_field]))
+            return record, from_order(record, proposal, session.masters)
+
+        def ready(found: tuple[dict, tuple]) -> None:
+            record, (form, values, lines) = found
+            self.app.push_screen(FormScreen(form, values, lines, origin=origin_of(module, record)), after)
 
         self.job(prepare, ready, t("Auswahllisten werden geladen ..."))
 
@@ -661,10 +687,12 @@ class RecordActions:
             out.append(("8", self.receipt_word()))
         if module.pdf:
             out.append(("pdf", t("PDF speichern")))
-        if module.mail and row.get("status") != "void":
+        if module.mail and not is_void(row):
             out.append(("7", t(CODES["7"])))
         if module.key == "estimates" and row.get("status") != "invoiced":
             out.append(("R", t(CODES["R"])))
+        if module.key == "purchaseorders" and (not row or not order_to_bill(row)):
+            out.append(("R", t("In Eingangsrechnung umwandeln")))
         if module.key in ("customers", "projects"):
             out.append(("hours", t("Stunden abrechnen")))
         if module.key == "invoices" and (unpaid(row) or not row):
@@ -889,6 +917,8 @@ class ListScreen(Sortable, RecordActions, BaseScreen):
             "banklines": t("Enter ordnet zu, F6 bucht neu"),
         }.get(self.module.key, t("Enter führt aus"))
         words = {**{c: t(CODES[c]) for c in codes}, "8": self.receipt_word()}
+        if self.module.key == "purchaseorders":
+            words["R"] = t("In Eingangsrechnung umwandeln")
         return t("Codes: ") + "  ".join(f"{c} {words[c]}" for c in sorted(codes)) + t("  X Markieren. {}", enter)
 
     # --- loading ---
