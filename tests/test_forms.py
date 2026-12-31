@@ -98,6 +98,13 @@ CASES = {
         | {"subject_content": "Umbau", "tax_mode": "netto", "terms": "Festpreis"},
         ({"item": "Schulungstag", "quantity": "2"}, {"name": "Reise", "rate": "120,50", "tax": "VAT"}),
     ),
+    "purchaseorder": (
+        {"vendor": "Baobab", "date": "1.6.26", "delivery_date": "30.6.26", "tax_mode": "netto", "terms": "Frei Haus"},
+        (
+            {"item": "Handscanner", "quantity": "5", "rate": "200000"},
+            {"name": "Kabel", "rate": "10000", "account": "2030", "tax": "VAT"},
+        ),
+    ),
     "creditnote": (
         {"customer": "Kilima", "date": "1.6.26", "tax_mode": "netto", "reference_number": "RE 11", "terms": "Kulanz"},
         (

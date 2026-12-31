@@ -231,10 +231,13 @@ ENGLISH: dict[str, str] = {
     "noch ein Entwurf": "still a draft",
     "{} per Mail senden": "Send {} by email",
     "{} {} per Mail senden": "Send {} {} by email",
-    "Per Mail gehen von hier nur Rechnungen, Angebote und Gutschriften hinaus": "Only invoices, quotes and credit "
-    "notes are sent by email from here",
+    "Per Mail gehen von hier nur Rechnungen, Angebote, Gutschriften und Bestellungen hinaus": (
+        "Only invoices, quotes, credit notes and purchase orders can be sent by email from here"
+    ),
     "In Rechnung umwandeln": "Convert to invoice",
-    "In eine Rechnung umwandeln lassen sich nur Angebote": "Only quotes can be converted to an invoice",
+    "In eine Rechnung umwandeln lassen sich nur Angebote und Bestellungen": (
+        "Only quotes and purchase orders can be converted to an invoice or a bill"
+    ),
     "Zoho bereitet die Mail vor ...": "Zoho prepares the email ...",
     "* Pflichtfeld. F4 Auswahl, F2 Vorschau. Der Text kommt aus der Vorlage in Zoho": "* required. F4 choice, "
     "F2 preview. The text comes from the template in Zoho",
@@ -790,6 +793,73 @@ ENGLISH: dict[str, str] = {
     "paid is open again.",
     "Der vorhandene Beleg wird ersetzt: {}": "The receipt that is there will be replaced: {}",
     "Ein Beleg mit diesem Namen hängt schon dran: {}": "A receipt with this name is already attached: {}",
+    # orders to vendors and the bills for them
+    "Bestellung {}": "Purchase order {}",
+    "Liefertermin": "Delivery date",
+    "Lieferung": "Delivery",
+    "leer: ohne Termin": "empty: no date",
+    "steht auf der Bestellung, F4 für mehrere Zeilen": "shown on the order, F4 for several lines",
+    "Versandart": "Shipping method",
+    "Zu Händen": "Attention",
+    "Berechnet": "Billed",
+    "Stornierte": "Cancelled",
+    "Der Liefertermin liegt vor dem Datum": "The delivery date is before the date",
+    "Die Bestellung wird als Entwurf angelegt und nicht verschickt.": (
+        "The purchase order is created as a draft and not sent."
+    ),
+    "Der Lieferant kennt vielleicht den bisherigen Stand: {}": "The vendor may know it as it was: {}",
+    "Zu dieser Bestellung gibt es schon eine Eingangsrechnung.": "There is already a bill for this purchase order.",
+    "Zu dieser Bestellung gibt es schon eine Eingangsrechnung. Sie ändert sich nicht mit.": (
+        "There is already a bill for this purchase order. It does not change along."
+    ),
+    "Zu dieser Bestellung gibt es schon eine Eingangsrechnung, Zoho kann das Löschen ablehnen.": (
+        "There is already a bill for this purchase order, Zoho may refuse to delete it."
+    ),
+    "Öffnen (ohne Mail)": "Mark as open (without email)",
+    "Die Bestellung geht damit nicht hinaus. Der Lieferant muss sie auf anderem Weg bekommen.": (
+        "This does not send the order. The vendor has to get it another way."
+    ),
+    "Als berechnet markieren (ohne Rechnung)": "Mark as billed (without a bill)",
+    "Das legt keine Eingangsrechnung an. Dafür gibt es R in der Liste.": (
+        "This does not create a bill. Code R in the list does that."
+    ),
+    "Endgültig stornieren": "Cancel for good",
+    "Eine stornierte Bestellung lässt sich in Zoho nicht wieder öffnen. Der Lieferant erfährt davon nichts.": (
+        "A cancelled purchase order cannot be opened again in Zoho. The vendor is not told."
+    ),
+    "Eine stornierte Bestellung wird nicht versendet": "A cancelled purchase order is not sent",
+    "Die Bestellung ist noch ein Entwurf. Mit dem Versand ist sie offen.": (
+        "The purchase order is still a draft. Sending it opens it."
+    ),
+    "In Eingangsrechnung umwandeln": "Convert to bill",
+    "Bestellung {} ist noch ein Entwurf. Bitte zuerst per Mail senden oder mit F9 öffnen": (
+        "Purchase order {} is still a draft. Please send it by email or open it with F9 first"
+    ),
+    "Bestellung {} ist schon berechnet": "Purchase order {} has already been billed",
+    "Zu Bestellung {} gibt es keine Rechnung, ihr Status: {}": "No bill can be made for purchase order {}, status: {}",
+    "Zoho nennt zu Bestellung {} keine offenen Positionen": "Zoho names no open lines for purchase order {}",
+    "Bestellung {} gehört zu {}, der Lieferant muss bleiben": (
+        "Purchase order {} belongs to {}, the vendor has to stay"
+    ),
+    "Keine Position stammt noch aus Bestellung {}, so gehört die Rechnung nicht zu ihr": (
+        "No line comes from purchase order {} any more, so the bill does not belong to it"
+    ),
+    "Zeile {}: mehr, als an Bestellung {} noch offen ist. Zoho kann das ablehnen": (
+        "Line {}: more than is still open on purchase order {}. Zoho may refuse this"
+    ),
+    "Bestellung {} ist schon teilweise berechnet, hier steht der Rest laut Zoho.": (
+        "Purchase order {} has already been billed in part, this is the rest according to Zoho."
+    ),
+    "Zoho nennt nicht alle Positionen von Bestellung {} als offen, bitte vergleichen": (
+        "Zoho does not name all lines of purchase order {} as open, please compare"
+    ),
+    "Der Rest von Bestellung {} bleibt offen.": "The rest of purchase order {} stays open.",
+    "Die Positionen weichen von Bestellung {} über {} ab": "The lines differ from purchase order {} for {}",
+    "Diese Rechnung gehört zu einer Bestellung. Ob die danach wieder offen ist, ist nicht dokumentiert: bitte dort "
+    "nachsehen.": (
+        "This bill belongs to a purchase order. Whether that is open again afterwards is not documented: please look "
+        "there."
+    ),
     # credits
     "Gutschrift dazu erfassen": "Enter a credit for it",
     "Verrechnen": "Apply credit",

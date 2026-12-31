@@ -198,6 +198,9 @@ STATUS = {
     "expired": "abgelaufen",
     "invoiced": "abgerechnet",
     "billed": "berechnet",
+    "partially_billed": "teils berechnet",
+    "cancelled": "storniert",
+    "issued": "offen",
     "active": "aktiv",
     "inactive": "inaktiv",
     "invited": "eingeladen",
@@ -363,7 +366,7 @@ def is_linked(row: dict) -> bool:
 
 
 def is_void(record: dict) -> bool:
-    return str(record.get("status") or "").lower() == "void"
+    return str(record.get("status") or "").lower() in ("void", "cancelled")  # the second is what orders say
 
 
 def totals(rows: list[dict], key: str) -> dict[str, Decimal]:

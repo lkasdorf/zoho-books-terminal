@@ -9,9 +9,6 @@ from zohoterm.modules import JOINED, MODULES, label_of, module_of
 from zohoterm.session import Query, load_next, load_page, load_record
 from zohoterm.values import InputError, without_receipt
 
-# lists the rebuilt Zoho fills
-FILLED = [m for m in MODULES.values() if m.key != "purchaseorders"]
-
 
 @pytest.mark.parametrize("kind", ["drop", "empty", "html", "http_429", "http_500"])
 def test_get_repeats_after_a_passing_fault(muster, zoho, kind):
@@ -71,7 +68,7 @@ def test_companies_stay_apart(muster, world):
     assert {r["currency_code"] for r in beispiel.client.pages("bills", "bills")} == {"USD"}
 
 
-@pytest.mark.parametrize("module", FILLED, ids=lambda m: m.key)
+@pytest.mark.parametrize("module", MODULES.values(), ids=lambda m: m.key)
 def test_every_list_and_record_opens(muster, module):
     listing = load_page(muster, module, Query())
     assert listing.rows and not listing.dropped

@@ -57,6 +57,7 @@ LOOKUPS = {
     "ze_taxes": "Steuersätze",
     "currencies": "Währungen",
     "items": "Artikel",
+    "bought_items": "Artikel",
     "projects": "Projekte",
     "users": "Aktive Benutzer",
     "merchants": "Händler",
@@ -477,7 +478,7 @@ class FormScreen(FieldsMixin, BaseScreen):
     def fetch_template(self) -> None:
         """Once per contact, and only while there are no lines the person entered."""
         doc = self.form.key if self.form.key in ("bill", "invoice") and not self.old else ""
-        if {"_estimate", "_hours"} & set(self.set_.values):  # the lines are those of the quote or of the timesheet
+        if {"_estimate", "_order", "_hours"} & set(self.set_.values):  # the lines have come from somewhere else
             return
         who = self.set_.values.get("vendor" if doc == "bill" else "customer") if doc else None
         if who is None or who.id == self.template_for or self.working:

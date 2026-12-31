@@ -1442,7 +1442,7 @@ async def test_no_way_out_while_booking(writing, zoho, monkeypatch):
 async def test_every_form_opens_and_closes(ui):
     sales, purchases = (
         ("1.1+", "1.2+", "1.3+", "1.4+", "1.5+", "1.6+"),
-        ("2.2+", "2.3+", "2.4+", "2.5+", "2.7+", "2.8+"),
+        ("2.2+", "2.3+", "2.4+", "2.5+", "2.6+", "2.7+", "2.8+"),
     )
     for number in (*sales, *purchases, "3.3", "4.1+", "7.1+"):
         await ui.go(number)
@@ -1450,7 +1450,7 @@ async def test_every_form_opens_and_closes(ui):
         assert not ui.screen.query_one("#message").has_class("error"), ui.message()
         await ui.keys("f12")
         assert isinstance(ui.screen, MenuScreen), number
-    await ui.go("2.6+")
+    await ui.go("4.4+")
     assert "nicht erfassen" in ui.message()
 
 
@@ -2039,8 +2039,8 @@ async def test_what_goes_by_mail(ui):
     await ui.go("2.1")
     assert "Mail senden" not in ui.shown("#codes")
     await ui.keys("7", "enter")
-    assert "nur Rechnungen, Angebote und Gutschriften" in ui.message()
-    for number in ("1.1", "1.2", "1.4"):
+    assert "nur Rechnungen, Angebote, Gutschriften und Bestellungen" in ui.message()
+    for number in ("1.1", "1.2", "1.4", "2.6"):
         await ui.keys("f12")
         await ui.go(number)
         assert "7 Mail senden" in ui.shown("#codes")

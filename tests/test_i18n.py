@@ -26,6 +26,7 @@ from zohoterm.forms import (
     FORMS,
     HOURS_NOTE,
     OFFSETS,
+    ORDER_NOTE,
     REFUNDED_NOTE,
     REFUNDS,
     ROW_LABELS,
@@ -86,7 +87,7 @@ def declared() -> set[str]:
     found.update(cashflow.MONTHS)
     found.update(bank.COLUMNS)
     found.update((*times.DAYS, times.NEW, times.CHANGED, times.DELETED, week.HELD))
-    found.update((booking.UNSURE, booking.UNSENT, SET_OFF_NOTE, SETTLED_NOTE, REFUNDED_NOTE, HOURS_NOTE))
+    found.update((booking.UNSURE, booking.UNSENT, SET_OFF_NOTE, SETTLED_NOTE, REFUNDED_NOTE, HOURS_NOTE, ORDER_NOTE))
     return found - {""}
 
 

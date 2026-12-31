@@ -1,4 +1,4 @@
-"""Invoices, quotes, credit notes and reminders by mail.
+"""Invoices, quotes, credit notes, orders and reminders by mail.
 
 Zoho writes and sends it, here it is only read, checked and released.
 """
@@ -11,10 +11,10 @@ from urllib.parse import urlsplit
 
 from .api import ApiError, Request, ZohoClient
 from .config import Company
-from .forms import FormField, FormSpec, need, target_of, write_field
+from .forms import FormField, FormSpec, is_billed, need, target_of, write_field
 from .i18n import t
 from .modules import Module
-from .values import InputError, days_until, find_mails, show, show_amount, show_date, show_days, unpaid
+from .values import InputError, days_until, find_mails, is_void, show, show_amount, show_date, show_days, unpaid
 from .writes import Plan, Search
 
 MAIL = FormSpec(
@@ -155,7 +155,7 @@ def _letter(form: FormSpec, module: Module, record: dict, draft: dict, values: d
         (t("Absender"), _sender(draft)),
         *([(t("Blindkopie laut Zoho"), str(hidden))] if hidden else []),
         (t("Anhänge"), ", ".join(parts["attached"]) or t("keine")),
-        (module.single, f"{record.get(module.name_field)}, {record.get('customer_name')}"),
+        (module.single, f"{record.get(module.name_field)}, {record.get('customer_name') or record.get('vendor_name')}"),
         *parts["facts"],
     ]
     return Plan(
@@ -199,9 +199,10 @@ def letter_plan(form: FormSpec, *what) -> Plan:
 
 
 def mail_plan(module: Module, record: dict, draft: dict, values: dict, company: Company) -> Plan:
-    quote = module.key == "estimates"
-    if record.get("status") == "void":
-        raise InputError(t("Eine stornierte Rechnung wird nicht versendet"))
+    quote, order = module.key == "estimates", module.key == "purchaseorders"
+    if is_void(record):
+        what = t("Eine stornierte Bestellung wird nicht versendet") if order else ""
+        raise InputError(what or t("Eine stornierte Rechnung wird nicht versendet"))
     if not draft.get("body"):
         raise InputError(t("Zoho hat keinen Mailtext geliefert"))
     need(MAIL, values, [])
@@ -215,12 +216,16 @@ def mail_plan(module: Module, record: dict, draft: dict, values: dict, company: 
     waiting = record.get("status") == "draft"
     if waiting and quote:
         notes.append(t("Das Angebot ist noch ein Entwurf. Mit dem Versand gilt es als versendet."))
+    elif waiting and order:
+        notes.append(t("Die Bestellung ist noch ein Entwurf. Mit dem Versand ist sie offen."))
     elif waiting:
         notes.append(t("Die Rechnung ist noch ein Entwurf. Mit dem Versand wird sie gültig und zählt in den Büchern."))
     if quote and (days_until(record.get("expiry_date")) or 0) < 0:
         notes.append(t("Das Angebot galt nur bis {}.", show_date(record["expiry_date"])))
     if quote and record.get("status") in ("accepted", "declined", "invoiced"):
         notes.append(t("Der Status des Angebots ist schon: {}", show(record["status"], "status")))
+    if order and is_billed(record):
+        notes.append(t("Zu dieser Bestellung gibt es schon eine Eingangsrechnung."))
     if before:
         notes.append(t("{} {} ging schon einmal per Mail hinaus.", module.single, record.get(module.name_field)))
 
@@ -235,6 +240,10 @@ def mail_plan(module: Module, record: dict, draft: dict, values: dict, company: 
         files = {"body": {"mail_documents": ids if with_files else []}}
         until = record.get("expiry_date")
         limit = [(t("Gültig bis"), show_date(until))] if until else []
+    elif order:
+        files = {"params": {"send_attachment": values["files"]}}
+        until = record.get("delivery_date")
+        limit = [(t("Liefertermin"), show_date(until))] if until else []
     else:
         files = {"params": {"send_attachment": values["files"]}}
         limit = [(t("Fällig"), show_date(record.get("due_date")))]

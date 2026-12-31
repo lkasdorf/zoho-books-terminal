@@ -17,7 +17,7 @@ from .api import Request, Upload
 from .config import Company
 from .i18n import Text, seconds, t
 from .masters import OPEN_REPORTS, OWN_FIELDS, Choice, Masters, expense_label, own_name, report_label
-from .modules import MODULES, SOURCES, Module, StatusAction
+from .modules import MODULES, OPENED, SOURCES, Module, StatusAction
 from .months import Month, move, strays
 from .taccounts import of_lines
 from .values import (
@@ -141,6 +141,13 @@ BILL_FIELDS = (
     FormField("tax", "Steuer", "lookup", lookup="taxes"),
 )
 
+# what was ordered needs a name, the bill for it as well
+ORDER_FIELDS = (
+    FormField("item", "Artikel", "lookup", lookup="bought_items"),
+    FormField("name", "Bezeichnung"),
+    *BILL_FIELDS,
+)
+
 # how often a recurring one comes back, and from when to when
 RHYTHM = (
     FormField("repeat_every", "Abstand", "count", True, default="1", hint="3 bei Monaten heißt alle 3 Monate"),
@@ -252,6 +259,26 @@ FORMS: dict[str, FormSpec] = {
                 RECEIPT,
             ),
             BILL_FIELDS,
+            "Positionen",
+        ),
+        FormSpec(
+            "purchaseorder",
+            "Bestellung",
+            "purchaseorders",
+            (
+                FormField("vendor", "Lieferant", "lookup", True, "vendors"),
+                FormField("purchaseorder_number", "Nummer", hint="leer: Zoho vergibt sie"),
+                FormField("date", "Datum", "date", True, default="h"),
+                FormField("delivery_date", "Liefertermin", "date", hint="leer: ohne Termin"),
+                CURRENCY,
+                RATE,
+                TAX_MODE,
+                FormField("reference_number", "Referenz"),
+                FormField("notes", "Notiz", hint="steht auf der Bestellung, F4 für mehrere Zeilen"),
+                FormField("terms", "Bedingungen"),
+                RECEIPT,
+            ),
+            ORDER_FIELDS,
             "Positionen",
         ),
         FormSpec(
@@ -663,6 +690,10 @@ HOURS_NOTE = (
     "Diese Rechnung enthält erfasste Zeiten. Ob Zoho sie danach wieder als offen führt, ist nicht dokumentiert. "
     "Bitte in 5.5 nachsehen, bevor sie noch einmal abgerechnet werden."
 )
+ORDER_NOTE = (
+    "Diese Rechnung gehört zu einer Bestellung. Ob die danach wieder offen ist, ist nicht dokumentiert: bitte dort "
+    "nachsehen."
+)
 CREDIT_FORMS = {"invoices": "creditnote", "bills": "vendorcredit"}  # what takes back a document of this module
 PAYMENTS = {"vendorpayment": ("bill", "vendor"), "customerpayment": ("invoice", "customer")}  # settles what of whom
 # what Zoho calls a booking between two accounts, and the form for it
@@ -783,11 +814,17 @@ def follow_up(form: FormSpec, key: str, values: dict, masters: Masters) -> dict:
         if not values.get("amount_applied"):
             out["amount_applied"] = to_decimal(chosen.data.get("balance"))
     if key == "item":
-        for field_key in ("name", "description"):
-            if not values.get(field_key) and chosen.data.get(field_key):
-                out[field_key] = chosen.data[field_key]
-        if not values.get("rate") and to_decimal(chosen.data.get("rate")):
-            out["rate"] = to_decimal(chosen.data["rate"])
+        # what an item costs is another price than the one it is sold for, never take one for the other
+        bought = "purchase_" if form.key == "purchaseorder" else ""
+        for field_key, of_item in (("name", "name"), ("description", f"{bought}description")):
+            if not values.get(field_key) and chosen.data.get(of_item):
+                out[field_key] = chosen.data[of_item]
+        if not values.get("rate") and to_decimal(chosen.data.get(f"{bought}rate")):
+            out["rate"] = to_decimal(chosen.data[f"{bought}rate"])
+        if bought and not values.get("account"):
+            name = chosen.data.get("purchase_account_name") or ""
+            if account := masters.by_id("accounts", chosen.data.get("purchase_account_id"), name):
+                out["account"] = account
     return out
 
 
@@ -880,6 +917,7 @@ TEXTS = ("subject_content", "notes", "terms")  # what a new invoice may repeat, 
 TAGGED = (
     "invoice",
     "estimate",
+    "purchaseorder",
     "creditnote",
     "vendorcredit",
     "recurringinvoice",
@@ -1031,6 +1069,7 @@ def load(form: FormSpec, record: dict, masters: Masters, copy: bool = False) -> 
             "bill_number",
             "invoice_number",
             "estimate_number",
+            "purchaseorder_number",
             "creditnote_number",
             "vendor_credit_number",
             "reference_number",
@@ -1044,7 +1083,7 @@ def load(form: FormSpec, record: dict, masters: Masters, copy: bool = False) -> 
             values.pop(key, None)
         if "date" in values:
             values["date"] = date.today()
-        for key in ("due_date", "expiry_date", "start_date", "end_date"):
+        for key in ("due_date", "expiry_date", "delivery_date", "start_date", "end_date"):
             values.pop(key, None)
     known = {f.key for f in form.fields} | {"_paid"}
     return {k: v for k, v in values.items() if k in known and v not in (None, "")}, lines
@@ -1166,6 +1205,51 @@ def from_estimate(record: dict, invoices: list[dict], masters: Masters) -> tuple
         "texts": {} if invoices else {k: values[k] for k in ("notes", "terms") if k in values},
     }
     return values, lines
+
+
+def order_to_bill(record: dict) -> str:
+    """What speaks against a bill for this order, or "" if there can be one."""
+    number, status = str(record.get("purchaseorder_number") or ""), record.get("status")
+    if status == "draft":
+        return t("Bestellung {} ist noch ein Entwurf. Bitte zuerst per Mail senden oder mit F9 öffnen", number)
+    if status in ("billed", "closed"):
+        return t("Bestellung {} ist schon berechnet", number)
+    if status not in (*OPENED, "partially_billed"):
+        return t("Zu Bestellung {} gibt es keine Rechnung, ihr Status: {}", number, show(status, "status"))
+    return ""
+
+
+def from_order(record: dict, proposal: dict, masters: Masters) -> tuple[FormSpec, dict, list[dict]]:
+    """A bill for this order, from what Zoho says is still open there, and the form for it.
+
+    Its number stands on the vendor's bill, and the due date follows from the terms of payment.
+    """
+    if problem := order_to_bill(record):
+        raise InputError(problem)
+    number, offered = str(record.get("purchaseorder_number") or ""), proposal.get("bill") or {}
+    rows = [
+        row
+        for row in offered.get("line_items") or []
+        if row.get("purchaseorder_item_id") and (to_decimal(row.get("quantity")) or ZERO) > 0
+    ]
+    if not rows:
+        raise InputError(t("Zoho nennt zu Bestellung {} keine offenen Positionen", number))
+    form = replace(FORMS["bill"], lines=(ORDER_FIELDS[1], *BILL_FIELDS))
+    head = ("vendor_id", "vendor_name", "currency_id", "currency_code", "exchange_rate", "is_inclusive_tax")
+    values, lines = load(form, {k: record[k] for k in head if k in record} | {"line_items": rows}, masters)
+    kept = ("purchaseorder_item_id", "item_id", "name", "project_id", "customer_id", "is_billable", "tags")
+    for line in lines:
+        line["_line"] = {k: line["_line"][k] for k in kept if line["_line"].get(k)}
+    values |= {"date": date.today(), "reference_number": number}
+    if values.pop("exchange_rate", None):  # that was the rate of its day
+        rate = to_decimal(values["currency"].data.get("exchange_rate"))
+        values |= {"exchange_rate": rate} if rate else {}
+    left: dict[str, Decimal] = {}
+    for row in rows:
+        key = str(row["purchaseorder_item_id"])
+        left[key] = left.get(key, ZERO) + to_decimal(row["quantity"])
+    values["_order"] = {"record": record, "worth": _worth(values, lines), "left": left}
+    return form, values, lines
 
 
 def credit_for(module: Module, record: dict, masters: Masters) -> tuple[dict, list[dict]]:
@@ -1491,6 +1575,11 @@ def _bill_line(line: dict, *kept: str) -> dict:
     }
 
 
+def _order_line(line: dict) -> dict:
+    """A line of an order to a vendor: the names of a sale, the account of a bill."""
+    return _clean(_sales_line(line, "project_id", "location_id", "line_item_category"))
+
+
 def _sales_amounts(lines: list[dict]) -> list[Decimal]:
     amounts = _line_amounts(lines)
     if any(not (line.get("name") or line.get("description") or line.get("item")) for line in lines):
@@ -1519,7 +1608,7 @@ def table_of(form: FormSpec, lines: list[dict]) -> tuple[tuple[str, ...], ...]:
     head = tuple(f.label for f in used)
     rows = [tuple(write_field(f, line.get(f.key)) for f in used) for line in lines]
     hidden = {}  # what a line carries along without a field for it
-    if form.key in (*TAGGED, "journal"):
+    if form.key in (*TAGGED, "bill", "journal"):
         hidden[t("Tags")] = [_tag_text(line) for line in lines]
     if form.key == "invoice":
         hidden[t("Stunden")] = [(line.get("_line") or {}).get("clock") or "" for line in lines]
@@ -1845,7 +1934,12 @@ def _bill(form: FormSpec, values: dict, lines: list[dict], masters: Masters, old
     if total <= 0:
         raise InputError(t("Die Summe muss größer als null sein"))
     vendor, number, day, due = values["vendor"], values["bill_number"], values["date"], _due(values)
+    ordered, ordered_back, order, check, source = ({}, {}, [], [], None) if old else _ordered(values, lines)
+    rows = [_bill_line(line, "customer_id", "is_billable", "purchaseorder_item_id") for line in lines]
+    if ordered:  # only that form asks for the names
+        rows = [{**row, "name": line.get("name") or ""} for row, line in zip(rows, lines, strict=True)]
     body = {
+        **ordered,
         **_keep(old, "terms", "adjustment", "adjustment_description", "purchaseorder_ids"),
         "vendor_id": vendor.id,
         "bill_number": number,
@@ -1856,7 +1950,7 @@ def _bill(form: FormSpec, values: dict, lines: list[dict], masters: Masters, old
         "is_inclusive_tax": gross,
         "reference_number": values.get("reference_number") or "",
         "notes": values.get("notes") or "",
-        "line_items": [_bill_line(line, "customer_id", "is_billable", "purchaseorder_item_id") for line in lines],
+        "line_items": rows,
     }
     expect = {
         "vendor_id": vendor.id,
@@ -1866,17 +1960,18 @@ def _bill(form: FormSpec, values: dict, lines: list[dict], masters: Masters, old
         "currency_id": currency.id,
         **_expected_sum(gross, tax, net, total),
         "line_items": [{"account_id": line["account"].id} for line in lines],
+        **ordered_back,
     }
     if "adjustment" in body:
         expect.pop("total", None)
-    notes, terms = (), to_decimal(vendor.data.get("payment_terms"))
+    notes, terms = check, to_decimal(vendor.data.get("payment_terms"))
     if not old and terms and not values.get("due_date"):
         label = vendor.data.get("payment_terms_label") or show_rate(terms)
-        notes = (t("Fällig ist leer und gilt als sofort. Das Zahlungsziel des Lieferanten ist: {}", label),)
+        notes = [t("Fällig ist leer und gilt als sofort. Das Zahlungsziel des Lieferanten ist: {}", label), *notes]
     return _Draft(
         body,
         expect,
-        _sums(net, tax, total, currency, rate, masters),
+        [*order, *_sums(net, tax, total, currency, rate, masters)],
         Search(
             "bills",
             "bills",
@@ -1891,13 +1986,14 @@ def _bill(form: FormSpec, values: dict, lines: list[dict], masters: Masters, old
                 show(r.get("status"), "status"),
             ),
         ),
-        notes=notes,
+        notes=tuple(notes),
+        source=source,
     )
 
 
 def _same_document(key: str, who: Choice, number: str | None, day: date, total: Decimal, dead: str) -> Search:
     """Documents of this contact with the same number, or with the same total on the same day."""
-    module, party = MODULES[key], "vendor" if key == "vendorcredits" else "customer"
+    module, party = MODULES[key], "vendor" if key in ("vendorcredits", "purchaseorders") else "customer"
     name = module.name_field
 
     def same(row: dict) -> bool:
@@ -1909,7 +2005,7 @@ def _same_document(key: str, who: Choice, number: str | None, day: date, total: 
         module.path,
         module.list_key,
         # no filter for the vendor of a credit is documented
-        dict(module.params) if party == "vendor" else {"customer_id": who.id},
+        dict(module.params) if key == "vendorcredits" else {f"{party}_id": who.id},
         same,
         lambda r: t(
             "{} vom {} über {} {} ({})",
@@ -1987,6 +2083,141 @@ def _estimate(form: FormSpec, values: dict, lines: list[dict], masters: Masters,
         tuple(notes),
         _own_number(number, (old or {}).get("estimate_number")),
     )
+
+
+def _order(form: FormSpec, values: dict, lines: list[dict], masters: Masters, old: dict | None) -> _Draft:
+    """An order to a vendor. Nothing is booked with it, only with the bill for it."""
+    currency, rate = _money(values, masters)
+    amounts = _sales_amounts(lines)
+    gross, net, tax, total = _taxes(values, lines, amounts)
+    vendor, number, day = values["vendor"], values.get("purchaseorder_number"), values["date"]
+    until = values.get("delivery_date")
+    if until and until < day:
+        raise InputError(t("Der Liefertermin liegt vor dem Datum"))
+    persons = [
+        {k: p[k] for k in ("contact_person_id", "communication_preference") if p.get(k)}
+        for p in (old or {}).get("contact_persons_associated") or []
+    ]
+    empty = "" if old else None
+    body = {
+        **_keep(
+            old,
+            "template_id",
+            "location_id",
+            "pricebook_id",
+            "billing_address_id",
+            "delivery_org_address_id",
+            "delivery_customer_id",
+            "attention",
+            "ship_via",
+            "salesorder_id",
+            "crm_owner_id",
+            "discount_account_id",
+            *TOGETHER,
+        ),
+        "contact_persons_associated": persons or None,
+        "tags": _tags(old or {}),
+        "vendor_id": vendor.id,
+        "purchaseorder_number": number or None,
+        "date": day.isoformat(),
+        "delivery_date": until.isoformat() if until else empty,
+        "currency_id": currency.id,
+        "exchange_rate": _num(rate),
+        "is_inclusive_tax": gross,
+        "reference_number": values.get("reference_number") or "",
+        "notes": values.get("notes") or "",
+        "terms": values.get("terms") or empty,
+        "line_items": [_order_line(line) for line in lines],
+    }
+    charges = _charges(body, lines)
+    shown, notes = _sums_with(charges, net, tax, total, currency, rate, masters)
+    expect = {
+        "vendor_id": vendor.id,
+        "purchaseorder_number": number,
+        "date": day.isoformat(),
+        "delivery_date": until.isoformat() if until else empty,
+        "currency_id": currency.id,
+        "line_items": [
+            {"account_id": line["account"].id, "rate": line["rate"], "quantity": line["quantity"]} for line in lines
+        ],
+        **({"terms": values["terms"]} if values.get("terms") else {}),
+        **({} if charges else _expected_sum(gross, tax, net, total)),
+    }
+    if not old:
+        notes.append(t("Die Bestellung wird als Entwurf angelegt und nicht verschickt."))
+    elif old.get("status") not in ("draft", None):
+        notes.append(t("Der Lieferant kennt vielleicht den bisherigen Stand: {}", show(old["status"], "status")))
+    if is_billed(old or {}):
+        notes.append(t("Zu dieser Bestellung gibt es schon eine Eingangsrechnung. Sie ändert sich nicht mit."))
+    return _Draft(
+        _clean(body),
+        _clean(expect),
+        shown,
+        _same_document("purchaseorders", vendor, number, day, total, "cancelled"),
+        tuple(notes),
+        _own_number(number, (old or {}).get("purchaseorder_number")),
+    )
+
+
+def is_billed(order: dict) -> bool:
+    """Something of this order stands on a bill, or somebody has said so."""
+    return order.get("status") in ("partially_billed", "billed", "closed")
+
+
+def _ordered(values: dict, lines: list[dict]) -> tuple[dict, dict, list[tuple[str, str]], list[str], Source | None]:
+    """Of the order behind a bill: what goes along, what must be read back, preview, notes and what to watch."""
+    order = values.get("_order")
+    if not order:
+        return {}, {}, [], [], None
+    record, left = order["record"], order["left"]
+    number, order_id = str(record.get("purchaseorder_number") or ""), str(record["purchaseorder_id"])
+    if values["vendor"].id != str(record.get("vendor_id")):
+        whose = record.get("vendor_name")
+        raise InputError(t("Bestellung {} gehört zu {}, der Lieferant muss bleiben", number, whose))
+    billed: dict[str, Decimal] = {}
+    notes = []
+    for place, line in enumerate(lines, 1):
+        if key := str((line.get("_line") or {}).get("purchaseorder_item_id") or ""):
+            billed[key] = billed.get(key, ZERO) + line["quantity"]
+            if billed[key] > left.get(key, ZERO):
+                more = t("Zeile {}: mehr, als an Bestellung {} noch offen ist. Zoho kann das ablehnen", place, number)
+                notes.append(more)
+    if not billed:
+        raise InputError(t("Keine Position stammt noch aus Bestellung {}, so gehört die Rechnung nicht zu ihr", number))
+    worth = f"{show_amount(record.get('total'))} {record.get('currency_code') or ''}".strip()
+    status = show(record.get("status"), "status")
+    all_of_it = all(billed.get(key, ZERO) >= quantity for key, quantity in left.items())
+    if record.get("status") == "partially_billed":
+        notes.append(t("Bestellung {} ist schon teilweise berechnet, hier steht der Rest laut Zoho.", number))
+    elif {str(row.get("line_item_id")) for row in record.get("line_items") or []} - set(left):
+        all_of_it = False
+        notes.append(t("Zoho nennt nicht alle Positionen von Bestellung {} als offen, bitte vergleichen", number))
+    if not all_of_it:
+        notes.append(t("Der Rest von Bestellung {} bleibt offen.", number))
+    if _worth(values, lines) != order["worth"]:
+        notes.append(t("Die Positionen weichen von Bestellung {} über {} ab", number, worth))
+    charges = [label for label, _ in _charges(record, [{"_line": row} for row in record.get("line_items") or []])]
+    if left_out := charges + [str(f.get("label") or "") for f in record.get("custom_fields") or [] if f.get("value")]:
+        notes.append(t("Nicht übernommen: {}", ", ".join(left_out)))
+    # an order that is billed in part is documented for the web version only, the list of the API knows no such status
+    became = _status("billed", "closed") if all_of_it else _status("partially_billed", *OPENED)
+    source = Source(target_of(MODULES["purchaseorders"]), record, {"status": became}, t("Bestellung {}", number))
+    return (
+        {"purchaseorder_ids": [order_id]},
+        {"purchaseorder_ids": _names(order_id, number)},
+        [(t("Bestellung"), f"{number}, {worth}, {status}")],
+        notes,
+        source,
+    )
+
+
+def _names(record_id: str, name: str) -> Callable[[object], str]:
+    """For the read-back: this record is among the ones that are named by their ids."""
+
+    def named(found) -> str:
+        return "" if record_id in [str(one) for one in found or []] else t("{} fehlt", name)
+
+    return named
 
 
 def _behind(values: dict, lines: list[dict]) -> tuple[dict, dict, list[tuple[str, str]], list[str], Source | None]:
@@ -3459,6 +3690,7 @@ BUILDERS: dict[str, Callable[..., _Draft]] = {
     "vendorpayment": _payment,
     "invoice": _invoice,
     "estimate": _estimate,
+    "purchaseorder": _order,
     "creditnote": _creditnote,
     "vendorcredit": _vendorcredit,
     "recurringinvoice": _recurring_invoice,
@@ -3580,6 +3812,10 @@ def delete_plan(module: Module, record: dict, company: Company) -> Plan:
         notes.append(t(SETTLED_NOTE))
     if _bills_hours(module, record):
         notes.append(t(HOURS_NOTE))
+    if module.key == "bills" and record.get("purchaseorder_ids"):
+        notes.append(t(ORDER_NOTE))
+    if module.key == "purchaseorders" and is_billed(record):
+        notes.append(t("Zu dieser Bestellung gibt es schon eine Eingangsrechnung, Zoho kann das Löschen ablehnen."))
     if module.key == "ze_reports":
         notes += in_hand(record, "draft", "rejected")
         notes.append(t("Die Auslagen bleiben in Zoho und gehören danach zu keinem Bericht mehr."))
@@ -3619,6 +3855,8 @@ def status_plan(module: Module, action: StatusAction, record: dict, company: Com
     record_id, wanted = str(record[module.id_field]), action.result["status"]
     # an open document whose due date has passed comes back as overdue
     reached = _status(wanted, "overdue") if wanted in ("open", "sent") else _status(wanted)
+    if module.key == "purchaseorders" and wanted != "cancelled":
+        reached = _status(*OPENED) if wanted == "open" else _status(wanted, "closed")
     notes = [action.note] if action.note else []
     if wanted == "void" and _is_set_off(module, record):
         notes.append(t(SET_OFF_NOTE))
@@ -3626,6 +3864,8 @@ def status_plan(module: Module, action: StatusAction, record: dict, company: Com
         notes.append(t(REFUNDED_NOTE))
     if wanted == "void" and _bills_hours(module, record):
         notes.append(t(HOURS_NOTE))
+    if wanted == "void" and module.key == "bills" and record.get("purchaseorder_ids"):
+        notes.append(t(ORDER_NOTE))
     return Plan(
         company.key,
         f"{module.single}: {action.title}",
