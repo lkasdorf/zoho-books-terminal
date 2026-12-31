@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-31
+
 ### Added
 
 - Purchase orders (2.6) can be entered, edited, copied and deleted, with delivery date, items, tax, note, terms and receipts. A new one is created as a draft. A chosen item brings its purchase price and purchase account if Zoho names them, never its selling price.
@@ -288,7 +290,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - Start in read mode. Every booking is preceded by a preview, a search for duplicates and a typed confirmation. It is sent exactly once, then read back, and everything is logged.
 - Logins come from Proton Pass only and are never stored.
 
-[Unreleased]: https://github.com/lkasdorf/zoho-books-terminal/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/lkasdorf/zoho-books-terminal/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/lkasdorf/zoho-books-terminal/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/lkasdorf/zoho-books-terminal/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/lkasdorf/zoho-books-terminal/compare/v0.7.2...v0.8.0
 [0.7.2]: https://github.com/lkasdorf/zoho-books-terminal/compare/v0.7.1...v0.7.2
