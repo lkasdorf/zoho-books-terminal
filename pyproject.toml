@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "zoho-terminal"
-version = "0.10.0"
+version = "0.11.0"
 description = "Terminal UI (TUI) for Zoho Books and Zoho Expense: invoices, bills, expenses, payments, bank matching and accounting reports by keyboard. Not affiliated with Zoho."
 readme = "README.md"
 license = "MIT"

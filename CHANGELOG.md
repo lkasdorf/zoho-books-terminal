@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-31
+
 ### Added
 
 - Import a statement (3.7, or F9 on a bank account): reads the CSV file of the bank, finds its columns, dates and amounts, marks only the lines that Zoho does not have yet, and sends them with one preview. Afterwards the program checks that all have arrived. The last import of an account can be taken back.
@@ -304,7 +306,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - Start in read mode. Every booking is preceded by a preview, a search for duplicates and a typed confirmation. It is sent exactly once, then read back, and everything is logged.
 - Logins come from Proton Pass only and are never stored.
 
-[Unreleased]: https://github.com/lkasdorf/zoho-books-terminal/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/lkasdorf/zoho-books-terminal/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/lkasdorf/zoho-books-terminal/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/lkasdorf/zoho-books-terminal/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/lkasdorf/zoho-books-terminal/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/lkasdorf/zoho-books-terminal/compare/v0.7.2...v0.8.0
