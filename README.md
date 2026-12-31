@@ -5,7 +5,7 @@
 [![PyPI](https://img.shields.io/pypi/v/zoho-terminal)](https://pypi.org/project/zoho-terminal/)
 [![Tests](https://github.com/lkasdorf/zoho-books-terminal/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/lkasdorf/zoho-books-terminal/actions/workflows/tests.yml)
 
-zoho-terminal is a keyboard-driven terminal user interface (TUI) for the accounting in Zoho Books and the employee expenses in Zoho Expense, for one or several companies. You enter and edit invoices, quotes, purchase orders, bills, expenses, payments and journals, set up projects with their tasks and rates, log your hours week by week and turn them into invoices, keep your items, match the statement lines of the bank, and read reports such as profit and loss, balance sheet and cash flow. Nothing is booked without a preview and a confirmation.
+zoho-terminal is a keyboard-driven terminal user interface (TUI) for the accounting in Zoho Books and the employee expenses in Zoho Expense, for one or several companies. You enter and edit invoices, quotes, purchase orders, bills, expenses, payments and journals, set up projects with their tasks and rates, log your hours week by week and turn them into invoices, keep your items, import the statement of the bank, match its lines and reconcile the closing balance, and read reports such as profit and loss, balance sheet and cash flow. Nothing is booked without a preview and a confirmation.
 
 You drive it with menu numbers, function keys and option codes in front of the rows, modelled on [odoo-terminal](https://github.com/mgielissen/odoo-terminal). It is written in Python with [Textual](https://textual.textualize.io/), uses the official Zoho API, runs on Windows and Linux, and speaks English and German. It is a program for people at the keyboard, not a command line client (CLI) for scripts. A [demo with invented data](https://github.com/lkasdorf/zoho-books-terminal#try-the-demo-without-a-zoho-account) runs without a Zoho account.
 
@@ -108,7 +108,7 @@ chafa -f symbols --symbols half -s 48x24 logo.png > muster.ans
 | F6 | | new record, new line, new task of a project, attach a receipt |
 | F7 | Ctrl+F | search, filter, sort, period, week before in the timesheet |
 | S | | sort by a column, in lists and reports |
-| F8 | Ctrl+B | load more rows, remove a line, next week in the timesheet |
+| F8 | Ctrl+B | load more rows, remove a line, mark all, next week in the timesheet |
 | F9 | Ctrl+A | actions for the record |
 | F10 | Ctrl+T | receipts, in forms the clipboard |
 | F11 | Ctrl+W | all fields, technical view |
@@ -160,7 +160,8 @@ For a folder, Enter opens the folders of the list and F2 takes the one that is o
 | Customers, vendors | yes | yes | yes | yes |
 | Payments received and payments made | yes | yes | yes, contact and currency stay | yes |
 | Transfers, drawings and other money in | yes | yes | yes | yes |
-| Statement lines of the bank | yes | match, book, exclude | undo the match | no, in Zoho itself |
+| Statement lines of the bank | yes | import from a file, match, book, exclude | undo the match | only the last import as a whole |
+| Reconciliations of an account | yes | yes | no | only the last one |
 | Employee expenses in Zoho Expense | yes | yes, into a report that is not submitted | yes, until the report is submitted | no, in Zoho itself |
 | Expense reports in Zoho Expense | yes | yes, also submit, recall, approve, reject and reimburse | yes, until the report is submitted | yes, until the report is submitted |
 | Projects with their tasks and people | yes | yes | yes, also activate and make inactive | yes, as long as no hours are recorded |
@@ -188,7 +189,21 @@ For a folder, Enter opens the folders of the list and F2 takes the one that is o
 - **Exclude:** F9 takes a line out of the open ones without booking anything, for example if the bank has reported it twice. F7 with the status “excluded” shows it, and F9 opens it again.
 - **Undo:** F9 “Unmatch the statement line” in list 3.2. Bookings that were there before stay, and the line is open again. A booking that was made from the line is deleted by Zoho, so the confirmation is `MUSTER DELETE`.
 
-A new booking has to come to exactly what the bank has moved. If an account in the currency of the books pays or receives a foreign currency, enter the amount in that currency, and the rate follows from the line. The preview warns if this rate is far from the one in Zoho. On an account in a foreign currency, only bookings in its own currency are possible here. Zoho answers these requests without a record. So the program checks right before sending whether the line is still open, and looks afterwards for what has become of it. Comparing the closing balance with the bank statement (“reconcile”) stays in Zoho itself.
+A new booking has to come to exactly what the bank has moved. If an account in the currency of the books pays or receives a foreign currency, enter the amount in that currency, and the rate follows from the line. The preview warns if this rate is far from the one in Zoho. On an account in a foreign currency, only bookings in its own currency are possible here. Zoho answers these requests without a record. So the program checks right before sending whether the line is still open, and looks afterwards for what has become of it.
+
+**Import a statement (3.7, or F9 on an account in list 3.1):** reads the CSV file that the bank offers for download and puts its lines into Zoho, where they wait in 3.6. Choose the account, then the file. The program finds the columns, the order of day and month and the decimal sign by itself. F7 shows what it has taken and changes it, for example if a card lists its spending without a minus. Rows without a date or an amount, such as a total, are left out, and the program says so. Excel and PDF files cannot be read.
+
+- **Already there:** each line is compared with what Zoho has of this account, whether open, excluded or booked. Lines that are there are not marked and stay out. A booking counts if the amount is the same and the day at most 5 days away. `X` marks a line or takes it out, F8 marks all or none. The comparison takes three Zoho requests, more for a busy account.
+- **Import:** Enter or F2 opens the preview, and one request sends all marked lines. Zoho refuses some characters, so the texts go without special ones (`ü` becomes `ue`) and with 100 characters at most. Zoho does not answer with the lines. So the program checks right before sending that none of them has arrived in the meantime, and afterwards that all are there, with money in and out the right way round.
+- **Take back:** F9 “Take back the last statement” in list 3.1 deletes the last import of an account, with `MUSTER DELETE`. If lines of it are matched or booked already, the preview names their number, because Zoho does not document what becomes of these bookings. Undo the matches in 3.2 first.
+
+**Reconcile an account (3.8, or F9 on an account in list 3.1):** compares the bookings in Zoho with the closing balance of the bank statement, period by period. The screen shows what has been reconciled so far. F6 starts the next period. It begins on the day after the last one, and you enter its last day and the closing balance of the statement, for a credit card the amount that is owed.
+
+- **Bookings:** the list shows all bookings up to that day that are not reconciled yet. The program marks those that lead to the closing balance, first of all the ones with a statement line behind them. `X` and F8 change the marks, and the line below names the difference. The preview only opens when nothing is missing, because Zoho accepts nothing else.
+- **Warnings:** that it adds up does not prove the account right. So the preview names statement lines that are not booked yet, bookings that stay open, and a balance in Zoho that does not fit the statement.
+- **Take back:** F8 takes the last reconciliation back, with `MUSTER DELETE`. Its bookings stay and are open again. Zoho does this only for the last one, so earlier ones follow one by one.
+
+Opening costs about four Zoho requests, more if the account has over 200 movements since the last reconciliation. The preview costs one more for each payment, because Zoho wants payments under the number of the invoice or bill they settle.
 
 **Account overview (1.7 for a customer, 2.11 for a vendor):** invoices, credits and payments of a contact by date, with the amount that was open after each booking. “Open” and “Due” are filled for invoices that are not fully paid today. In the lists 1.6 and 2.4, code `6` opens the overview, elsewhere F9. It starts with the last 12 months. F7 changes the period, F4 the contact, Enter opens the booking. Expenses with a vendor are paid at once and stand in a column of their own, they do not change the balance. The column “Settled” holds everything that reduces a debt, and the line below names payments, credits, refunds and write-offs separately. Drafts and voided documents do not count.
 
@@ -320,10 +335,10 @@ P&L by month (6.8) starts with the last 12 months, up to 24 are possible. You al
 
 The main menu shows the balance of bank and cash at the end of each of the last 12 months as a chart. It needs a window of about 120 by 40 characters and costs 13 Zoho requests. F5 reloads it.
 
-**Large window:** from about 180 by 45 characters the main menu also shows what is waiting: overdue invoices and bills, bills due within 14 days, open statement lines and missing receipts, each with number, sum per currency and oldest date. A click opens the list with these rows. There are two views, and F4 or menu entry 8.7 switches between them:
+**Large window:** from about 180 by 47 characters the main menu also shows what is waiting: overdue invoices and bills, bills due within 14 days, open statement lines and missing receipts, each with number, sum per currency and oldest date. A click opens the list with these rows. There are two views, and F4 or menu entry 8.7 switches between them:
 
 - The first one has the menu in two columns, one table with all figures, the due dates and the chart, in a wide window also the open statement lines. In a very high window a free line separates the entries.
-- The second one has the menu in one narrow column, the figures in large digits, two or three lists and the chart. It needs about 200 by 77 characters. If the window is too small for it, the first one appears.
+- The second one has the menu in one narrow column, the figures in large digits, two or three lists and the chart. It needs about 200 by 79 characters. If the window is too small for it, the first one appears.
 
 The choice is saved (`ansicht = "menue"` or `"uebersicht"` in `config.toml`). A smaller font in the terminal, usually Ctrl and minus, makes room for more, a larger one makes the menu easier to read. The figures cost additional Zoho requests for each opening, 8 with the books of the demo and more with many bank accounts or receipts. After a booking they are loaded again.
 
@@ -331,7 +346,7 @@ The choice is saved (`ansicht = "menue"` or `"uebersicht"` in `config.toml`). A 
 
 While the company selection is open, the program already loads connection and chart for all released companies, 14 requests per company, and in a large window the figures as well. For a locked company it asks nothing. What was loaded is valid for ten minutes and only for the first opening.
 
-Reconciling the closing balance of a bank statement and unattended runs are not planned.
+Unattended runs are not planned.
 
 ## Booking
 
@@ -366,7 +381,7 @@ The access token is in `%LOCALAPPDATA%\zoho-terminal\zoho_token.json` or `~/.loc
 
 ## Limits of this version
 
-Everything is tested against the simulated server. With the real Zoho, sign-in and reading are in daily use, and the guided setup has been run successfully for Zoho Books, so far only in the region `zoho.com`. Writing was tried there once in Zoho Books, on 2026-12-30 with one small booking of each kind: contacts, bills, expenses, receipts, quotes, invoices, credits, payments, a journal and a transfer, including sending quotes and invoices by email, applying and refunding credits, changing payments and a transfer, and deleting. Recurring invoices, bills and expenses were entered and deleted, a recurring bill also changed, stopped and resumed. Bank matching (3.6) was tried with a separate account and an imported statement: matching, booking from a line, excluding, opening again and undoing. On 2026-12-31 an entry in the timesheet and an expense in a draft report of Zoho Expense were booked. Not tried there yet are purchase orders, entering and changing projects, tasks and items, changing and deleting hours, invoicing hours, changing and stopping recurring invoices and expenses, owner drawings and payments made that are booked straight from a statement line, changing employee expenses, employee expenses that the company paid, voiding, reminders, emailing credit notes, managing users, entering, filling, submitting, approving, rejecting and reimbursing reports in Zoho Expense, the guided setup with Zoho Expense and the other regions. The least certain part is uploading receipts to Zoho Expense.
+Everything is tested against the simulated server. With the real Zoho, sign-in and reading are in daily use, and the guided setup has been run successfully for Zoho Books, so far only in the region `zoho.com`. Writing was tried there once in Zoho Books, on 2026-12-30 with one small booking of each kind: contacts, bills, expenses, receipts, quotes, invoices, credits, payments, a journal and a transfer, including sending quotes and invoices by email, applying and refunding credits, changing payments and a transfer, and deleting. Recurring invoices, bills and expenses were entered and deleted, a recurring bill also changed, stopped and resumed. Bank matching (3.6) was tried with a separate account and an imported statement: matching, booking from a line, excluding, opening again and undoing. On 2026-12-31 an entry in the timesheet and an expense in a draft report of Zoho Expense were booked. Not tried there yet are purchase orders, entering and changing projects, tasks and items, changing and deleting hours, invoicing hours, changing and stopping recurring invoices and expenses, owner drawings and payments made that are booked straight from a statement line, importing a statement (3.7), reconciling an account (3.8), changing employee expenses, employee expenses that the company paid, voiding, reminders, emailing credit notes, managing users, entering, filling, submitting, approving, rejecting and reimbursing reports in Zoho Expense, the guided setup with Zoho Expense and the other regions. The least certain part is uploading receipts to Zoho Expense.
 
 If you book with it, check the result in Zoho itself. The program comes without any warranty, see the [license](https://github.com/lkasdorf/zoho-books-terminal/blob/main/LICENSE).
 

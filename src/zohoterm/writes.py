@@ -94,6 +94,7 @@ LABELS = {
     "end_date": "Endet am",
     "task_id": "Aufgabe",
     "user_id": "Benutzer",
+    "transactions": "Buchungen",
     "log_date": "Tag",
     "log_time": "Stunden",
     "is_billable": "Abrechenbar",
@@ -185,6 +186,7 @@ class Trace:
 
     ready: Callable[[ZohoClient], str]  # asked right before sending: what speaks against it, or ""
     look: Callable[[ZohoClient], Traced]  # asked afterwards
+    doubtful: bool = False  # Zoho may say no and leave something behind all the same
 
 
 @dataclass(frozen=True)
@@ -532,11 +534,17 @@ class Gate:
         return booked_record(body, target)
 
     def _read_back(self, plan: Plan, outcome: Outcome, known: tuple[str, ...]) -> None:
-        if outcome.status == REFUSED:
+        if outcome.status == REFUSED and not (plan.trace and plan.trace.doubtful):
             outcome.check = t("nichts gebucht")
             return
         try:
-            if plan.trace:
+            if outcome.status == REFUSED:
+                if (traced := plan.trace.look(self.client)).done:
+                    outcome.status, outcome.record_id = UNCLEAR, traced.record_id
+                    outcome.check = t("abgelehnt, und trotzdem: {}", traced.text)
+                else:
+                    outcome.check = t("nichts gebucht")
+            elif plan.trace:
                 self._read_trace(plan, outcome)
             elif plan.target and outcome.record_id and (plan.expect or not plan.sends):
                 self._read_record(plan, outcome)

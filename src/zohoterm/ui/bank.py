@@ -5,7 +5,6 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from rich.markup import escape
-from rich.text import Text
 from textual.widgets import DataTable, Static
 
 from ..bank import (
@@ -28,13 +27,13 @@ from ..modules import MODULES, Column
 from ..tables import from_records
 from ..values import InputError, show_amount
 from ..writes import REFUSED, Outcome, Plan
-from .base import BaseScreen, count, fill_table, key
+from .base import BaseScreen, count, key
 from .booking import FormScreen, PreviewScreen
 from .dialogs import MenuDialog
-from .lists import SORT, Sortable
+from .lists import SORT, Marking
 
 
-class MatchScreen(Sortable, BaseScreen):
+class MatchScreen(Marking, BaseScreen):
     """The bookings Zoho suggests for a line. What is marked has to add up to it."""
 
     BINDINGS = [
@@ -58,8 +57,6 @@ class MatchScreen(Sortable, BaseScreen):
     def __init__(self, line: dict):
         super().__init__()
         self.line = line
-        self.found: list[dict] = []
-        self.marked: set[int] = set()  # places in found
         self.everything = False
 
     def headline(self) -> str:
@@ -104,40 +101,17 @@ class MatchScreen(Sortable, BaseScreen):
             text = t("Zoho schlägt nichts vor. F6 legt eine Buchung an, F8 zeigt alle")
         self.say(text)
 
-    def draw(self) -> None:
-        fill_table(self.query_one("#table", DataTable), self.table_, marks=True)
-        for number, place in enumerate(self.places):
-            if place in self.marked:
-                self.mark(number)
-        self.show_sums()
-
-    def mark(self, row: int) -> None:
-        text = Text("X" if self.places[row] in self.marked else " ", style="bold yellow")
-        self.query_one("#table", DataTable).update_cell(str(row), "mark", text)
+    def refusal(self, row: dict) -> str:
+        if is_document(row):
+            return t("Eine offene Rechnung braucht erst ihre Zahlung. Enter auf der Rechnung erfasst sie")
+        return ""
 
     def show_sums(self) -> None:
-        rows = [self.found[i] for i in self.marked]
+        rows = self.chosen()
         total, wanted = adding_up(self.line, rows), abs(signed(self.line))
         rest = t("geht auf") if fits(self.line, rows) else t("Differenz {}", show_amount(wanted - total))
         text = t("Bankumsatz {}   Markiert {}   {}", show_amount(wanted), show_amount(total), rest) if rows else ""
         self.query_one("#sums", Static).update(escape(text))
-
-    def on_key(self, event) -> None:
-        table = self.query_one("#table", DataTable)
-        if not table.has_focus or not self.found:
-            return
-        row = table.cursor_row
-        if (event.character or "").upper() == "X" or event.key == "space":
-            if is_document(self.found[self.places[row]]):
-                self.say(
-                    t("Eine offene Rechnung braucht erst ihre Zahlung. Enter auf der Rechnung erfasst sie"), "warn"
-                )
-            else:
-                self.marked ^= {self.places[row]}
-                self.mark(row)
-                self.show_sums()
-                table.move_cursor(row=min(row + 1, len(self.found) - 1))
-            event.stop()
 
     def on_data_table_row_selected(self, event: DataTable.RowSelected) -> None:
         if self.found and not self.working:
@@ -157,7 +131,7 @@ class MatchScreen(Sortable, BaseScreen):
                 t("Auswahllisten werden geladen ..."),
             )
             return
-        chosen = [self.found[i] for i in sorted(self.marked)] or [row]
+        chosen = self.chosen() or [row]
         self.preview(lambda: match_plan(self.line, chosen, self.session.company))
 
     def preview(self, make: Callable[[], Plan]) -> None:

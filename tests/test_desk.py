@@ -355,7 +355,7 @@ async def test_no_connection_stands_in_every_frame(world, zoho, monkeypatch):
 
 
 async def test_more_rows_than_room_are_counted(world):
-    async with terminal(world, (190, 46)) as pilot:
+    async with terminal(world, (190, 48)) as pilot:
         ui = await ready(Driver(pilot))
         due = ui.screen.query_one("#due")
         ui.screen.work.rows["due"] *= 9

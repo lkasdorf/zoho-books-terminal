@@ -1754,6 +1754,162 @@ ENGLISH: dict[str, str] = {
     "ein Lagerartikel": "an inventory item",
     "ein Kombiartikel": "a composite item",
     "eine Variante einer Artikelgruppe": "a variant of an item group",
+    # statements and reconciling
+    "Kontoauszug einlesen": "Import statement",
+    "Konto abstimmen": "Reconcile account",
+    "Letzten Kontoauszug zurücknehmen": "Take back the last statement",
+    "Kontoauszug zurücknehmen": "Take statement back",
+    "Kontoauszug ist zurückgenommen": "Statement has been taken back",
+    "Der Kontoauszug steht noch in Zoho": "The statement is still in Zoho",
+    "Zu {} ist in Zoho kein Kontoauszug eingelesen": "No statement has been imported for {} in Zoho",
+    "Inzwischen ist ein anderer Kontoauszug der letzte. Bitte neu laden.": (
+        "Another statement is the last one by now. Please reload."
+    ),
+    "Zoho löscht die eingelesenen Bankumsätze, ohne Weg zurück. Die Datei der Bank bleibt.": (
+        "Zoho deletes the imported statement lines for good. The file of the bank stays."
+    ),
+    "Achtung: {} von {} sind nicht mehr offen. Was Zoho mit ihren Buchungen macht, ist nicht dokumentiert. "
+    "Besser vorher in 3.2 die Zuordnung lösen.": (
+        "Careful: {} of {} are no longer open. What Zoho does with their bookings is not documented. "
+        "Better undo the match in 3.2 first."
+    ),
+    "{} lässt sich nicht lesen. Bitte bei der Bank als CSV laden": (
+        "{} cannot be read. Please download it from the bank as CSV"
+    ),
+    "{} ist zu groß für einen Kontoauszug": "{} is too large for a statement",
+    "In {} stehen keine Umsätze. Bitte bei der Bank als CSV laden": (
+        "There are no statement lines in {}. Please download it from the bank as CSV"
+    ),
+    "In der Datei steht mit diesen Spalten kein Umsatz": "With these columns there is no statement line in the file",
+    "Die Datei wird gelesen und mit Zoho verglichen ...": "Reading the file and comparing it with Zoho ...",
+    "Welche Spalte enthält das Datum?": "Which column holds the date?",
+    "Welche Spalte enthält den Betrag, oder welche Eingang und Ausgang?": (
+        "Which column holds the amount, or which ones money in and out?"
+    ),
+    "Entweder Betrag oder Eingang und Ausgang, nicht beides": "Either the amount or money in and out, not both",
+    "Kein Betrag am {}: {}": "Not an amount on {}: {}",
+    "Die Beträge der Spalte lassen sich nicht lesen, zum Beispiel {}": (
+        "The amounts in the column cannot be read, for example {}"
+    ),
+    "Soll oder Haben? In der Spalte steht {}": "Debit or credit? The column says {}",
+    "nichts": "nothing",
+    "Spalte {}": "Column {}",
+    "Spalte {} ({})": "Column {} ({})",
+    "Spalten": "Columns",
+    "{}: Spalten": "{}: columns",
+    "(keine)": "(none)",
+    "Vorzeichen umkehren": "Turn the signs around",
+    "F2 übernimmt, F12 bricht ab": "F2 applies, F12 cancels",
+    "F7 ordnet die Spalten zu": "F7 assigns the columns",
+    "Andere Datei": "Other file",
+    "Alle an oder aus": "All on or off",
+    "In Zoho": "In Zoho",
+    "offen": "open",
+    "ausgeschlossen": "excluded",
+    "verbucht": "booked",
+    "X markiert, F2 oder Enter zeigt die Vorschau. Was Zoho schon hat, ist nicht markiert": (
+        "X marks, F2 or Enter shows the preview. What Zoho has already is not marked"
+    ),
+    "Markiert {} von {}   Eingang {}   Ausgang {}": "Marked {} of {}   In {}   Out {}",
+    "{} davon hat Zoho schon": "Zoho already has {} of them",
+    "Zoho hat noch keinen dieser Umsätze": "Zoho has none of these lines yet",
+    "Achtung: Tag und Monat sind in dieser Datei nicht eindeutig. Stimmt der Zeitraum?": (
+        "Careful: day and month can be read either way in this file. Is the period right?"
+    ),
+    "Ohne Datum oder Betrag übergangen: {}, zum Beispiel {}": "Skipped without a date or an amount: {}, for example {}",
+    "Es ist kein Umsatz markiert": "No statement line is marked",
+    "Achtung: Mindestens ein Umsatz liegt in der Zukunft, am {}.": (
+        "Careful: at least one line lies in the future, on {}."
+    ),
+    "{} dieser Umsätze stehen inzwischen in Zoho. Bitte neu laden.": (
+        "{} of these lines are in Zoho by now. Please reload."
+    ),
+    "Bankumsätze stehen in Zoho: {}": "statement lines are in Zoho: {}",
+    "In Zoho fehlen Bankumsätze: {} von {}": "statement lines missing in Zoho: {} of {}",
+    "Zoho hat Eingang und Ausgang vertauscht. Bitte den Kontoauszug zurücknehmen": (
+        "Zoho has mixed up money in and out. Please take the statement back"
+    ),
+    "Bankumsätze": "Statement lines",
+    "Eingänge": "Money in",
+    "Ausgänge": "Money out",
+    "Abstimmen": "Reconcile",
+    "Abstimmung": "reconciliation",
+    "Abstimmungen": "Reconciliations",
+    "Abstimmung zurücknehmen": "Take reconciliation back",
+    "Abstimmung ist zurückgenommen": "Reconciliation has been taken back",
+    "Abstimmung steht in Zoho": "Reconciliation is in Zoho",
+    "Die Abstimmung steht nicht in Zoho": "The reconciliation is not in Zoho",
+    "Die Abstimmung steht noch in Zoho": "The reconciliation is still in Zoho",
+    "{} ist in Zoho noch nie abgestimmt worden": "{} has never been reconciled in Zoho",
+    "Letzte zurücknehmen": "Take back last",
+    "F6 oder Enter stimmt den nächsten Zeitraum ab, F8 nimmt die letzte zurück": (
+        "F6 or Enter reconciles the next period, F8 takes the last one back"
+    ),
+    "Nächster Zeitraum ab {}   Anfangssaldo {} {}   {} noch nicht abgestimmt": (
+        "Next period from {}   Opening balance {} {}   {} not reconciled yet"
+    ),
+    "Das Konto ist bis heute abgestimmt": "The account is reconciled up to today",
+    "Anfangssaldo": "Opening balance",
+    "Endsaldo": "Closing balance",
+    "Anfangssaldo {}": "Opening balance {}",
+    "Saldo in Zoho am {}: {}": "Balance in Zoho on {}: {}",
+    "offen bis dahin: {}": "open until then: {}",
+    "Endsaldo laut Kontoauszug am letzten Tag des Zeitraums. F2 weiter, F12 bricht ab": (
+        "Closing balance of the statement on the last day of the period. F2 goes on, F12 cancels"
+    ),
+    "Endsaldo laut Kontoauszug, als Betrag, der geschuldet wird. F2 weiter, F12 bricht ab": (
+        "Closing balance of the statement, as the amount that is owed. F2 goes on, F12 cancels"
+    ),
+    "Zeitraum und Saldo": "Period and balance",
+    "X markiert, was auf dem Kontoauszug steht. F2 oder Enter zeigt die Vorschau, wenn es aufgeht": (
+        "X marks what is on the statement. F2 or Enter shows the preview once it adds up"
+    ),
+    "Der Vorschlag geht auf, F2 zeigt die Vorschau": "The suggestion adds up, F2 shows the preview",
+    "Noch nicht verbuchte Bankumsätze: {}, siehe 3.6. Erst danach geht es auf": (
+        "Statement lines not booked yet: {}, see 3.6. It only adds up after that"
+    ),
+    "Es geht noch nicht auf. X nimmt Buchungen hinzu oder heraus": (
+        "It does not add up yet. X takes bookings in or out"
+    ),
+    "Zeitraum {} bis {}   Anfangssaldo {}   Endsaldo {} {}": (
+        "Period {} to {}   Opening balance {}   Closing balance {} {}"
+    ),
+    "Markiert {} von {}   Eingang {}   Ausgang {}   {}": "Marked {} of {}   In {}   Out {}   {}",
+    "Es fehlen noch {}. Zoho stimmt nur ab, was aufgeht": "{} is still missing. Zoho only reconciles what adds up",
+    "Der Zeitraum endet in der Zukunft": "The period ends in the future",
+    "Der Zeitraum muss am {} beginnen, am Tag nach der letzten Abstimmung": (
+        "The period has to begin on {}, the day after the last reconciliation"
+    ),
+    "Dieses Konto führt Zoho nicht unter den Bankkonten": "Zoho does not list this account among the bank accounts",
+    "Zoho nennt den Endsaldo der letzten Abstimmung nicht": (
+        "Zoho does not say the closing balance of the last reconciliation"
+    ),
+    "Achtung: In Zoho liegt noch der Entwurf einer Abstimmung für dieses Konto.": (
+        "Careful: there is still a draft of a reconciliation for this account in Zoho."
+    ),
+    "Das ist die erste Abstimmung dieses Kontos, sie beginnt mit einem Saldo von null.": (
+        "This is the first reconciliation of this account, it begins with a balance of zero."
+    ),
+    "Achtung: Bis {} noch nicht verbuchte Bankumsätze: {}. Siehe 3.6.": (
+        "Careful: statement lines up to {} not booked yet: {}. See 3.6."
+    ),
+    "Buchungen bis {}, die offen bleiben: {}, zusammen {}. Sie kommen in einen späteren Zeitraum.": (
+        "Bookings up to {} that stay open: {}, together {}. They go into a later period."
+    ),
+    "Achtung: In Zoho beträgt der Saldo am {} {}. Das passt auch mit den offenen Buchungen nicht zu {}.": (
+        "Careful: the balance in Zoho on {} is {}. Even with the open bookings that does not fit {}."
+    ),
+    "Die Abstimmungen dieses Kontos haben sich in Zoho geändert. Bitte neu laden.": (
+        "The reconciliations of this account have changed in Zoho. Please reload."
+    ),
+    "Diese Buchung hat sich in Zoho geändert: {}. Bitte neu laden.": (
+        "This booking has changed in Zoho: {}. Please reload."
+    ),
+    "{} von {} fehlen": "{} of {} are missing",
+    "Die Buchungen bleiben, sie sind danach nur wieder offen für eine neue Abstimmung.": (
+        "The bookings stay, they are only open again for a new reconciliation."
+    ),
+    "abgelehnt, und trotzdem: {}": "refused, and yet: {}",
     # the main menu in a large window
     "Zu erledigen": "To do",
     "Überfällige Rechnungen": "Overdue invoices",
@@ -1836,7 +1992,9 @@ ENGLISH: dict[str, str] = {
 
 # words that are the same for one and for many in German
 MANY = {
+    "Abstimmungen": "reconciliations",
     "Artikel": "Items",
+    "Bankumsätze": "statement lines",
     "Benutzer": "Users",
     "Einträge": "entries",
     "Händler": "Merchants",

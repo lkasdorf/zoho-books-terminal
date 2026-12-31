@@ -71,20 +71,20 @@ def describe(line: dict) -> str:
 # --- what Zoho says about it -----------------------------------------------------
 
 
-def _rows(client: ZohoClient, account_id: str, status: str) -> Iterable[dict]:
+def rows_with(client: ZohoClient, account_id: str, status: str) -> Iterable[dict]:
     params = {"account_id": account_id, "filter_by": status, "sort_column": "date", "sort_order": "D"}
     return client.pages(PATH, PATH, params)
 
 
 def _find(client: ZohoClient, line: dict, status: str) -> dict | None:
-    rows = _rows(client, str(line["account_id"]), status)
+    rows = rows_with(client, str(line["account_id"]), status)
     return next((r for r in rows if str(r.get("transaction_id")) == str(line["transaction_id"])), None)
 
 
 def bookings_of(client: ZohoClient, account_id: str, number: str, day: str) -> list[dict]:
     """The bookings behind the line with this number. `day` is the date of the line or of one of them."""
     since, newer, found = (date.fromisoformat(day[:10]) - SPAN).isoformat(), False, []
-    for row in _rows(client, account_id, BOOKED):
+    for row in rows_with(client, account_id, BOOKED):
         if str(row.get("date"))[:10] >= since:
             newer = True
         elif newer:  # from here on they only get older

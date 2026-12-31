@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Added
 
+- Import a statement (3.7, or F9 on a bank account): reads the CSV file of the bank, finds its columns, dates and amounts, marks only the lines that Zoho does not have yet, and sends them with one preview. Afterwards the program checks that all have arrived. The last import of an account can be taken back.
+- Reconcile an account (3.8, or F9 on a bank account): compares the bookings with the closing balance of the bank statement, period by period, suggests the bookings that lead to it, and warns about statement lines and bookings that are still open. The last reconciliation can be taken back.
 - Reports of Zoho Expense (7.2) can be approved and rejected with F9. The preview lists the expenses, names those without a receipt and says when Zoho is waiting for somebody else. Rejecting asks for the reason.
 - Code `E` or F9 reimburses an approved report: with the day, the account the money came from, a reference and a note. The preview points out if the same amount has already left this account. F9 on a reimbursed report undoes it.
 - Settings (8.8): the folder in which the list of files starts when you attach a receipt, for all companies or for each one, the folder for exports, the language and the view of the main menu. Folders are chosen from a list or typed, and nobody has to edit `config.toml` for them.
@@ -16,7 +18,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Changed
 
-- The main menu needs one row more for the new entry: the work beside it shows from about 180 by 45 characters, the second view from about 200 by 77.
+- The main menu needs three rows more for the new entries: the work beside it shows from about 180 by 47 characters, the second view from about 200 by 79.
 
 ## [0.10.0] - 2026-12-31
 
