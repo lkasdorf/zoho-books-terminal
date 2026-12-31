@@ -882,7 +882,10 @@ def books(company: str, today: date) -> dict[str, list[dict]]:
 
 
 def expense(today: date) -> dict[str, list[dict]]:
-    """Zoho Expense: one reimbursed report, an own draft for the running month, and two expenses in no report."""
+    """Zoho Expense: one reimbursed report, an own draft for the running month, and two expenses in no report.
+
+    Two reports of colleagues come with it: one waits for approval, the other one for its money.
+    """
     first = today.replace(day=1)
     before = first - timedelta(days=1)
     next_month = (first + timedelta(days=32)).replace(day=1)
@@ -903,15 +906,47 @@ def expense(today: date) -> dict[str, list[dict]]:
             "start_date": first.isoformat(),
             "end_date": (next_month - timedelta(days=1)).isoformat(),
         },
+        {
+            "report_id": "R3",
+            "report_number": "ER-00003",
+            "report_name": f"Kundenbesuche {before:%m/%Y}",
+            "status": "submitted",
+            "start_date": before.replace(day=1).isoformat(),
+            "end_date": before.isoformat(),
+            "submitted_by": "U3",
+            "submitter_name": "Max Muster",
+            "submitter_email": "max@terminal.example",
+            "submitted_date": before.isoformat(),
+            "approver_id": "U1",
+            "approver_name": "Demo Nutzer",
+        },
+        {
+            "report_id": "R4",
+            "report_number": "ER-00004",
+            "report_name": f"Messe {before:%m/%Y}",
+            "status": "approved",
+            "start_date": before.replace(day=1).isoformat(),
+            "end_date": before.isoformat(),
+            "submitted_by": "U4",
+            "submitter_name": "Frieda Freigabe",
+            "submitter_email": "frieda@terminal.example",
+            "submitted_date": before.isoformat(),
+            "approver_id": "U1",
+            "approver_name": "Demo Nutzer",
+        },
     ]
     for r in reports:
-        r.update(
-            submitter_name="Demo Nutzer",
-            submitter_email="demo@terminal.example",
-            currency_code="TZS",
-            currency_id="C-TZS",
-            last_modified_time=STAMP,
-        )
+        usual = {
+            "submitted_by": "U1",
+            "submitter_name": "Demo Nutzer",
+            "submitter_email": "demo@terminal.example",
+            "approver_id": "",
+            "approver_name": "",
+            "currency_code": "TZS",
+            "currency_id": "C-TZS",
+            "last_modified_time": STAMP,
+        }
+        r.update({**usual, **r})
     merchants = [
         {"merchant_id": f"M{i}", "merchant_name": n, "status": "active"}
         for i, n in enumerate(("Taxi Pwani", "Hotel Seeblick", "Café Mwezi", "Papierladen am Markt"), 1)
@@ -950,6 +985,28 @@ def expense(today: date) -> dict[str, list[dict]]:
                         "description": "Auslage",
                     }
                 ],
+            }
+        )
+    for reference, report_id, who, amount, receipt in (
+        ("M-1", "R3", "Max Muster", 45000.0, True),
+        ("M-2", "R3", "Max Muster", 18000.0, False),
+        ("F-1", "R4", "Frieda Freigabe", 95000.0, True),
+        ("F-2", "R4", "Frieda Freigabe", 22500.0, True),
+    ):
+        expenses.append(
+            {
+                "date": before.replace(day=12 if reference.endswith("1") else 14).isoformat(),
+                "merchant_id": "M2" if amount > 40000 else "M1",
+                "report_id": report_id,
+                "created_by_name": who,
+                "payment_mode": "Cash",
+                "currency_id": "C-TZS",
+                "is_reimbursable": True,
+                "is_inclusive_tax": True,
+                "reference_number": reference,
+                "description": "",
+                "documents": _files(f"{reference}.pdf") if receipt else [],
+                "line_items": [{"category_id": "A2020", "amount": amount, "tax_id": "", "description": "Auslage"}],
             }
         )
     users = [

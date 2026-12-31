@@ -22,6 +22,9 @@ It copies what is known about the real one:
 - an expense in Zoho Expense changes only in the fields that are sent, and not at all once its report is submitted
 - a report takes and gives back expenses by a text with their numbers, is submitted only with expenses in it and only
   as a draft or taken back, is deleted only as a draft or rejected, and all of that is answered with a message only
+- a report is approved or rejected only while it is submitted, and only by the person it waits for; a second one can
+  come after that; it is reimbursed only once it is approved, from an account that has to be named, and it then names
+  the day and the sum but not the account
 - a line of the bank that is not booked yet is missing from the list with all movements
 - requests about such a line are answered with a message only; its number then stands in the bookings behind it
 - uncategorize wants the number of the line, and it deletes the booking that was made from the line
@@ -46,6 +49,9 @@ For recurring ones it is a guess that their records name the status, how often t
 the account it is paid from, and what Zoho says to a second one of the same name. Nothing is ever created here.
 For reports it is a guess that a change without their expenses empties them, that Zoho picks the usual approver if none
 is named, that an expense cannot be moved straight from one report to another, and what counts as a violation.
+The same goes for the wording when somebody else approves, for a sum other than the whole one being refused, and for
+what the books make of a reimbursement: here a payment from the account against what is owed to employees, which is
+gone when it is cancelled. The books do not know the expenses behind it.
 That invoiced hours can be neither changed nor deleted is a guess, and so is what Zoho says then. The same goes for
 a draft that already takes its hours, for what Zoho refuses among them, and for hours that are open again once their
 invoice drops them, is voided or is deleted.
@@ -1873,11 +1879,58 @@ class Books:
             if status != "submitted":
                 raise Refusal(400, 3016, "Only a submitted report can be recalled.")
             report["status"], said = "recalled", "The report has been recalled."
+        elif action in ("approve", "reject"):
+            if status != "submitted":
+                raise Refusal(400, 3017, f"This report is {status}. Only a submitted one can be approved or rejected.")
+            users = self.table("expense", "users")
+            if not users.get(report["approver_id"], {}).get("is_current_user"):
+                raise Refusal(400, 3018, "You are not the approver of this report.")
+            following = report.pop("next_approver_id", "") if action == "approve" else ""
+            if following:
+                report.update(approver_id=following, approver_name=users[following]["name"], next_approver_name="")
+            else:
+                report["status"] = "approved" if action == "approve" else "rejected"
+            self.mails.append({"report_id": report["report_id"], "to": report["submitter_email"], **body})
+            said = f"The report has been {'approved' if action == 'approve' else 'rejected'}."
+        elif action == "reimburse/cancel":
+            if status != "reimbursed":
+                raise Refusal(400, 3021, "This report is not reimbursed.")
+            for row in report.pop("reimbursements", []):
+                self._let_go(row["employee_reimbursement_id"])
+            report["status"], said = "approved", "The reimbursement has been cancelled."
         else:
             raise Refusal(404, 5, "Invalid URL Passed")
         self._put_into(report, self.in_report(report["report_id"]))
         report["last_modified_time"] = self._stamp()
         return said
+
+    def reimburse(self, report: dict, body: dict) -> dict:
+        """Note that the person has got the money back, and book it."""
+        if report["status"] != "approved":
+            raise Refusal(400, 3019, f"This report is {report['status']}. Only an approved one can be reimbursed.")
+        self._must(body, "account_id")
+        self._known("chartofaccounts", body["account_id"], "Account")
+        due = round(sum(e["total"] for e in self.in_report(report["report_id"]) if e["is_reimbursable"]), 2)
+        amount = round(_num(body.get("amount", due)), 2)
+        if amount <= 0 or amount != due:
+            raise Refusal(400, 3020, "The amount is not the one to be reimbursed.")
+        self.next_id += 1
+        row = {
+            "employee_reimbursement_id": str(self.next_id),
+            "date": body.get("date") or self.today.isoformat(),
+            "amount": amount,
+            "bcy_amount": round(amount * (_num(body.get("exchange_rate")) or 1.0), 2),
+            "exchange_rate": _num(body.get("exchange_rate")) or 1.0,
+            "entity_type": "expense_report",
+            "currency_id": report["currency_id"],
+            "currency_code": report["currency_code"],
+            "reference_number": body.get("reference_number", ""),
+            "notes": body.get("notes", ""),
+            "account_id": body["account_id"],
+        }
+        report.update(status="reimbursed", reimbursements=[row], last_modified_time=self._stamp())
+        self._put_into(report, self.in_report(report["report_id"]))
+        return report
 
     # --- the ledger behind the reports ---
 
@@ -2008,6 +2061,11 @@ class Books:
                     (r["account_id"], -_num(r.get("bank_charges"))),
                 ],
             )
+        for report in self.table("expense", "expensereports").values():
+            for r in report.get("reimbursements") or []:
+                if account := r.get("account_id"):
+                    parts = [("A3010", r["amount"]), (account, -r["amount"])]
+                    post(r, r["date"], "employee_reimbursement", "", report["submitter_name"], parts)
         for r in self.table("books", "banktransactions").values():
             post(
                 r,
@@ -2424,6 +2482,9 @@ class _Handler(BaseHTTPRequestHandler):
         if module.path == "expensereports" and action == "validate" and self.command == "GET":
             found = books.violations(record_id)
             return 200, {**ok, "is_valid": not found, "violations": found}, ""
+        if module.path == "expensereports" and action == "reimburse" and self.command == "POST":
+            books.reimburse(record, body or {})
+            return 200, {**ok, "expense_report_reimbursed": self._detail(books, module, record)}, ""
         if module.path == "expensereports" and self.command == "POST":
             return 200, {**ok, "message": books.handle_report(record, action, body or {})}, ""
         if module.path == "invoices" and action == "email":
@@ -2655,7 +2716,11 @@ class _Handler(BaseHTTPRequestHandler):
             rows = books.in_report(record["report_id"])
             total = round(sum(e["total"] for e in rows), 2)
             back = round(sum(e["total"] for e in rows if e["is_reimbursable"]), 2)
-            return {**record, "expenses": rows, "total": total, "reimbursable_total": back}
+            left = back if record["status"] == "approved" else 0.0
+            sums = {"total": total, "reimbursable_total": back, "amount_to_be_reimbursed": left}
+            hidden = ("account_id", "exchange_rate", "reference_number")  # not documented there
+            paid = [{k: v for k, v in r.items() if k not in hidden} for r in record.get("reimbursements") or []]
+            return {**record, "expenses": rows, "reimbursements": paid, **sums}
         if module.path == "vendorpayments":
             number = books.booked.get((record["paid_through_account_id"], record["payment_id"]), "")
             return {**record, "imported_transactions": books.imported(number)}
@@ -2746,7 +2811,9 @@ class _Handler(BaseHTTPRequestHandler):
     def _list(self, books: Books, module, params: dict) -> dict:
         rows = list(books.table(module.product, module.path).values())
         if module.path == "expensereports":
-            rows = [{k: v for k, v in self._detail(books, module, r).items() if k != "expenses"} for r in rows]
+            rows = [self._detail(books, module, r) for r in rows]
+            for name in ("expenses", "reimbursements", "amount_to_be_reimbursed"):
+                rows = [{k: v for k, v in r.items() if k != name} for r in rows]
         if module.path == "contacts":
             rows = [self._detail(books, module, r) for r in rows]
         for key in ("contact_type", "vendor_id", "customer_id", "report_id", "status"):
@@ -2763,6 +2830,9 @@ class _Handler(BaseHTTPRequestHandler):
         if params.get("name_contains"):
             rows = [r for r in rows if params["name_contains"].lower() in r["name"].lower()]
         wanted = params.get("filter_by", "")
+        if wanted.startswith("Type.Approval,"):  # what waits for the person who asks
+            me = next(u["user_id"] for u in books.table("expense", "users").values() if u["is_current_user"])
+            rows, wanted = [r for r in rows if r.get("approver_id") == me], wanted.partition(",")[2]
         if module.path == "chartofaccounts" and wanted not in ("", "AccountType.All"):
             kind = wanted.split(".")[1].lower()
             rows = [

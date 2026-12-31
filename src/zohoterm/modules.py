@@ -495,9 +495,13 @@ MODULES: dict[str, Module] = {m.key: m for m in (
            sections=(Section("expenses", "Auslagen", (
                _c("date", "Datum", 10, "date"), _c("merchant_name", "Händler", 26), _c("category_name", "Kategorie", 26),
                _c("payment_mode", "Zahlart", 14), _c("is_reimbursable", "Erstattungsfähig", 16),
-               _c("total", "Betrag", 16, "amount"))),),
+               _c("total", "Betrag", 16, "amount"))),
+                     Section("reimbursements", "Erstattet", (
+                         _c("date", "Datum", 10, "date"), _c("currency_code", "Whg", 4), _c("amount", "Betrag", 16, "amount"),
+                         _c("notes", "Notiz", 50)))),
            product="expense",
-           filters=_status("All", "Draft", "Submitted", "TakenBack", "Approved", "Rejected", "Reimbursed"),
+           filters=(*_status("All", "Draft", "Submitted", "TakenBack", "Approved", "Rejected", "Reimbursed"),
+                    ("Von mir zu genehmigen", {"filter_by": "Type.Approval,Status.Submitted"})),
            sorts=(("start_date", "Beginn"), ("report_number", "Nummer"), ("total", "Gesamt")), order=("start_date", "D"),
            form="ze_report", deletable=True, actions=(
                StatusAction("takeback", "Zurückholen", "takeback", {"status": "recalled"}, ("submitted",),

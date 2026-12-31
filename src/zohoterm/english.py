@@ -921,7 +921,8 @@ ENGLISH: dict[str, str] = {
     "Erstattung löschen": "Delete refund",
     "Welche Erstattung ändern?": "Which refund should be edited?",
     "Welche Erstattung löschen?": "Which refund should be deleted?",
-    "Erstatten lassen sich nur offene Gutschriften": "Only open credits can be refunded",
+    "Erstatten lassen sich nur offene Gutschriften und genehmigte Expense-Berichte": "Only open credits can be "
+    "refunded and only approved expense reports reimbursed",
     "Von dieser Gutschrift ist nichts erstattet": "Nothing of this credit is refunded",
     "Die Erstattungen ließen sich nicht laden: {}": "The refunds could not be loaded: {}",
     "{} {} erstatten": "Refund: {} {}",
@@ -1448,6 +1449,57 @@ ENGLISH: dict[str, str] = {
     "Laut Zoho verstößt der Bericht gegen die Richtlinie, einen Grund nennt es nicht.": "Zoho says that the report "
     "violates the policy, but gives no reason.",
     "andere Person als gewählt": "not the person chosen",
+    # approved, rejected and paid back
+    "Genehmigen": "Approve",
+    "Expense-Bericht genehmigen": "Approve expense report",
+    "Zurückweisen": "Reject",
+    "{} zurückweisen": "Reject {}",
+    "Expense-Bericht zurückweisen": "Reject expense report",
+    "Grund": "Reason",
+    "steht am Bericht, für die Person, die ihn eingereicht hat": "shown on the report, for its submitter",
+    "Von mir zu genehmigen": "Waiting for my approval",
+    "Der Bericht ist {}. Das geht nur, solange er eingereicht ist": "The report is {}. This works only while it is "
+    "submitted",
+    "Vorgesehen ist {}, angemeldet ist {}. Zoho kann ablehnen.": "The approver is {}, signed in is {}. Zoho may "
+    "refuse it.",
+    "Das ist ein eigener Bericht. Ob Zoho das zulässt, ist nicht dokumentiert.": "This is your own report. Whether "
+    "Zoho allows that is not documented.",
+    "Laut Zoho verstößt der Bericht gegen die Richtlinie der Firma.": "Zoho says that the report violates the policy "
+    "of the company.",
+    "Ohne Beleg: {}": "Without a receipt: {}",
+    "Danach geht der Bericht weiter an {}.": "After that the report goes on to {}.",
+    "Zoho benachrichtigt die Person, die den Bericht eingereicht hat.": "Zoho notifies the submitter.",
+    "Der Bericht geht zurück an die Person, die ihn eingereicht hat. Zoho benachrichtigt sie.": "The report goes back "
+    "to the submitter. Zoho notifies them.",
+    "Auslagen erstatten": "Reimburse",
+    "{} erstatten": "Reimburse {}",
+    "Expense-Bericht erstatten": "Reimburse expense report",
+    "Basiswährung je Einheit": "base currency per unit",
+    "Der Bericht ist {}. Erstatten lässt sich nur ein genehmigter": "The report is {}. Only an approved one can be "
+    "reimbursed",
+    "An diesem Bericht steht schon eine Erstattung. Bitte in Zoho selbst nachsehen": "This report already names a "
+    "reimbursement. Please check in Zoho itself",
+    "Mit diesem Bericht ist ein Vorschuss verrechnet. Wie viel noch zu zahlen ist, bitte in Zoho klären": "An advance "
+    "is applied to this report. Please check in Zoho how much is left to pay",
+    "In diesem Bericht ist nichts zu erstatten": "There is nothing to reimburse in this report",
+    "Das Konto läuft in {}, der Bericht in {}. Was Zoho dann bucht, ist nicht dokumentiert": "The account is in {}, "
+    "the report in {}. What Zoho books then is not documented",
+    "Zoho nennt als noch zu erstatten {} {}. Bitte vorher klären, warum.": "Zoho says that {} {} is still to be "
+    "reimbursed. Please find out why first.",
+    "Das Programm überweist nichts. Es hält nur fest, dass das Geld gezahlt ist.": "This program transfers no money. "
+    "It only records that it has been paid.",
+    "Sind Expense und Books verbunden, steht die Erstattung danach auch in Books auf diesem Konto. Den Umsatz der Bank "
+    "dann in 3.6 zuordnen, nicht neu buchen.": "If Expense and Books are connected, the reimbursement is then also in "
+    "Books on this account. Match the line of the bank to it in 3.6, do not book it again.",
+    "Erstattung zurücknehmen": "Undo the reimbursement",
+    "Expense-Bericht: Erstattung zurücknehmen": "Expense report: undo the reimbursement",
+    "Der Bericht ist {}, nicht erstattet": "The report is {}, not reimbursed",
+    "noch da: {}": "still there: {}",
+    "Der Bericht ist danach wieder genehmigt und lässt sich neu erstatten.": "The report is approved again after that "
+    "and can be reimbursed anew.",
+    "Was dabei aus einem zugeordneten Bankumsatz in Books wird, ist nicht dokumentiert. Bitte danach in 3.6 "
+    "nachsehen.": "What becomes of a matched line of the bank in Books is not documented. Please check in 3.6 after "
+    "that.",
     # the timesheet
     "Zeiterfassung": "Timesheet",
     "Zeiterfassung KW {}": "Timesheet week {}",
