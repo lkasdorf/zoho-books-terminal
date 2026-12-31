@@ -258,6 +258,30 @@ BOOKING = {
 
 # how often something comes back: with a number in front, every 3 months
 CYCLE = {"days": "Tage", "weeks": "Wochen", "months": "Monate", "years": "Jahre"}
+# what the customer of a project pays for, and what its hours or its costs are held against
+BILLING = {
+    "fixed_cost_for_project": "Festpreis",
+    "based_on_project_hours": "Stundensatz des Projekts",
+    "based_on_task_hours": "Stundensatz je Aufgabe",
+    "based_on_staff_hours": "Stundensatz je Mitarbeiter",
+}
+BUDGET = {
+    "total_project_cost": "Betrag für das Projekt",
+    "total_project_hours": "Stunden für das Projekt",
+    "hours_per_task": "Stunden je Aufgabe",
+    "hours_per_staff": "Stunden je Mitarbeiter",
+}
+# what an item is, and what it is there for
+PRODUCT = {"goods": "Ware", "service": "Dienstleistung", "digital_service": "Digitale Dienstleistung"}
+ITEM_USE = {"sales": "Verkauf", "purchases": "Einkauf", "sales_and_purchases": "Verkauf und Einkauf"}
+WORDS = {
+    "booking": BOOKING,
+    "cycle": CYCLE,
+    "billing": BILLING,
+    "budget": BUDGET,
+    "product": PRODUCT,
+    "item_use": {**ITEM_USE, "inventory": "Lagerartikel"},
+}
 
 
 NUMBERS = ("amount", "whole", "rate", "number")  # kinds that stand right
@@ -279,10 +303,8 @@ def show(value, kind: str = "text") -> str:
     if kind == "status":
         text = str(value or "")
         return text.lower().replace("_", " ") if language() == "en" else STATUS.get(text.lower(), text)
-    if kind == "booking":
-        return t(BOOKING.get(str(value or "").lower(), str(value or "")))
-    if kind == "cycle":
-        return t(CYCLE.get(str(value or "").lower(), str(value or "")))
+    if kind in WORDS:
+        return t(WORDS[kind].get(str(value or "").lower(), str(value or "")))
     if isinstance(value, bool):
         return t("ja") if value else t("nein")
     if value is None:

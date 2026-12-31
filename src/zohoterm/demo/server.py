@@ -33,6 +33,10 @@ It copies what is known about the real one:
   leaves out their tasks
 - an invoice names the hours it bills in time_entry_ids of its lines, and those then say "invoiced" and name it
 - a recurring expense has its one line as "line_item", a time behind its days, and a blank for a day it does not have
+- an item needs a name and a price, also one that is only bought, which in turn needs an account for that
+- the record of an item or a project lacks last_modified_time, and that of a project the people who work on it: they
+  stand in a list below it, as the tasks do as well, and only that of the people names rates and budgets
+- a project needs a name, a customer, a way of billing and somebody who works on it
 What Zoho does with a credit that is already set off when it is deleted or voided is a guess, and so are
 the choice of bookings it suggests for a line and what it says when they do not add up. The same goes for a
 booking that has a line behind it and is changed: here the line stays with it. That a credit with a refund
@@ -44,6 +48,10 @@ is named, that an expense cannot be moved straight from one report to another, a
 That invoiced hours can be neither changed nor deleted is a guess, and so is what Zoho says then. The same goes for
 a draft that already takes its hours, for what Zoho refuses among them, and for hours that are open again once their
 invoice drops them, is voided or is deleted.
+For items and projects it is a guess that the record names what an item is for, its accounts and what it costs, that a
+name is taken only once, that a changed project loses the tasks and people it is not sent with, that a task with its
+number is the same one as before, that a budget of hours comes back as it was sent, and that neither a project nor a
+task can be deleted once somebody has worked on it.
 Faults can be switched on for the tests, see Fault.
 """
 
@@ -135,6 +143,7 @@ DETAIL_ONLY = (
     "custom_fields",
     "bank_accounts",
     "tasks",
+    "users",
     "terms",
     "bills",
     "bills_credited",
@@ -157,6 +166,8 @@ UNNAMED = ("sub_total", "tax_total", "is_inclusive_tax", "is_emailed", "last_mod
 SALES = "A4000"  # for the lines of an invoice or a credit note that name no account
 CUSTOM = {"CF1": "Control Number"}  # custom fields of an expense in Zoho Expense
 HOURS = "projects/timeentries"  # the only records below another list, and not a list of the menu
+BILLED = ("fixed_cost_for_project", "based_on_project_hours", "based_on_staff_hours", "based_on_task_hours")
+BUDGETS = ("total_project_cost", "total_project_hours", "hours_per_task", "hours_per_staff")
 # numbers that Zoho counts by itself here, so that one of its own has to be announced
 COUNTED = {
     "invoices": "Invoice",
@@ -572,6 +583,10 @@ class Books:
             self._release(path, record)
         if path == "invoices":
             self._bill_hours([], record_id)
+        if path == "items" and self._sells(record_id):
+            raise Refusal(400, 2006, "Items which are a part of other transactions cannot be deleted.")
+        if path == "projects" and self.worked("project_id", record_id):
+            raise Refusal(400, 15004, "Time entries are recorded for this project. It cannot be deleted.")
         if path == "expensereports":
             if record["status"] not in ("draft", "rejected"):
                 raise Refusal(400, 3011, f"This report is {record['status']}. It cannot be deleted.")
@@ -911,10 +926,12 @@ class Books:
             "banktransactions": self._transfer,
             **dict.fromkeys(RECURRING, self._recurring),
             HOURS: self._hours,
+            "items": self._item,
+            "projects": self._project,
         }.get(path)
         if maker is None:
             raise Refusal(400, 5, "Invalid URL Passed")
-        if path == HOURS:
+        if path in (HOURS, "items", "projects"):
             return maker(body, old)
         currency = body.get("currency_id") or f"C-{self.base}"
         self._known("settings/currencies", currency, "Currency")
@@ -1346,6 +1363,145 @@ class Books:
         else:
             body.update(account_id=account, account_name=self._name("chartofaccounts", account, "account_name"))
         return body
+
+    # --- items, projects and what belongs to them ---
+
+    def _short(self, body: dict, **limits: int) -> None:
+        for key, most in limits.items():
+            if len(str(body.get(key) or "")) > most:
+                raise Refusal(400, 15, f"Please ensure that the {key} has less than {most} characters.")
+
+    def _only(self, path: str, key: str, value, old: dict | None) -> None:
+        """Nobody else may have this name."""
+        if value and any(row is not old and row.get(key) == value for row in self.table("books", path).values()):
+            raise Refusal(400, 1001, f"'{value}' already exists.")
+
+    def _sells(self, item_id: str) -> bool:
+        paths = ("invoices", "estimates", "creditnotes", "recurringinvoices")
+        records = [record for path in paths for record in self.table("books", path).values()]
+        return any(line.get("item_id") == item_id for record in records for line in record.get("line_items") or [])
+
+    def _item(self, body: dict, old: dict | None) -> dict:
+        self._must(body, "name", "rate")
+        self._short(body, name=100, description=2000)
+        self._only("items", "name", body["name"], old)
+        self._only("items", "sku", body.get("sku"), old)
+        use = body.get("item_type") or "sales"
+        if use not in ("sales", "purchases", "sales_and_purchases"):
+            raise Refusal(400, 4, "Invalid value passed for item_type")
+        if use != "sales":
+            self._must(body, "purchase_account_id")
+        for key in ("account_id", "purchase_account_id"):
+            self._known("chartofaccounts", body.get(key), "Account")
+        self._known("contacts", body.get("vendor_id"), "Vendor")
+        self._known("settings/taxes", body.get("tax_id"), "Tax")
+        account = body.get("account_id") or (SALES if use != "purchases" else "")
+        texts = ("sku", "unit", "description", "purchase_description", "purchase_account_id", "vendor_id", "tax_id")
+        return {
+            "name": body["name"],
+            "rate": _num(body["rate"]),
+            "status": (old or {}).get("status", "active"),
+            "product_type": body.get("product_type") or "goods",
+            "item_type": use,
+            **{key: body.get(key) or "" for key in (*texts, "hsn_or_sac")},
+            "purchase_rate": _num(body.get("purchase_rate")),
+            "account_id": account,
+            "account_name": self._name("chartofaccounts", account, "account_name"),
+            "purchase_account_name": self._name("chartofaccounts", body.get("purchase_account_id"), "account_name"),
+            "vendor_name": self._name("contacts", body.get("vendor_id"), "contact_name"),
+            "tax_name": self._name("settings/taxes", body.get("tax_id"), "tax_name"),
+        }
+
+    def _project(self, body: dict, old: dict | None) -> dict:
+        self._must(body, "project_name", "customer_id", "billing_type", "user_id")
+        self._short(body, project_name=100, description=500)
+        self._only("projects", "project_name", body["project_name"], old)
+        self._known("contacts", body["customer_id"], "Customer")
+        if body["billing_type"] not in BILLED:
+            raise Refusal(400, 4, "Invalid value passed for billing_type")
+        if body.get("budget_type") and body["budget_type"] not in BUDGETS:
+            raise Refusal(400, 4, "Invalid value passed for budget_type")
+        customer = self.table("books", "contacts")[body["customer_id"]]
+        people = list(body.get("users") or [])
+        if all(row["user_id"] != body["user_id"] for row in people):
+            people.append({"user_id": body["user_id"]})
+        for row in people:
+            self._known("users", row["user_id"], "User")
+        tasks: list[dict] = []
+        for row in body.get("tasks") or []:
+            tasks.append(self.task(row, tasks, old))
+        return {
+            "project_name": body["project_name"],
+            "customer_id": body["customer_id"],
+            "customer_name": customer["contact_name"],
+            "currency_code": customer["currency_code"],
+            "description": body.get("description") or "",
+            "status": (old or {}).get("status", "active"),
+            "billing_type": body["billing_type"],
+            "rate": _num(body.get("rate")),
+            "budget_type": body.get("budget_type") or "",
+            "budget_amount": _num(body.get("budget_amount")),
+            "budget_hours": str(body.get("budget_hours") or ""),
+            "tasks": tasks,
+            "users": [
+                {
+                    "user_id": row["user_id"],
+                    "rate": _num(row.get("rate")),
+                    "budget_hours": str(row.get("budget_hours") or ""),
+                    "cost_rate": _num(row.get("cost_rate")),
+                }
+                for row in people
+            ],
+            **({"total_hours": old["total_hours"]} if "total_hours" in (old or {}) else {}),
+        }
+
+    def task(self, body: dict, others: list[dict], project: dict | None = None) -> dict:
+        """A task as it is stored. With its number it is one that the project has already."""
+        self._must(body, "task_name")
+        self._short(body, task_name=100, description=500)
+        if any(row["task_name"] == body["task_name"] for row in others):
+            raise Refusal(400, 15005, f"The task '{body['task_name']}' already exists.")
+        was: dict = {}
+        if number := body.get("task_id"):
+            was = next((row for row in (project or {}).get("tasks") or [] if row["task_id"] == number), {})
+            if not was:
+                raise Refusal(400, 1002, "Task does not exist.")
+        else:
+            self.next_id += 1
+            number = str(self.next_id)
+        return {
+            "task_id": number,
+            "task_name": body["task_name"],
+            "description": body.get("description") or "",
+            "rate": _num(body.get("rate")),
+            "budget_hours": str(body.get("budget_hours") or ""),
+            "status": was.get("status", "active"),
+            "is_billable": bool(body.get("is_billable", True)),
+        }
+
+    def worked(self, key: str, number: str, **more: str) -> dict[str, str]:
+        """The hours on a project, a task or by a person; empty without any."""
+        rows = [
+            entry
+            for entry in self.table("books", HOURS).values()
+            if entry[key] == number and all(entry[k] == v for k, v in more.items())
+        ]
+
+        def spent(*entries: dict) -> str:
+            minutes = sum(int(h) * 60 + int(m) for h, m in (entry["log_time"].split(":") for entry in entries))
+            return f"{minutes // 60:02}:{minutes % 60:02}"
+
+        billed = [entry for entry in rows if entry["billed_status"] == "invoiced"]
+        free = [entry for entry in rows if not entry["is_billable"]]
+        waiting = [entry for entry in rows if entry not in billed and entry not in free]
+        if not rows:
+            return {}
+        return {
+            "total_hours": spent(*rows),
+            "billed_hours": spent(*billed),
+            "un_billed_hours": spent(*waiting),
+            "non_billable_hours": spent(*free),
+        }
 
     def _hours(self, body: dict, old: dict | None) -> dict:
         """One entry of the timesheet."""
@@ -2125,6 +2281,8 @@ class _Handler(BaseHTTPRequestHandler):
                 return 200, {**ok, "data": [books.credit_draft(record)]}, ""
             books.send_credit(record, body or {})
             return 200, {**ok, "message": "Your credit note has been sent."}, ""
+        if module.path == "projects" and action.split("/")[0] in ("tasks", "users"):
+            return self._below_project(books, record, action.split("/"), params, body or {}, ok)
         if module.path in OFFSETS and action.split("/")[0] == OFFSETS[module.path].doc + "s":
             return self._offsets(books, module.path, record, action.partition("/")[2], body or {}, ok)
         if module.path in REFUNDS and action.split("/")[0] == "refunds":
@@ -2223,6 +2381,54 @@ class _Handler(BaseHTTPRequestHandler):
             return 200, {**ok, "message": "Your timesheet entry has been deleted."}, ""
         return 200, {**ok, "time_entry": shown(entry)}, ""
 
+    def _below_project(
+        self, books: Books, project: dict, path: list[str], params: dict, body: dict, ok: dict
+    ) -> tuple[int, object, str]:
+        """The tasks of a project and the people who work on it."""
+        about = {key: project[key] for key in ("project_id", "project_name")}
+        if path == ["users"] and self.command == "GET":
+            rows = []
+            for row in project.get("users") or []:
+                user = books.record("books", "users", row["user_id"])
+                known = {"user_name": user["name"], **{key: user[key] for key in ("email", "user_role", "status")}}
+                hours = books.worked("project_id", project["project_id"], user_id=row["user_id"])
+                rows.append({**row, **known, "is_current_user": user["is_current_user"], **hours})
+            return 200, {**ok, **self._page(rows, "users", params)}, ""
+        if path[0] != "tasks" or len(path) > 2:
+            raise Refusal(405, 5, "Method not allowed")
+        tasks = project.setdefault("tasks", [])
+        if len(path) == 1 and self.command == "GET":
+            rows = [
+                {
+                    **about,
+                    "task_id": row["task_id"],
+                    "task_name": row["task_name"],
+                    **books.worked("task_id", row["task_id"]),
+                }
+                for row in tasks
+            ]
+            return 200, {**ok, **self._page(rows, "tasks", params)}, ""
+
+        def shown(row: dict) -> dict:
+            return {**about, **{key: value for key, value in row.items() if key != "budget_hours"}}
+
+        if len(path) == 1 and self.command == "POST":
+            body.pop("task_id", None)
+            tasks.append(books.task(body, tasks))
+            return 201, {**ok, "message": "The task has been added.", "task": shown(tasks[-1])}, ""
+        task = next((row for row in tasks if row["task_id"] == path[-1]), None)
+        if task is None:
+            raise Refusal(404, 1002, "Resource does not exist.")
+        if self.command == "PUT":
+            others = [row for row in tasks if row is not task]
+            tasks[tasks.index(task)] = task = books.task({**body, "task_id": path[1]}, others, project)
+        if self.command == "DELETE":
+            if books.worked("task_id", task["task_id"]):
+                raise Refusal(400, 15006, "Time entries are recorded for this task. It cannot be deleted.")
+            tasks.remove(task)
+            return 200, {**ok, "message": "The project task has been deleted successfully."}, ""
+        return 200, {**ok, "task": shown(task)}, ""
+
     @staticmethod
     def _own_number(module, params: dict, body: dict, old: dict | None) -> None:
         """Zoho counts some documents by itself here, so a number of one's own has to be announced."""
@@ -2293,6 +2499,13 @@ class _Handler(BaseHTTPRequestHandler):
         if module.path in RECURRING:
             named = {k: v for k, v in record.items() if k not in RECURRING[module.path][1]}
             return _spelled(named, record["line_items"][0]) if module.path == "recurringexpenses" else named
+        if module.path == "items":
+            return {k: v for k, v in record.items() if k not in ("last_modified_time", "documents")}
+        if module.path == "projects":
+            named = {k: v for k, v in record.items() if k not in ("last_modified_time", "documents", "users")}
+            tasks = [{**row, **books.worked("task_id", row["task_id"])} for row in record.get("tasks") or []]
+            hours = books.worked("project_id", record["project_id"]) or {"total_hours": "00:00"}
+            return {**hours, **named, "tasks": tasks}
         if module.path == "vendorcredits":
             refunds = books.refunds(module.path, record)
             total = round(sum(r["amount"] for r in refunds), 2)
@@ -2377,6 +2590,8 @@ class _Handler(BaseHTTPRequestHandler):
             ]
         if params.get("contact_name_contains"):
             rows = [r for r in rows if params["contact_name_contains"].lower() in r["contact_name"].lower()]
+        if params.get("name_contains"):
+            rows = [r for r in rows if params["name_contains"].lower() in r["name"].lower()]
         wanted = params.get("filter_by", "")
         if module.path == "chartofaccounts" and wanted not in ("", "AccountType.All"):
             kind = wanted.split(".")[1].lower()

@@ -1524,6 +1524,114 @@ ENGLISH: dict[str, str] = {
         "This invoice contains recorded time. Whether Zoho lists it as open again afterwards is not documented. "
         "Please check in 5.5 before it is invoiced once more."
     ),
+    # projects, their tasks, the people on them, and items
+    "Aufgaben": "Tasks",
+    "Neue Aufgabe": "New task",
+    "Aufgabe anlegen": "Add task",
+    "Aufgabe ändern": "Change task",
+    "Aufgabe löschen": "Delete task",
+    "Welche Aufgabe ändern?": "Change which task?",
+    "Welche Aufgabe löschen?": "Delete which task?",
+    "{}: neue Aufgabe": "{}: new task",
+    "{}: Aufgabe ändern": "{}: change task",
+    "Das Projekt hat noch keine Aufgaben": "The project has no tasks yet",
+    "Das Projekt hat schon eine Aufgabe {}": "The project already has a task {}",
+    "Auf diese Aufgabe sind Stunden gebucht, und was beim Löschen aus ihnen wird, ist nicht dokumentiert. "
+    "Bitte in Zoho selbst entscheiden": (
+        "There are hours on this task, and what becomes of them when it is deleted is not documented. "
+        "Please decide in Zoho itself"
+    ),
+    "Auf dieses Projekt sind Stunden gebucht, und was beim Löschen aus ihnen wird, ist nicht dokumentiert. "
+    "Bitte mit F9 stilllegen": (
+        "There are hours on this project, and what becomes of them when it is deleted is not documented. "
+        "Please make it inactive with F9"
+    ),
+    "Auf dieses Projekt sind schon Stunden gebucht, der Kunde lässt sich nicht mehr ändern": (
+        "There are hours on this project already, the customer can no longer be changed"
+    ),
+    "Auf dieses Projekt sind schon Stunden gebucht. Offene rechnet 5.5 danach zum neuen Preis ab.": (
+        "There are hours on this project already. Afterwards 5.5 invoices the open ones at the new price."
+    ),
+    "Die Aufgaben des Projekts verschwinden mit ihm.": "The tasks of the project go with it.",
+    "Ohne Aufgabe lassen sich in 5.4 keine Zeiten auf das Projekt erfassen.": (
+        "Without a task no time can be recorded on the project in 5.4."
+    ),
+    "Den Stundensatz jeder Aufgabe bitte danach mit F9 eintragen.": (
+        "Please enter the hourly rate of each task afterwards with F9."
+    ),
+    "Den Stundensatz jedes Mitarbeiters bitte danach mit F9 eintragen.": (
+        "Please enter the hourly rate of each person afterwards with F9."
+    ),
+    "Die Abrechnung '{}' ist hier unbekannt, bitte in Zoho selbst bearbeiten": (
+        "The billing method '{}' is unknown here, please edit it in Zoho itself"
+    ),
+    "Mitarbeiter": "Person",
+    "Aktive Benutzer": "Active users",
+    "Mitarbeiter im Projekt": "People on the project",
+    "Mitarbeiter und Sätze": "People and rates",
+    "Mitarbeiter des Projekts ändern": "Change the people on the project",
+    "{}: Mitarbeiter": "{}: people",
+    "Die Mitarbeiter ließen sich nicht laden: {}": "The people could not be loaded: {}",
+    "Die Mitarbeiter des Projekts wurden in Zoho inzwischen geändert. Bitte neu laden.": (
+        "The people on the project have been changed in Zoho meanwhile. Please reload."
+    ),
+    "Ein Projekt braucht mindestens einen Mitarbeiter": "A project needs at least one person",
+    "Was aus den erfassten Stunden von {} wird, ist nicht dokumentiert. Bitte in 5.4 nachsehen.": (
+        "What becomes of the recorded hours of {} is not documented. Please check in 5.4."
+    ),
+    "Neu dabei": "New on it",
+    "Nicht mehr dabei": "No longer on it",
+    "weitere danach mit F9, F4 Auswahl": "more people afterwards with F9, F4 choices",
+    "Stundensatz": "Hourly rate",
+    "Kostensatz": "Cost rate",
+    "Festpreis": "Fixed price",
+    "Stundensatz des Projekts": "Hourly rate of the project",
+    "Stundensatz je Aufgabe": "Hourly rate per task",
+    "Stundensatz je Mitarbeiter": "Hourly rate per person",
+    "Budget": "Budget",
+    "Budget als Betrag": "Budget as an amount",
+    "Budget in Stunden": "Budget in hours",
+    "Betrag für das Projekt": "Amount for the project",
+    "Stunden für das Projekt": "Hours for the project",
+    "Stunden je Aufgabe": "Hours per task",
+    "Stunden je Mitarbeiter": "Hours per person",
+    "leer: ohne Budget, F4 Auswahl": "empty: no budget, F4 choices",
+    "Davon abgerechnet": "Of these invoiced",
+    "Davon offen": "Of these open",
+    "{}: bitte ganze Stunden ab 1 eingeben": "{}: please enter whole hours, 1 or more",
+    "{} darf nicht negativ sein": "{} cannot be negative",
+    "{}: Zoho nimmt höchstens {} Zeichen, das sind {} zu viel": (
+        "{}: Zoho takes {} characters at most, this is {} too many"
+    ),
+    "Zeile {}: {} steht schon in Zeile {}": "Line {}: {} is already in line {}",
+    "{} ist dazugekommen": "{} has been added",
+    "{} steht mehrfach da": "{} is there more than once",
+    "Artikelnummer": "SKU",
+    "Verwendung": "Used for",
+    "Verkauf": "Sales",
+    "Einkauf": "Purchases",
+    "Verkauf und Einkauf": "Sales and purchases",
+    "Lagerartikel": "Inventory item",
+    "Ware": "Goods",
+    "Dienstleistung": "Service",
+    "Digitale Dienstleistung": "Digital service",
+    "Verkaufspreis": "Selling price",
+    "Erlöskonto": "Sales account",
+    "Einkaufspreis": "Cost price",
+    "Aufwandskonto": "Purchase account",
+    "Einkaufstext": "Purchase description",
+    "zum Beispiel h, Stück, kg": "for example h, pcs, kg",
+    "steht auf Rechnungen, F4 für mehrere Zeilen": "shown on invoices, F4 for several lines",
+    "Zoho verlangt auch hier einen Verkaufspreis. Gesendet wird {}.": (
+        "Zoho wants a selling price here too. This one is sent: {}."
+    ),
+    "Steht der Artikel schon auf einem Beleg, lehnt Zoho das Löschen ab. Dann hilft Stilllegen.": (
+        "If the item is already on a document, Zoho refuses to delete it. Then make it inactive instead."
+    ),
+    "Das ist {}, bitte in Zoho selbst bearbeiten": "This is {}, please edit it in Zoho itself",
+    "ein Lagerartikel": "an inventory item",
+    "ein Kombiartikel": "a composite item",
+    "eine Variante einer Artikelgruppe": "a variant of an item group",
     # the main menu in a large window
     "Zu erledigen": "To do",
     "Überfällige Rechnungen": "Overdue invoices",

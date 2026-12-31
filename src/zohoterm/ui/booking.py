@@ -58,6 +58,7 @@ LOOKUPS = {
     "currencies": "Währungen",
     "items": "Artikel",
     "projects": "Projekte",
+    "users": "Aktive Benutzer",
     "merchants": "Händler",
     "categories": "Kategorien",
     "draft_reports": "Berichte im Entwurf",
@@ -110,6 +111,10 @@ class FieldSet:
         # filled in here, they may move with what they come from: the date, the contact, the first day of a report
         self.by_terms: dict[str, object] = {}
 
+    def asks(self, spec: FormField, values: dict | None = None) -> bool:
+        """Whether this field is asked for. For a line, the head of the form can decide that."""
+        return asked(spec, {**(self.outer or {}), **(self.values if values is None else values)})
+
     def text(self, spec: FormField) -> str:
         text = write_field(spec, self.values.get(spec.key))
         return one_line(text) if spec.long else text
@@ -161,7 +166,7 @@ class FieldsMixin:
         for s in self.set_.fields:
             label = Label(escape(f"{s.label}{' *' if s.required else ''}"), classes="label")
             row = Horizontal(label, FieldInput(s, self.set_.text(s)), classes="row")
-            row.display = asked(s, self.set_.values)
+            row.display = self.set_.asks(s)
             out.append(row)
         return out
 
@@ -169,13 +174,13 @@ class FieldsMixin:
         """The fields on the screen, without those that the others leave no question for."""
         return [field for field in self.query(FieldInput) if field.parent.display]
 
-    def show_asked(self, values: dict) -> None:
+    def show_asked(self, values: dict | None = None) -> None:
         for field in self.query(FieldInput):
             if field.spec.only:
-                field.parent.display = asked(field.spec, values)
+                field.parent.display = self.set_.asks(field.spec, values)
 
     def refresh_inputs(self) -> None:
-        self.show_asked(self.set_.values)
+        self.show_asked()
         for field in self.inputs():
             text = self.set_.text(field.spec)
             if field.value != text and not (field.has_focus and field.spec.key not in self.set_.values):
@@ -308,8 +313,9 @@ class LineDialog(FieldsMixin, Dialog):
         started = any(f.value and not f.spec.default for f in fields)
         missing = [f for f in fields if f.spec.required and not f.value]
         if started and missing and missing[0] is not fields[0]:
-            # a line from a template has everything but its price, only the text may differ
-            next(f for f in fields if f.spec.key == "description").focus()
+            # a line from a template has everything but its price, only the text in front of that may differ
+            ahead = fields[: fields.index(missing[0])]
+            next((f for f in ahead if f.spec.key == "description"), missing[0]).focus()
         else:
             fields[0].focus()
 
@@ -323,7 +329,7 @@ class LineDialog(FieldsMixin, Dialog):
         if not self.take_all():
             return
         for spec in self.set_.fields:
-            if spec.required and self.set_.values.get(spec.key) in (None, ""):
+            if spec.required and self.set_.asks(spec) and self.set_.values.get(spec.key) in (None, ""):
                 self.note(t("{} fehlt", spec.label))
                 self.query_one(f"#f-{spec.key}", FieldInput).focus()
                 return
@@ -406,6 +412,8 @@ class FormScreen(FieldsMixin, BaseScreen):
                 and not any(f.key in ("vendor", "customer", "from_account") for f in self.form.fields)
             ):
                 values["currency"] = masters.base_currency()
+            if not self.old and "user" not in values and any(f.key == "user" for f in self.form.fields):
+                values["user"] = next((c for c in masters.choices("users") if c.data.get("is_current_user")), None)
             return values
 
         self.job(load, self.ready, t("Auswahllisten werden geladen ..."))
@@ -462,6 +470,8 @@ class FormScreen(FieldsMixin, BaseScreen):
 
     def refresh_inputs(self) -> None:
         super().refresh_inputs()
+        if any(f.only for f in self.form.lines):
+            self.show_lines()  # the head has decided what they are asked for
         self.fetch_template()
 
     def fetch_template(self) -> None:
@@ -533,7 +543,12 @@ class FormScreen(FieldsMixin, BaseScreen):
     # --- lines ---
 
     def missing(self, line: dict) -> list[str]:
-        return [f.key for f in self.form.lines if f.required and line.get(f.key) in (None, "")]
+        head = self.set_.values
+        return [
+            f.key
+            for f in self.form.lines
+            if f.required and asked(f, {**head, **line}) and line.get(f.key) in (None, "")
+        ]
 
     def next_open_line(self, start: int = 0) -> int | None:
         return next((i for i, line in enumerate(self.lines) if i >= start and self.missing(line)), None)
@@ -557,12 +572,12 @@ class FormScreen(FieldsMixin, BaseScreen):
         table = self.query_one("#lines", DataTable)
         row = table.cursor_row
         table.clear(columns=True)
-        rows = []
+        rows, columns = [], [f for f in self.form.lines if self.set_.asks(f)]
         for line in self.lines:
             gaps = self.missing(line)
-            rows.append([None if f.key in gaps else self.cell(f, line.get(f.key)) for f in self.form.lines])
+            rows.append([None if f.key in gaps else self.cell(f, line.get(f.key)) for f in columns])
         missing = t("fehlt")
-        for i, spec in enumerate(self.form.lines):
+        for i, spec in enumerate(columns):
             # Set here, because the table may draw the rows before it has measured them, and then cuts them off.
             width = max(len(spec.label), *(len(missing if row[i] is None else row[i]) for row in rows), 1)
             table.add_column(spec.label, key=spec.key, width=width)
@@ -587,6 +602,8 @@ class FormScreen(FieldsMixin, BaseScreen):
             )
         if any(f.key == "expense" for f in self.form.lines):
             return f"{self.form.line_title}: {worth([ln['expense'].data for ln in self.lines if ln.get('expense')])}"
+        if self.form.module == "projects":  # prices of an hour do not add up to anything
+            return ""
         total = sum(
             (
                 (

@@ -167,6 +167,21 @@ CASES = {
         ({"expense": "B-9"}, {"expense": "B-10"}),
     ),
     "ze_report_head": ({"report_name": "Fahrt nach Kigoma", "start_date": "6.6.26", "end_date": "9.6.26"}, ()),
+    "item": (
+        {"name": "Etikettendrucker", "product_type": "ware", "item_type": "verkauf und einkauf", "unit": "Stück"}
+        | {"sku": "ED-1", "rate": "310,50", "account": "4010", "description": "Mit Netzteil"}
+        | {"purchase_rate": "200", "purchase_account": "2010", "purchase_description": "ED-1", "vendor": "Baobab"}
+        | {"tax": "VAT"},
+        (),
+    ),
+    "project": (
+        {"project_name": "Seebrücke", "customer": "Nordlicht", "billing_type": "stundensatz je aufgabe"}
+        | {"budget_type": "stunden je aufgabe", "user": "Demo", "description": "Neue Anzeige"},
+        (
+            {"task_name": "Entwurf", "rate": "130", "budget_hours": "20", "description": "Zwei Fassungen"},
+            {"task_name": "Reise", "rate": "0", "billable": "nein"},
+        ),
+    ),
 }
 
 
@@ -194,7 +209,8 @@ def test_every_form_books_and_reads_back(writer, zoho, key):
     outcome = book(writer, made)
     assert outcome.status == BOOKED, outcome.message
     assert outcome.differences == [] and outcome.record, outcome.check
-    assert len(zoho.writes()) == 1 and made.preview and set(CASES) == set(FORMS)
+    assert len(zoho.writes()) == 1 and made.preview
+    assert set(CASES) == set(FORMS) - {"project_head"}  # that one only changes what is there, see test_projects.py
 
 
 # --- traps of the real Zoho ---

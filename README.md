@@ -5,7 +5,7 @@
 [![PyPI](https://img.shields.io/pypi/v/zoho-terminal)](https://pypi.org/project/zoho-terminal/)
 [![Tests](https://github.com/lkasdorf/zoho-books-terminal/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/lkasdorf/zoho-books-terminal/actions/workflows/tests.yml)
 
-zoho-terminal is a keyboard-driven terminal user interface (TUI) for the accounting in Zoho Books and the employee expenses in Zoho Expense, for one or several companies. You enter and edit invoices, quotes, bills, expenses, payments and journals, log your hours week by week and turn them into invoices, match the statement lines of the bank, and read reports such as profit and loss, balance sheet and cash flow. Nothing is booked without a preview and a confirmation.
+zoho-terminal is a keyboard-driven terminal user interface (TUI) for the accounting in Zoho Books and the employee expenses in Zoho Expense, for one or several companies. You enter and edit invoices, quotes, bills, expenses, payments and journals, set up projects with their tasks and rates, log your hours week by week and turn them into invoices, keep your items, match the statement lines of the bank, and read reports such as profit and loss, balance sheet and cash flow. Nothing is booked without a preview and a confirmation.
 
 You drive it with menu numbers, function keys and option codes in front of the rows, modelled on [odoo-terminal](https://github.com/mgielissen/odoo-terminal). It is written in Python with [Textual](https://textual.textualize.io/), uses the official Zoho API, runs on Windows and Linux, and speaks English and German. It is a program for people at the keyboard, not a command line client (CLI) for scripts. A [demo with invented data](https://github.com/lkasdorf/zoho-books-terminal#try-the-demo-without-a-zoho-account) runs without a Zoho account.
 
@@ -105,7 +105,7 @@ chafa -f symbols --symbols half -s 48x24 logo.png > muster.ans
 | F3 | | menu |
 | F4 | | choices for the field, files for a receipt, note in the timesheet, view of the main menu |
 | F5 | Ctrl+R | reload |
-| F6 | | new record, new line, attach a receipt |
+| F6 | | new record, new line, new task of a project, attach a receipt |
 | F7 | Ctrl+F | search, filter, sort, period, week before in the timesheet |
 | S | | sort by a column, in lists and reports |
 | F8 | Ctrl+B | load more rows, remove a line, next week in the timesheet |
@@ -150,6 +150,8 @@ Input works the same in both languages. In `05/06/26` the day always comes first
 | Statement lines of the bank | yes | match, book, exclude | undo the match | no, in Zoho itself |
 | Employee expenses in Zoho Expense | yes | yes, into a report that is not submitted | yes, until the report is submitted | no, in Zoho itself |
 | Expense reports in Zoho Expense | yes | yes, also submit and recall | yes, until the report is submitted | yes, until the report is submitted |
+| Projects with their tasks and people | yes | yes | yes, also activate and make inactive | yes, as long as no hours are recorded |
+| Items | yes | yes | yes, also activate and make inactive, without inventory items, variants and composite items | yes, unless they are on a document |
 | Hours in the timesheet | yes | yes, also as an invoice | yes, until they are invoiced | yes, until they are invoiced |
 | Users | yes | no, in Zoho itself | activate and deactivate only | no, in Zoho itself |
 | Everything else in the menu | yes | no | no | no |
@@ -243,6 +245,18 @@ A new invoice starts the same way with the customer's last one: items with proje
 **Recurring invoices, bills and expenses (lists 1.5, 2.7 and 2.8):** the templates from which Zoho creates documents by itself. F6 enters a new one with its name, its start and how often it comes back: “Every” 3 with the frequency “Months” means every three months. Without an end it goes on. Zoho takes each name only once, and the program looks for it before booking. The preview says the rhythm in words. Zoho creates the documents without asking again, and if the start is not in the future, the first one can come right away. Whether invoices stay drafts or go to the customer at once is decided by the settings in Zoho, which its interface does not name. For a foreign currency Zoho sets the exchange rate itself. F7 shows only the active, stopped or expired ones.
 
 F9 “Stop” pauses a template, and “Resume” lets it go on. Whether Zoho then makes up for missed dates is not documented, so check the column “Next” afterwards. A change counts for documents to come, those already created stay as they are, and a stopped template stays stopped. When you edit a recurring invoice with tax, you may have to enter again whether its prices include tax, because Zoho does not name this. A copy needs a name and a start of its own. Deleting removes only the template. Recurring expenses with several lines are edited in Zoho itself.
+
+**Projects (5.1):** F6 enters a new project with its customer, the way it is billed, a budget and its tasks. The program needs a task before hours can be recorded in 5.4.
+
+- **Billing:** a fixed price, one hourly rate for the whole project, a rate per task or a rate per person. The form only asks for the prices that belong to the way you choose. They are in the currency of the customer.
+- **Budget:** an amount or hours for the whole project, or hours per task or person. Hours are whole numbers, because Zoho does not document how it wants minutes.
+- **Tasks:** each one has a name, a text and whether it is billable, with rate and budget where they count. F6 in the open project adds one, F9 changes or deletes one. No two tasks of a project can have the same name.
+- **People:** a new project starts with one person, at first yourself. F9 “People and rates” adds others, takes people out and sets their rates and budgets.
+- **Change, copy and make inactive:** code `2` changes the project itself, its tasks and people go back to Zoho unchanged. A copy takes the tasks along and needs a name of its own. F9 “Make inactive” takes a finished project out of the choices and keeps its hours.
+
+Once hours are recorded on a project, its customer stays and it can only be made inactive. A task with hours cannot be deleted either, because Zoho does not document what becomes of the hours. If you change the way of billing, the preview says that 5.5 invoices open hours at the new price. Zoho replaces the whole project with each change. So the program checks right before sending that nobody else has changed it or its people, and compares every task and every person afterwards.
+
+**Items (5.2):** F6 enters a new item with its name, whether it is goods or a service, and whether you sell it, buy it or both. The form then asks for the price, account and text of the sale, the purchase or both. Unit, SKU, tax and vendor are optional. The item is then in the choices of invoices, quotes and bills. Code `2` changes it, code `3` copies it under a new name, F9 makes it inactive. Zoho refuses to delete an item that is on a document. Prices are in the currency of the books. Inventory items, variants and composite items are edited in Zoho itself.
 
 **Timesheet (5.4):** one week from Monday to Sunday as a grid, like the weekly log of Zoho Books. Each project and task has a row, each day a column, with totals for both.
 

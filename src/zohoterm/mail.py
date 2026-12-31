@@ -11,7 +11,7 @@ from urllib.parse import urlsplit
 
 from .api import ApiError, Request, ZohoClient
 from .config import Company
-from .forms import FormField, FormSpec, _need, target_of, write_field
+from .forms import FormField, FormSpec, need, target_of, write_field
 from .i18n import t
 from .modules import Module
 from .values import InputError, days_until, find_mails, show, show_amount, show_date, show_days, unpaid
@@ -204,7 +204,7 @@ def mail_plan(module: Module, record: dict, draft: dict, values: dict, company: 
         raise InputError(t("Eine stornierte Rechnung wird nicht versendet"))
     if not draft.get("body"):
         raise InputError(t("Zoho hat keinen Mailtext geliefert"))
-    _need(MAIL, values, [])
+    need(MAIL, values, [])
     names = files_of(record)
     with_files = values["files"] == "true"
     if with_files and not names:
@@ -260,7 +260,7 @@ def credit_mail_plan(module: Module, record: dict, draft: dict, values: dict, co
         raise InputError(t("Eine stornierte Gutschrift wird nicht versendet"))
     if not draft.get("body"):
         raise InputError(t("Zoho hat keinen Mailtext geliefert"))
-    _need(CREDIT_MAIL, values, [])
+    need(CREDIT_MAIL, values, [])
     earlier, attached, notes = draft.get(HISTORY), _pdf(draft), []
     if not attached:
         notes.append(t("Nach der Einstellung in Zoho hängt kein PDF an dieser Mail."))
@@ -301,7 +301,7 @@ def reminder_plan(module: Module, record: dict, draft: dict, values: dict, compa
         raise InputError(t("Erinnern lässt sich nur an offene Rechnungen"))
     if not draft.get("body"):
         raise InputError(t("Zoho hat keinen Mailtext geliefert"))
-    _need(REMINDER, values, [])
+    need(REMINDER, values, [])
     left, due = days_until(record.get("due_date")), show_date(record.get("due_date"))
     sent, last = record.get("reminders_sent"), record.get("last_reminder_sent_date")
     notes = []

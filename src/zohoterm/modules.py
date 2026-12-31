@@ -124,6 +124,9 @@ PROFILE_ACTIONS = (
     StatusAction("resume", "Fortsetzen", "status/resume", {"status": "active"}, ("stopped",),
                  "Ob Zoho verstrichene Termine nachholt, ist nicht dokumentiert. Bitte danach in der Liste nachsehen, "
                  "was als Nächstes kommt."))
+# for master data that is no longer needed but stands on old documents
+PUT_BY = (StatusAction("active", "Aktivieren", "active", {"status": "active"}, ("inactive",)),
+          StatusAction("inactive", "Stilllegen", "inactive", {"status": "inactive"}, ("active",)))
 DOCUMENTS = Section("documents", "Belege", (_c("file_name", "Datei", 60), _c("file_size_formatted", "Größe", 10)))
 
 MODULES: dict[str, Module] = {m.key: m for m in (
@@ -228,8 +231,7 @@ MODULES: dict[str, Module] = {m.key: m for m in (
            where=lambda r: r.get("contact_type", "customer") == "customer",
            sorts=(("contact_name", "Name"), ("outstanding_receivable_amount", "Offen"), ("created_time", "Angelegt")),
            order=("contact_name", "A"), form="customer", deletable=True,
-           actions=(StatusAction("active", "Aktivieren", "active", {"status": "active"}, ("inactive",)),
-                    StatusAction("inactive", "Stilllegen", "inactive", {"status": "inactive"}, ("active",)))),
+           actions=PUT_BY),
     # --- purchases ---
     Module("bills", "Eingangsrechnungen", "Eingangsrechnung", "bills", "bills", "bill", "bill_id", "bill_number",
            (_c("date", "Datum", 10, "date"), _c("bill_number", "Nummer", 20), _c("vendor_name", "Lieferant", 30),
@@ -301,8 +303,7 @@ MODULES: dict[str, Module] = {m.key: m for m in (
            where=lambda r: r.get("contact_type", "vendor") == "vendor",
            sorts=(("contact_name", "Name"), ("created_time", "Angelegt")), order=("contact_name", "A"),
            form="vendor", deletable=True,
-           actions=(StatusAction("active", "Aktivieren", "active", {"status": "active"}, ("inactive",)),
-                    StatusAction("inactive", "Stilllegen", "inactive", {"status": "inactive"}, ("active",)))),
+           actions=PUT_BY),
     Module("vendorcredits", "Lieferantengutschriften", "Lieferantengutschrift", "vendorcredits", "vendor_credits",
            "vendor_credit", "vendor_credit_id", "vendor_credit_number",
            (_c("date", "Datum", 10, "date"), _c("vendor_credit_number", "Nummer", 18), _c("vendor_name", "Lieferant", 30),
@@ -405,12 +406,34 @@ MODULES: dict[str, Module] = {m.key: m for m in (
             _c("asset_cost", "Anschaffung", 16, "amount"), _c("current_asset_value", "Buchwert", 16, "amount")), search=""),
     # --- master data ---
     Module("projects", "Projekte", "Projekt", "projects", "projects", "project", "project_id", "project_name",
-           (_c("project_name", "Projekt", 34), _c("customer_name", "Kunde", 30), _c("billing_type", "Abrechnung", 22),
-            _c("status", "Status", 10, "status"), _c("total_hours", "Stunden", 10), _c("rate", "Satz", 12, "amount")), params=ALL),
+           (_c("project_name", "Projekt", 34), _c("customer_name", "Kunde", 30), _c("billing_type", "Abrechnung", 26, "billing"),
+            _c("status", "Status", 10, "status"), _c("total_hours", "Stunden", 10), _c("rate", "Satz", 12, "amount")),
+           head=(_c("project_name", "Name", 0), _c("customer_name", "Kunde", 0), _c("status", "Status", 0, "status"),
+                 _c("billing_type", "Abrechnung", 0, "billing"), _c("rate", "Satz", 0, "amount"), _c("currency_code", "Währung", 0),
+                 _c("budget_type", "Budget", 0, "budget"), _c("budget_amount", "Budget als Betrag", 0, "amount"),
+                 _c("budget_hours", "Budget in Stunden", 0), _c("total_hours", "Stunden", 0),
+                 _c("un_billed_hours", "Davon offen", 0), _c("billed_hours", "Davon abgerechnet", 0),
+                 _c("description", "Beschreibung", 0)),
+           sections=(Section("tasks", "Aufgaben", (
+               _c("task_name", "Aufgabe", 30), _c("description", "Beschreibung", 38), _c("is_billable", "Abrechenbar", 11),
+               _c("rate", "Satz", 12, "amount"), _c("budget_hours", "Budget", 8), _c("total_hours", "Stunden", 10),
+               _c("status", "Status", 9, "status"))),
+                     Section("users", "Mitarbeiter im Projekt", (
+                         _c("user_name", "Name", 30), _c("email", "Mail", 34), _c("rate", "Satz", 12, "amount"),
+                         _c("budget_hours", "Budget", 8), _c("total_hours", "Stunden", 10)))),
+           filters=_status("All", "Active", "Inactive"),
+           sorts=(("project_name", "Projekt"), ("customer_name", "Kunde"), ("rate", "Satz"), ("created_time", "Angelegt")),
+           form="project", deletable=True, actions=PUT_BY),
     Module("items", "Artikel", "Artikel", "items", "items", "item", "item_id", "name",
            (_c("name", "Name", 34), _c("description", "Beschreibung", 38), _c("unit", "Einheit", 8),
             _c("status", "Status", 9, "status"), _c("rate", "Preis", 16, "amount")),
-           filters=_status("All", "Active", "Inactive"), sorts=(("name", "Name"), ("rate", "Preis")), order=("name", "A")),
+           head=(_c("name", "Name", 0), _c("sku", "Artikelnummer", 0), _c("product_type", "Art", 0, "product"),
+                 _c("item_type", "Verwendung", 0, "item_use"), _c("status", "Status", 0, "status"), _c("unit", "Einheit", 0),
+                 _c("rate", "Verkaufspreis", 0, "rate"), _c("account_name", "Erlöskonto", 0), _c("description", "Beschreibung", 0),
+                 _c("purchase_rate", "Einkaufspreis", 0, "rate"), _c("purchase_account_name", "Aufwandskonto", 0),
+                 _c("purchase_description", "Einkaufstext", 0), _c("vendor_name", "Lieferant", 0), _c("tax_name", "Steuer", 0)),
+           filters=_status("All", "Active", "Inactive"), sorts=(("name", "Name"), ("rate", "Preis")), order=("name", "A"),
+           form="item", deletable=True, actions=PUT_BY),
     Module("users", "Benutzer", "Benutzer", "users", "users", "user", "user_id", "name",
            (_c("name", "Name", 30), _c("email", "Mail", 34), _c("user_role", "Rolle", 18), _c("status", "Status", 10, "status")),
            filters=_status("All", "Active", "Inactive", "Invited"), search="",

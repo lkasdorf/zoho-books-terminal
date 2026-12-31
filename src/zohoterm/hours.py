@@ -13,7 +13,7 @@ from datetime import date
 from decimal import Decimal
 
 from .api import ZohoClient
-from .forms import FORMS, template
+from .forms import FORMS, people_of, template
 from .i18n import t
 from .masters import Choice, Masters, fold
 from .times import KEY, PATH, TARGET, clock, describe, is_billable, is_billed, is_running, minutes_of, same_entry
@@ -96,6 +96,9 @@ def open_hours(client: ZohoClient, project_id: str = "") -> list[Open]:
 def basis(open_: Open, client: ZohoClient, masters: Masters) -> Basis:
     wanted = dict.fromkeys(str(entry["project_id"]) for entry in open_.entries)
     projects = {number: client.get(f"projects/{number}").get("project") or {} for number in wanted}
+    for number, project in projects.items():
+        if project.get("billing_type") == "based_on_staff_hours":  # their rates may stand in a list of their own
+            projects[number] = {**project, "users": people_of({"project_id": number, **project}, masters)}
     return Basis(open_, projects, masters.last("invoice", open_.customer.id, 2))
 
 

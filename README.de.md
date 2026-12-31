@@ -5,7 +5,7 @@
 [![PyPI](https://img.shields.io/pypi/v/zoho-terminal)](https://pypi.org/project/zoho-terminal/)
 [![Tests](https://github.com/lkasdorf/zoho-books-terminal/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/lkasdorf/zoho-books-terminal/actions/workflows/tests.yml)
 
-zoho-terminal ist eine Terminal-Oberfläche (TUI) für die Buchhaltung in Zoho Books und die Mitarbeiterauslagen in Zoho Expense, für eine oder mehrere Firmen und ganz mit der Tastatur bedienbar. Damit lassen sich Rechnungen, Angebote, Eingangsrechnungen, Ausgaben, Zahlungen und Journale erfassen und ändern, Arbeitszeiten wochenweise eintragen und als Rechnung abrechnen, Bankumsätze zuordnen und Berichte wie Gewinn und Verlust, Bilanz und Kapitalfluss lesen. Ohne Vorschau und Bestätigung wird nichts gebucht.
+zoho-terminal ist eine Terminal-Oberfläche (TUI) für die Buchhaltung in Zoho Books und die Mitarbeiterauslagen in Zoho Expense, für eine oder mehrere Firmen und ganz mit der Tastatur bedienbar. Damit lassen sich Rechnungen, Angebote, Eingangsrechnungen, Ausgaben, Zahlungen und Journale erfassen und ändern, Projekte mit Aufgaben und Sätzen anlegen, Arbeitszeiten wochenweise eintragen und als Rechnung abrechnen, Artikel pflegen, Bankumsätze zuordnen und Berichte wie Gewinn und Verlust, Bilanz und Kapitalfluss lesen. Ohne Vorschau und Bestätigung wird nichts gebucht.
 
 Bedient wird sie mit Menünummern, Funktionstasten und Auswahlcodes vor den Zeilen, nach dem Vorbild von [odoo-terminal](https://github.com/mgielissen/odoo-terminal). Sie ist in Python mit [Textual](https://textual.textualize.io/) geschrieben, nutzt die offizielle API von Zoho, läuft unter Windows und Linux und spricht Deutsch und Englisch. Sie ist ein Programm für Menschen an der Tastatur, kein Befehlszeilenwerkzeug (CLI) für Skripte. Eine [Demo mit erfundenen Daten](#demo-ohne-zoho-konto-ausprobieren) läuft ohne Zoho-Konto.
 
@@ -105,7 +105,7 @@ chafa -f symbols --symbols half -s 48x24 logo.png > muster.ans
 | F3 | | Menü |
 | F4 | | Auswahl zum Feld, Dateien für einen Beleg, Notiz in der Zeiterfassung, Ansicht des Hauptmenüs |
 | F5 | Strg+R | neu laden |
-| F6 | | neuer Datensatz, neue Zeile, Beleg anhängen |
+| F6 | | neuer Datensatz, neue Zeile, neue Aufgabe eines Projekts, Beleg anhängen |
 | F7 | Strg+F | suchen, filtern, sortieren, Zeitraum, Vorwoche in der Zeiterfassung |
 | S | | nach einer Spalte sortieren, in Listen und Berichten |
 | F8 | Strg+B | weitere Zeilen laden, Zeile entfernen, Folgewoche in der Zeiterfassung |
@@ -150,6 +150,8 @@ Eingaben gehen in beiden Sprachen gleich, bei `05/06/26` steht immer der Tag vor
 | Bankumsätze | ja | zuordnen, verbuchen, ausschließen | Zuordnung lösen | nein, in Zoho selbst |
 | Auslagen in Zoho Expense | ja | ja, in einen Bericht, der nicht eingereicht ist | ja, bis der Bericht eingereicht ist | nein, in Zoho selbst |
 | Berichte in Zoho Expense | ja | ja, auch einreichen und zurückholen | ja, bis der Bericht eingereicht ist | ja, bis der Bericht eingereicht ist |
+| Projekte mit ihren Aufgaben und Mitarbeitern | ja | ja | ja, auch stilllegen und aktivieren | ja, solange keine Stunden gebucht sind |
+| Artikel | ja | ja | ja, auch stilllegen und aktivieren, ohne Lagerartikel, Varianten und Kombiartikel | ja, wenn sie auf keinem Beleg stehen |
 | Stunden in der Zeiterfassung | ja | ja, auch als Rechnung | ja, bis sie abgerechnet sind | ja, bis sie abgerechnet sind |
 | Benutzer | ja | nein, in Zoho selbst | nur aktivieren und deaktivieren | nein, in Zoho selbst |
 | Alles andere im Menü | ja | nein | nein | nein |
@@ -243,6 +245,18 @@ Eine neue Rechnung beginnt genauso mit der letzten des Kunden: Positionen mit Pr
 **Wiederkehrende Rechnungen, Eingangsrechnungen und Ausgaben (Listen 1.5, 2.7 und 2.8):** die Vorlagen, aus denen Zoho von selbst Belege anlegt. F6 erfasst eine neue mit Name, Beginn und Wiederholung: „Abstand“ 3 beim Turnus „Monate“ heißt alle drei Monate. Ohne Ende läuft sie weiter. Jeden Namen nimmt Zoho nur einmal an, das Programm sucht ihn vor dem Buchen. Die Vorschau nennt die Wiederholung in Worten. Zoho legt die Belege an, ohne noch einmal zu fragen, und liegt der Beginn nicht in der Zukunft, kann der erste sofort kommen. Ob Rechnungen Entwürfe bleiben oder gleich an den Kunden gehen, bestimmen die Einstellungen in Zoho, die Schnittstelle nennt sie nicht. Bei Fremdwährung setzt Zoho den Kurs selbst. F7 zeigt nur die aktiven, angehaltenen oder abgelaufenen.
 
 F9 „Anhalten“ unterbricht eine Vorlage, „Fortsetzen“ lässt sie weiterlaufen. Ob Zoho verstrichene Termine dann nachholt, ist nicht dokumentiert, ein Blick auf die Spalte „Nächste“ zeigt es. Eine Änderung gilt für künftige Belege, schon angelegte bleiben, wie sie sind, und eine angehaltene Vorlage bleibt angehalten. Beim Ändern einer wiederkehrenden Rechnung mit Steuer fragt die Maske unter Umständen noch einmal, ob die Preise brutto oder netto sind, weil Zoho das hier nicht nennt. Eine Kopie braucht einen eigenen Namen und Beginn. Gelöscht wird nur die Vorlage. Wiederkehrende Ausgaben mit mehreren Zeilen werden in Zoho selbst bearbeitet.
+
+**Projekte (5.1):** F6 erfasst ein neues Projekt mit Kunde, Abrechnung, Budget und Aufgaben. Ohne Aufgabe lassen sich in 5.4 keine Stunden darauf erfassen.
+
+- **Abrechnung:** ein Festpreis, ein Stundensatz für das ganze Projekt, einer je Aufgabe oder einer je Mitarbeiter. Die Maske fragt nur nach den Preisen, die zur gewählten Abrechnung gehören. Sie gelten in der Währung des Kunden.
+- **Budget:** ein Betrag oder Stunden für das ganze Projekt, oder Stunden je Aufgabe oder Mitarbeiter. Es gehen nur ganze Stunden, weil Zoho nicht dokumentiert, wie es Minuten haben will.
+- **Aufgaben:** Jede hat einen Namen, einen Text und die Angabe, ob sie abrechenbar ist, dazu Satz und Budget, wo sie zählen. F6 im geöffneten Projekt legt eine an, F9 ändert oder löscht eine. Zwei Aufgaben eines Projekts können nicht gleich heißen.
+- **Mitarbeiter:** Ein neues Projekt beginnt mit einer Person, vorbelegt bist du selbst. F9 „Mitarbeiter und Sätze“ nimmt weitere dazu, nimmt jemanden heraus und setzt Sätze und Budgets.
+- **Ändern, kopieren, stilllegen:** Der Code `2` ändert das Projekt selbst, Aufgaben und Mitarbeiter gehen unverändert an Zoho zurück. Eine Kopie nimmt die Aufgaben mit und braucht einen eigenen Namen. F9 „Stilllegen“ nimmt ein fertiges Projekt aus der Auswahl, seine Stunden bleiben.
+
+Sind Stunden auf ein Projekt gebucht, bleibt sein Kunde, und es lässt sich nur noch stilllegen. Auch eine Aufgabe mit Stunden wird nicht gelöscht, weil Zoho nicht dokumentiert, was aus den Stunden wird. Ändert sich die Abrechnung, weist die Vorschau darauf hin, dass 5.5 offene Stunden zum neuen Preis abrechnet. Zoho ersetzt bei jeder Änderung das ganze Projekt. Das Programm prüft deshalb unmittelbar vor dem Senden, dass niemand sonst das Projekt oder seine Mitarbeiter geändert hat, und vergleicht danach jede Aufgabe und jede Person.
+
+**Artikel (5.2):** F6 erfasst einen neuen Artikel mit Name, Art (Ware oder Dienstleistung) und Verwendung (Verkauf, Einkauf oder beides). Danach fragt die Maske nach Preis, Konto und Text für den Verkauf, den Einkauf oder beides. Einheit, Artikelnummer, Steuer und Lieferant sind freiwillig. Danach steht der Artikel in Rechnungen, Angeboten und Eingangsrechnungen zur Auswahl. Der Code `2` ändert ihn, der Code `3` kopiert ihn unter neuem Namen, F9 legt ihn still. Einen Artikel, der auf einem Beleg steht, löscht Zoho nicht. Preise gelten in der Währung der Bücher. Lagerartikel, Varianten und Kombiartikel werden in Zoho selbst bearbeitet.
 
 **Zeiterfassung (5.4):** eine Woche von Montag bis Sonntag als Tabelle, wie die Wochenansicht in Zoho Books. Jedes Projekt mit seiner Aufgabe hat eine Zeile, jeder Tag eine Spalte, dazu kommen die Summen.
 
