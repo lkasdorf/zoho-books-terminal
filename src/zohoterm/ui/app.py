@@ -40,6 +40,7 @@ from .help import HELP
 from .hours import bill_hours
 from .lists import SORT, ListScreen, RecordScreen, SearchScreen, Sortable, export
 from .logo import Logo
+from .settings import SettingsScreen
 from .week import WeekScreen
 
 THREADS = 64  # threads start only when needed
@@ -383,6 +384,7 @@ class MenuScreen(Desk, BaseScreen):
                 "help": self.app.action_help,
                 "language": self.app.action_language,
                 "view": self.action_view,
+                "settings": lambda: self.app.push_screen(SettingsScreen()),
                 "times": lambda: self.times(text),
                 "bill": lambda: bill_hours(self),
             }[name]()
@@ -406,14 +408,8 @@ class MenuScreen(Desk, BaseScreen):
         if self.wanted(view=other).view != other:
             self.say(t("Für die Übersicht ist das Fenster zu klein. Eine kleinere Schrift schafft Platz"), "warn")
             return
-        self.app.settings.view = other
-        self.fit()
-        self.paint_parts()
         self.greet()
-        try:
-            save_view(other)
-        except (ConfigError, OSError) as exc:
-            self.say(t("Die Ansicht gilt nur für diesen Lauf, sie ließ sich nicht speichern: {}", exc), "warn")
+        self.app.set_view(other)
 
     def switch_mode(self) -> None:
         gate = self.session.gate
@@ -794,7 +790,7 @@ class ZohoTerminal(App):
         if self.session:
             self.session.masters.reload("draft_reports")  # the only kept list with words of ours
         for screen in self.screen_stack:
-            if isinstance(screen, (CompanyScreen, MenuScreen)):
+            if isinstance(screen, (CompanyScreen, MenuScreen, SettingsScreen)):
                 screen.relabel()
                 screen.refresh_top()
                 screen.query_one(Footer).refresh(recompose=True)
@@ -802,6 +798,18 @@ class ZohoTerminal(App):
             save_language(language())
         except (ConfigError, OSError) as exc:
             self.screen.say(t("Die Sprache gilt nur für diesen Lauf, sie ließ sich nicht speichern: {}", exc), "warn")
+
+    def set_view(self, view: str) -> bool:
+        """This view of the main menu, from now on and for the next start. False if the window is too small for it."""
+        self.settings.view = view
+        menu = next(screen for screen in self.screen_stack if isinstance(screen, MenuScreen))
+        menu.fit()
+        menu.paint_parts()
+        try:
+            save_view(view)
+        except (ConfigError, OSError) as exc:
+            self.screen.say(t("Die Ansicht gilt nur für diesen Lauf, sie ließ sich nicht speichern: {}", exc), "warn")
+        return menu.layout_ is not None and menu.layout_.view == view
 
     def action_help(self) -> None:
         if not self._dialog_open():

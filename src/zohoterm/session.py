@@ -39,6 +39,11 @@ class Session:
     ahead: Ahead | None = None  # what was fetched before the company was chosen
     loading: threading.Lock = field(default_factory=threading.Lock)  # chart and work take turns, Zoho allows five calls
 
+    @property
+    def receipts(self) -> str:
+        """The folder in which the search for a receipt starts."""
+        return self.settings.receipts(self.company.key)
+
 
 class LateTokens:
     """A TokenSource made at the first request. Reading the login may take seconds, the menu need not wait for it."""
@@ -92,10 +97,12 @@ class DemoWorld:
     server: object = None
     folder: Path | None = None
     own: bool = field(default=False, init=False)
+    settings: Settings = field(init=False)  # of this run, they are never saved
 
     def __post_init__(self) -> None:
         if self.folder is None:
             self.folder, self.own = Path(tempfile.mkdtemp(prefix="zoho-terminal-demo-")), True
+        self.settings = Settings({}, str(self.folder / "export"), str(self.folder / "protokoll"), self.companies)
         if self.server is None:
             from .demo.server import FakeZoho
 
@@ -113,13 +120,13 @@ class DemoWorld:
         company, url = COMPANIES[key], self.server.url
         tokens = TokenSource(CREDENTIALS[key], self.folder / "token.json", url)
         client = ZohoClient(company, tokens, url, pause=0)
-        settings = Settings({key: level}, str(self.folder / "export"), str(self.folder / "protokoll"))
+        self.settings.access[key] = level
         return Session(
             company,
             client,
-            Gate(client, BookingLog(settings.log_path), lambda: level),
+            Gate(client, BookingLog(self.settings.log_path), lambda: level),
             Masters(client),
-            settings,
+            self.settings,
             demo=True,
             level=level,
         )

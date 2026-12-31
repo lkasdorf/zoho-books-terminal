@@ -1779,6 +1779,59 @@ ENGLISH: dict[str, str] = {
         "The view is only valid for this run, it could not be saved: {}"
     ),
     "ansicht: möglich sind {}": "ansicht: possible are {}",
+    # settings
+    "Einstellungen": "Settings",
+    "Einstellung": "Setting",
+    "Ordner für Belege": "Folder for receipts",
+    "Ordner für Exporte": "Folder for exports",
+    "Ansicht des Hauptmenüs": "View of the main menu",
+    "Sprache": "Language",
+    "zuletzt benutzter Ordner": "folder used last",
+    "wie für alle Firmen": "same as for all companies",
+    "Standard: {}": "default: {}",
+    "Menü in zwei Spalten": "Menu in two columns",
+    "Übersicht mit großen Zahlen": "Overview with large figures",
+    "In diesem Ordner beginnt die Dateiauswahl, wenn du einen Beleg anhängst.": (
+        "The list of files starts in this folder when you attach a receipt."
+    ),
+    "Gilt nur für diese Firma und geht dem Ordner für alle Firmen vor.": (
+        "Only for this company, and used before the folder for all companies."
+    ),
+    "Hier landen Exporte, gespeicherte Belege, PDF und Bilder aus der Zwischenablage.": (
+        "Exports, saved receipts, PDF files and pictures from the clipboard go here."
+    ),
+    "Gilt für die Oberfläche. Namen und Texte aus Zoho bleiben, wie sie sind.": (
+        "For the interface. Names and texts from Zoho stay as they are."
+    ),
+    "Gilt in einem großen Fenster. In einem kleinen steht dort nur das Menü.": (
+        "For a large window. A small one only has the menu."
+    ),
+    "Einstellungsdatei: {}": "Settings file: {}",
+    "Buchungsprotokoll: {}": "Booking log: {}",
+    "Freigaben: {}": "Releases: {}",
+    "Den Ordner des Protokolls ändert nur die Einstellungsdatei, eine Freigabe nur zoho-terminal freigabe.": (
+        "The folder of the log is changed in the settings file only, a release with zoho-terminal release only."
+    ),
+    "Nummer oder Enter ändert, Entf nimmt die Wahl eines Ordners zurück": (
+        "The number or Enter changes a setting, Del takes back the choice of a folder"
+    ),
+    "Hier gibt es nichts zurückzunehmen, Enter zeigt die Auswahl": "Nothing to take back here, Enter shows the choices",
+    "Übernommen, nur für diese Vorführung": "Done, for this demo only",
+    "Übernommen. Zu sehen ist diese Ansicht erst in einem größeren Fenster": (
+        "Done. This view only shows in a larger window"
+    ),
+    "Die Wahl gilt nur für diesen Lauf, sie ließ sich nicht speichern: {}": (
+        "The choice is only valid for this run, it could not be saved: {}"
+    ),
+    "belegordner ist kein Abschnitt": "belegordner is not a section",
+    "belegordner: Diese Firma ist nicht eingerichtet: {}": "belegordner: this company is not set up: {}",
+    "Ordner aus den Einstellungen nicht gefunden: {}": "Folder from the settings not found: {}",
+    "{}: F2 nimmt den Ordner oben, Enter öffnet einen, Rücktaste geht höher, F12 bricht ab": (
+        "{}: F2 takes the folder above, Enter opens one, Backspace goes up, F12 cancels"
+    ),
+    "Ordner nicht gefunden": "Folder not found",
+    "Erst mit Enter einen Ordner öffnen, dann F2": "Open a folder with Enter first, then F2",
+    "Der Name dieses Ordners lässt sich nicht speichern": "The name of this folder cannot be saved",
 }
 
 # words that are the same for one and for many in German

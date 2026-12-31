@@ -271,7 +271,8 @@ class FieldsMixin:
             self.edit_text(field)
             return
         if isinstance(field, FieldInput) and field.spec.kind == "file":
-            self.app.push_screen(FileDialog(), lambda path: path and self.take_file(field, path))
+            dialog = FileDialog(self.session.receipts)
+            self.app.push_screen(dialog, lambda path: path and self.take_file(field, path))
             return
         if not isinstance(field, FieldInput) or field.spec.kind not in ("lookup", "choice"):
             self.note(t("Für dieses Feld gibt es keine Auswahl"), "warn")
@@ -1188,4 +1189,5 @@ def attach(screen: BaseScreen, module: Module, record: dict, done=None) -> None:
             return
         screen.app.push_screen(PreviewScreen(plan, module), done)
 
-    screen.app.push_screen(ReceiptDialog(screen.session.settings.export_path), chosen)
+    session = screen.session
+    screen.app.push_screen(ReceiptDialog(session.settings.export_path, session.receipts), chosen)
