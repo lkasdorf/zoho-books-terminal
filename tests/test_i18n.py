@@ -17,7 +17,20 @@ from textual.widgets._footer import FooterKey
 from test_ui import LISTS, Driver, cash
 from test_writes import bill, book, record_of
 from zohoterm import __main__ as cli
-from zohoterm import bank, cashflow, expense_reports, i18n, modules, projects, reports, times, values, work, writes
+from zohoterm import (
+    bank,
+    cashflow,
+    expense_reports,
+    i18n,
+    modules,
+    projects,
+    reports,
+    statements,
+    times,
+    values,
+    work,
+    writes,
+)
 from zohoterm.config import ConfigError, Settings, load_settings, save_language, save_settings, settings_file
 from zohoterm.english import ENGLISH, MANY
 from zohoterm.export import save
@@ -41,7 +54,7 @@ from zohoterm.modules import MENU, Column
 from zohoterm.tables import Table
 from zohoterm.ui import app as screens
 from zohoterm.ui import bank as bank_screens
-from zohoterm.ui import booking, lists, week
+from zohoterm.ui import booking, lists, statement, week
 from zohoterm.ui.app import CompanyScreen, MenuScreen, ZohoTerminal
 from zohoterm.ui.booking import FormScreen, PreviewScreen
 from zohoterm.ui.dialogs import TextView
@@ -80,13 +93,15 @@ def declared() -> set[str]:
     described = (MODULES_AND_LISTS, MENU, FORMS, OFFSETS, REFUNDS, bank.OUT, bank.IN, LETTERS, reports.REPORTS)
     described += (expense_reports.ADD, expense_reports.SUBMIT, expense_reports.REJECT, expense_reports.REIMBURSE)
     described += (work.TASKS, projects.ONE_TASK, projects.PEOPLE)
-    for thing in (*described, screens.LogScreen, lists.SearchScreen, bank_screens.MatchScreen):
+    tables = (screens.LogScreen, lists.SearchScreen, bank_screens.MatchScreen)
+    tables += (statement.ImportScreen, statement.ReconciliationsScreen, statement.ReconcileScreen)
+    for thing in (*described, *tables):
         walk(getattr(thing, "COLUMNS", thing))
     found.update(title for title, _ in MENU)
     for texts in (writes.LABELS, *values.WORDS.values(), booking.LOOKUPS, lists.CODES, CHARGES, WAYS, ROW_LABELS):
         found.update(texts.values())
     found.update(cashflow.MONTHS)
-    found.update(bank.COLUMNS)
+    found.update((*bank.COLUMNS, *statements.FIELDS.values(), *statements.STATES))
     found.update((*times.DAYS, times.NEW, times.CHANGED, times.DELETED, week.HELD))
     found.update((booking.UNSURE, booking.UNSENT, SET_OFF_NOTE, SETTLED_NOTE, REFUNDED_NOTE, HOURS_NOTE, ORDER_NOTE))
     return found - {""}

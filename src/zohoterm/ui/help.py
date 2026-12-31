@@ -54,6 +54,12 @@ HELP = {
   5.4 25.12. im Menü öffnet die Woche mit diesem Tag.
   5.5 macht aus offenen Stunden eine Rechnung, ebenso F9 an einem Kunden oder Projekt.
 
+[b]Kontoauszug (3.6 bis 3.8)[/b]
+  3.7 liest die CSV-Datei der Bank ein, 3.6 verbucht ihre Umsätze, 3.8 stimmt den Endsaldo ab.
+  X markiert eine Zeile, F8 alle oder keine. F7 ordnet in 3.7 die Spalten der Datei zu und
+  ändert in 3.8 Zeitraum und Endsaldo. F9 an einem Konto (3.1) bietet beides ebenso an und
+  nimmt den letzten Kontoauszug zurück, F8 in der Liste der Abstimmungen die letzte davon.
+
 [b]Buchen[/b]
   Das Programm startet im Lesemodus. 8.2 schaltet den Schreibmodus ein, wenn die Firma auf diesem
   Rechner zum Schreiben freigegeben ist. Vor jeder Buchung kommt eine Vorschau mit Suche nach
@@ -112,6 +118,12 @@ HELP = {
   F2 books everything that is yellow, with one preview and one confirmation. Grey is invoiced.
   5.4 25.12. in the menu opens the week with that day.
   5.5 turns open hours into an invoice, and so does F9 on a customer or a project.
+
+[b]Bank statement (3.6 to 3.8)[/b]
+  3.7 imports the CSV file of the bank, 3.6 books its lines, 3.8 reconciles the closing balance.
+  X marks a row, F8 all or none. F7 says in 3.7 what each column of the file holds, and changes
+  period and closing balance in 3.8. F9 on an account (3.1) offers both as well and takes the
+  last statement back, F8 in the list of reconciliations does so with the last of them.
 
 [b]Booking[/b]
   The program starts in read mode. 8.2 turns on write mode if the company is released for writing

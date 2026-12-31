@@ -679,6 +679,12 @@ class RecordActions:
         out = [("statement", t("Kontoauszug"))] if module.key == "bankaccounts" else []
         if row.get("uncategorized_transactions"):
             out.append(("lines", t("Offene Bankumsätze")))
+        if module.key == "bankaccounts":
+            out += [
+                ("import", t("Kontoauszug einlesen")),
+                ("unimport", t("Letzten Kontoauszug zurücknehmen")),
+                ("reconcile", t("Konto abstimmen")),
+            ]
         if is_open(row) or (module.key == "banklines" and not row):
             out.append(("Z", t(CODES["Z"])))
         if is_open(row):
@@ -799,6 +805,8 @@ class RecordActions:
                 self.delete_refund(module, row, after)
             elif code == "lines":
                 self.app.push_screen(ListScreen(LISTS["banklines"], Query(text=str(row["account_name"]))), after)
+            elif code in ("import", "unimport", "reconcile"):
+                self.app.open_account(code, row, after)
             elif code == "line":
                 self.app.open_line(row, after, new=True)
             elif code in PROJECT_STEPS:
@@ -912,6 +920,57 @@ class Sortable:
             return
         text = t("Sortiert nach {}, absteigend", column.title) if down else t("Sortiert nach {}", column.title)
         self.say(text + self.remark)
+
+
+class Marking(Sortable):
+    """Rows to be marked with X or the space bar. The marks stay with their rows when these are sorted."""
+
+    found: list[dict] = []
+    marked: set[int] = set()  # places in found
+
+    def refusal(self, row: dict) -> str:
+        """Why this row cannot be marked, or nothing."""
+        return ""
+
+    def show_sums(self) -> None:
+        """What the marked rows come to."""
+
+    def chosen(self) -> list[dict]:
+        return [self.found[i] for i in sorted(self.marked)]
+
+    def draw(self) -> None:
+        fill_table(self.query_one("#table", DataTable), self.table_, marks=True)
+        for number, place in enumerate(self.places):
+            if place in self.marked:
+                self.mark(number)
+        self.show_sums()
+
+    def mark(self, row: int) -> None:
+        text = Text("X" if self.places[row] in self.marked else " ", style="bold yellow")
+        self.query_one("#table", DataTable).update_cell(str(row), "mark", text)
+
+    def on_key(self, event) -> None:
+        table = self.query_one("#table", DataTable)
+        if not table.has_focus or not self.found:
+            return
+        row = table.cursor_row
+        if (event.character or "").upper() == "X" or event.key == "space":
+            if problem := self.refusal(self.found[self.places[row]]):
+                self.say(problem, "warn")
+            else:
+                self.marked = self.marked ^ {self.places[row]}
+                self.mark(row)
+                self.show_sums()
+                table.move_cursor(row=min(row + 1, len(self.found) - 1))
+            event.stop()
+
+    def mark_all(self) -> None:
+        """All of them, or none if all are marked already."""
+        every = set(range(len(self.found)))
+        self.marked = set() if self.marked == every else every
+        for row in every:
+            self.mark(row)
+        self.show_sums()
 
 
 class ListScreen(Sortable, RecordActions, BaseScreen):

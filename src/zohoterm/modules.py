@@ -613,7 +613,8 @@ MENU: tuple[tuple[str, tuple[Entry, ...]], ...] = (
                                       "recurringbills", "recurringexpenses", "moneyout", "noreceipt")
                             + [("Kontoübersicht", "report:vendoraccount")])),
     ("3 Bank", _numbered(3, [*_lists("bankaccounts", "banktransactions"), ("Umbuchung erfassen", "form:transfer"),
-                              *_lists("due"), ("Kontoauszug", "report:statement"), *_lists("banklines")])),
+                              *_lists("due"), ("Kontoauszug", "report:statement"), *_lists("banklines"),
+                              ("Kontoauszug einlesen", "do:import"), ("Konto abstimmen", "do:reconcile")])),
     ("4 Buchhaltung", _numbered(4, _lists("journals", "chartofaccounts", "fixedassets", "taxes", "currencies"))),
     ("5 Zeiten und Stammdaten", _numbered(5, _lists("projects", "items", "users")
                                           + [("Zeiterfassung", "do:times"), ("Stunden abrechnen", "do:bill")])),

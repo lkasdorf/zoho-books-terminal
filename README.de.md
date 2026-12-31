@@ -5,7 +5,7 @@
 [![PyPI](https://img.shields.io/pypi/v/zoho-terminal)](https://pypi.org/project/zoho-terminal/)
 [![Tests](https://github.com/lkasdorf/zoho-books-terminal/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/lkasdorf/zoho-books-terminal/actions/workflows/tests.yml)
 
-zoho-terminal ist eine Terminal-Oberfläche (TUI) für die Buchhaltung in Zoho Books und die Mitarbeiterauslagen in Zoho Expense, für eine oder mehrere Firmen und ganz mit der Tastatur bedienbar. Damit lassen sich Rechnungen, Angebote, Bestellungen, Eingangsrechnungen, Ausgaben, Zahlungen und Journale erfassen und ändern, Projekte mit Aufgaben und Sätzen anlegen, Arbeitszeiten wochenweise eintragen und als Rechnung abrechnen, Artikel pflegen, Bankumsätze zuordnen und Berichte wie Gewinn und Verlust, Bilanz und Kapitalfluss lesen. Ohne Vorschau und Bestätigung wird nichts gebucht.
+zoho-terminal ist eine Terminal-Oberfläche (TUI) für die Buchhaltung in Zoho Books und die Mitarbeiterauslagen in Zoho Expense, für eine oder mehrere Firmen und ganz mit der Tastatur bedienbar. Damit lassen sich Rechnungen, Angebote, Bestellungen, Eingangsrechnungen, Ausgaben, Zahlungen und Journale erfassen und ändern, Projekte mit Aufgaben und Sätzen anlegen, Arbeitszeiten wochenweise eintragen und als Rechnung abrechnen, Artikel pflegen, den Kontoauszug der Bank einlesen, seine Umsätze zuordnen, den Endsaldo abstimmen und Berichte wie Gewinn und Verlust, Bilanz und Kapitalfluss lesen. Ohne Vorschau und Bestätigung wird nichts gebucht.
 
 Bedient wird sie mit Menünummern, Funktionstasten und Auswahlcodes vor den Zeilen, nach dem Vorbild von [odoo-terminal](https://github.com/mgielissen/odoo-terminal). Sie ist in Python mit [Textual](https://textual.textualize.io/) geschrieben, nutzt die offizielle API von Zoho, läuft unter Windows und Linux und spricht Deutsch und Englisch. Sie ist ein Programm für Menschen an der Tastatur, kein Befehlszeilenwerkzeug (CLI) für Skripte. Eine [Demo mit erfundenen Daten](#demo-ohne-zoho-konto-ausprobieren) läuft ohne Zoho-Konto.
 
@@ -108,7 +108,7 @@ chafa -f symbols --symbols half -s 48x24 logo.png > muster.ans
 | F6 | | neuer Datensatz, neue Zeile, neue Aufgabe eines Projekts, Beleg anhängen |
 | F7 | Strg+F | suchen, filtern, sortieren, Zeitraum, Vorwoche in der Zeiterfassung |
 | S | | nach einer Spalte sortieren, in Listen und Berichten |
-| F8 | Strg+B | weitere Zeilen laden, Zeile entfernen, Folgewoche in der Zeiterfassung |
+| F8 | Strg+B | weitere Zeilen laden, Zeile entfernen, alle markieren, Folgewoche in der Zeiterfassung |
 | F9 | Strg+A | Aktionen zum Datensatz |
 | F10 | Strg+T | Belege, in Masken die Zwischenablage |
 | F11 | Strg+W | alle Felder, technische Ansicht |
@@ -160,7 +160,8 @@ Bei einem Ordner öffnet Enter die Ordner der Liste, und F2 nimmt den geöffnete
 | Kunden, Lieferanten | ja | ja | ja | ja |
 | Zahlungseingänge und Zahlungsausgänge | ja | ja | ja, Kontakt und Währung bleiben | ja |
 | Umbuchungen, Privatentnahmen und andere Einnahmen | ja | ja | ja | ja |
-| Bankumsätze | ja | zuordnen, verbuchen, ausschließen | Zuordnung lösen | nein, in Zoho selbst |
+| Bankumsätze | ja | aus einer Datei einlesen, zuordnen, verbuchen, ausschließen | Zuordnung lösen | nur den letzten Kontoauszug als Ganzes |
+| Abstimmungen eines Kontos | ja | ja | nein | nur die letzte |
 | Auslagen in Zoho Expense | ja | ja, in einen Bericht, der nicht eingereicht ist | ja, bis der Bericht eingereicht ist | nein, in Zoho selbst |
 | Berichte in Zoho Expense | ja | ja, auch einreichen, zurückholen, genehmigen, zurückweisen und erstatten | ja, bis der Bericht eingereicht ist | ja, bis der Bericht eingereicht ist |
 | Projekte mit ihren Aufgaben und Mitarbeitern | ja | ja | ja, auch stilllegen und aktivieren | ja, solange keine Stunden gebucht sind |
@@ -188,7 +189,21 @@ Bei einem Ordner öffnet Enter die Ordner der Liste, und F2 nimmt den geöffnete
 - **Ausschließen:** F9 nimmt einen Umsatz aus den offenen heraus, ohne etwas zu buchen, zum Beispiel wenn die Bank ihn doppelt gemeldet hat. F7 mit dem Status „ausgeschlossen“ zeigt ihn, F9 öffnet ihn wieder.
 - **Lösen:** F9 „Zuordnung zum Bankumsatz lösen“ in der Liste 3.2. Buchungen, die es vorher schon gab, bleiben stehen, und der Umsatz ist wieder offen. Eine Buchung, die aus dem Umsatz entstanden ist, löscht Zoho dabei, die Bestätigung lautet deshalb `MUSTER LÖSCHEN`.
 
-Eine neue Buchung muss genau das ergeben, was die Bank bewegt hat. Zahlt ein Konto in der Währung der Bücher eine Fremdwährung oder nimmt es sie ein, gibst du den Betrag in dieser Währung an, der Kurs ergibt sich aus dem Umsatz. Die Vorschau warnt, wenn er weit von dem in Zoho entfernt ist. Auf einem Konto in Fremdwährung gehen hier nur Buchungen in dessen Währung. Zoho beantwortet diese Aufrufe ohne Datensatz. Das Programm prüft deshalb unmittelbar vor dem Senden, ob der Umsatz noch offen ist, und sucht danach, was aus ihm geworden ist. Das Abstimmen des Endsaldos mit dem Kontoauszug bleibt in Zoho selbst.
+Eine neue Buchung muss genau das ergeben, was die Bank bewegt hat. Zahlt ein Konto in der Währung der Bücher eine Fremdwährung oder nimmt es sie ein, gibst du den Betrag in dieser Währung an, der Kurs ergibt sich aus dem Umsatz. Die Vorschau warnt, wenn er weit von dem in Zoho entfernt ist. Auf einem Konto in Fremdwährung gehen hier nur Buchungen in dessen Währung. Zoho beantwortet diese Aufrufe ohne Datensatz. Das Programm prüft deshalb unmittelbar vor dem Senden, ob der Umsatz noch offen ist, und sucht danach, was aus ihm geworden ist.
+
+**Kontoauszug einlesen (3.7, oder F9 an einem Konto in der Liste 3.1):** liest die CSV-Datei, die die Bank zum Herunterladen anbietet, und bringt ihre Umsätze nach Zoho. Dort warten sie in 3.6. Zuerst wählst du das Konto, dann die Datei. Spalten, Reihenfolge von Tag und Monat und Dezimalzeichen findet das Programm selbst. F7 zeigt, was es genommen hat, und ändert es, zum Beispiel wenn eine Karte ihre Ausgaben ohne Minus aufführt. Zeilen ohne Datum oder Betrag, etwa eine Summe, bleiben weg, und das Programm sagt es. Dateien von Excel und PDF lassen sich nicht lesen.
+
+- **Schon vorhanden:** Jeder Umsatz wird mit dem verglichen, was Zoho zu diesem Konto hat, ob offen, ausgeschlossen oder verbucht. Was schon da ist, ist nicht markiert und bleibt draußen. Eine Buchung zählt, wenn der Betrag derselbe ist und der Tag höchstens 5 Tage abweicht. `X` markiert einen Umsatz oder nimmt ihn heraus, F8 markiert alle oder keinen. Der Vergleich kostet drei Zoho-Abrufe, bei einem Konto mit vielen Bewegungen mehr.
+- **Einlesen:** Enter oder F2 öffnet die Vorschau, und ein Aufruf sendet alle markierten Umsätze. Zoho lehnt manche Zeichen ab, deshalb gehen die Texte ohne Sonderzeichen hinaus (aus `ü` wird `ue`) und mit höchstens 100 Zeichen. Zoho antwortet ohne die Umsätze. Das Programm prüft deshalb unmittelbar vor dem Senden, dass inzwischen keiner davon angekommen ist, und danach, dass alle da sind und Eingang und Ausgang stimmen.
+- **Zurücknehmen:** F9 „Letzten Kontoauszug zurücknehmen“ in der Liste 3.1 löscht den letzten eingelesenen Kontoauszug eines Kontos, mit `MUSTER LÖSCHEN`. Sind Umsätze daraus schon zugeordnet oder verbucht, nennt die Vorschau ihre Zahl, denn Zoho dokumentiert nicht, was aus diesen Buchungen wird. Besser vorher in 3.2 die Zuordnung lösen.
+
+**Konto abstimmen (3.8, oder F9 an einem Konto in der Liste 3.1):** vergleicht die Buchungen in Zoho mit dem Endsaldo des Kontoauszugs, Zeitraum für Zeitraum. Der Bildschirm zeigt, was bisher abgestimmt ist. F6 beginnt den nächsten Zeitraum. Er fängt am Tag nach dem letzten an, und du gibst seinen letzten Tag und den Endsaldo des Kontoauszugs ein, bei einer Kreditkarte den Betrag, der geschuldet wird.
+
+- **Buchungen:** Die Liste zeigt alle Buchungen bis zu diesem Tag, die noch nicht abgestimmt sind. Das Programm markiert die, mit denen der Endsaldo aufgeht, zuerst solche mit einem Bankumsatz dahinter. `X` und F8 ändern die Auswahl, und die Zeile darunter nennt die Differenz. Die Vorschau öffnet erst, wenn nichts mehr fehlt, denn etwas anderes nimmt Zoho nicht an.
+- **Warnungen:** Dass es aufgeht, beweist noch nicht, dass das Konto stimmt. Die Vorschau nennt deshalb Bankumsätze, die noch nicht verbucht sind, Buchungen, die offen bleiben, und einen Saldo in Zoho, der nicht zum Kontoauszug passt.
+- **Zurücknehmen:** F8 nimmt die letzte Abstimmung zurück, mit `MUSTER LÖSCHEN`. Ihre Buchungen bleiben und sind wieder offen. Zoho macht das nur bei der letzten, frühere folgen also eine nach der anderen.
+
+Das Öffnen kostet etwa vier Zoho-Abrufe, mehr bei über 200 Bewegungen seit der letzten Abstimmung. Die Vorschau kostet einen weiteren je Zahlung, weil Zoho Zahlungen unter der Nummer der Rechnung haben will, die sie bezahlen.
 
 **Kontoübersicht (1.7 für einen Kunden, 2.11 für einen Lieferanten):** Rechnungen, Gutschriften und Zahlungen eines Kontakts nach Datum, mit dem Betrag, der nach jeder Buchung offen war. „Offen“ und „Fällig“ stehen bei Rechnungen, die heute noch nicht ganz bezahlt sind. In den Listen 1.6 und 2.4 öffnet der Code `6` die Übersicht, sonst F9. Sie beginnt mit den letzten 12 Monaten, F7 ändert den Zeitraum, F4 den Kontakt, Enter öffnet die Buchung. Ausgaben an einen Lieferanten sind sofort bezahlt und stehen in einer eigenen Spalte, sie ändern den Saldo nicht. Die Spalte „Ausgleich“ enthält alles, was eine Schuld mindert, die Zeile darunter nennt Zahlungen, Gutschriften, Erstattungen und Ausbuchungen getrennt. Entwürfe und Stornos zählen nicht.
 
@@ -320,10 +335,10 @@ Gewinn und Verlust nach Monaten (6.8) beginnt mit den letzten 12 Monaten, mögli
 
 Das Hauptmenü zeigt den Bestand von Bank und Kasse an jedem Monatsende der letzten 12 Monate als Grafik. Sie braucht ein Fenster mit etwa 120 mal 40 Zeichen und kostet 13 Zoho-Abrufe. F5 lädt sie neu.
 
-**Großes Fenster:** Ab etwa 180 mal 45 Zeichen zeigt das Hauptmenü auch, was zu erledigen ist: überfällige Rechnungen und Eingangsrechnungen, Eingangsrechnungen der nächsten 14 Tage, offene Bankumsätze und fehlende Belege, jeweils mit Anzahl, Summe je Währung und ältestem Datum. Ein Klick öffnet die Liste mit diesen Zeilen. Es gibt zwei Ansichten, F4 oder der Menüpunkt 8.7 wechselt zwischen ihnen:
+**Großes Fenster:** Ab etwa 180 mal 47 Zeichen zeigt das Hauptmenü auch, was zu erledigen ist: überfällige Rechnungen und Eingangsrechnungen, Eingangsrechnungen der nächsten 14 Tage, offene Bankumsätze und fehlende Belege, jeweils mit Anzahl, Summe je Währung und ältestem Datum. Ein Klick öffnet die Liste mit diesen Zeilen. Es gibt zwei Ansichten, F4 oder der Menüpunkt 8.7 wechselt zwischen ihnen:
 
 - Die erste hat das Menü in zwei Spalten, eine Tabelle mit allen Zahlen, die Fälligkeiten und die Grafik, in einem breiten Fenster auch die offenen Bankumsätze. Ist das Fenster sehr hoch, trennt eine Leerzeile die Menüpunkte.
-- Die zweite hat das Menü in einer schmalen Spalte, die Zahlen in großen Ziffern, zwei oder drei Listen und die Grafik. Sie braucht etwa 200 mal 77 Zeichen. Ist das Fenster dafür zu klein, erscheint die erste.
+- Die zweite hat das Menü in einer schmalen Spalte, die Zahlen in großen Ziffern, zwei oder drei Listen und die Grafik. Sie braucht etwa 200 mal 79 Zeichen. Ist das Fenster dafür zu klein, erscheint die erste.
 
 Die Wahl wird gespeichert (`ansicht = "menue"` oder `"uebersicht"` in `config.toml`). Eine kleinere Schrift im Terminal, meist mit Strg und Minus, schafft Platz für mehr, eine größere macht das Menü besser lesbar. Die Zahlen kosten bei jedem Öffnen weitere Zoho-Abrufe, mit den Büchern der Vorführung 8, bei vielen Bankkonten oder Belegen mehr. Nach einer Buchung werden sie neu geladen.
 
@@ -331,7 +346,7 @@ Die Wahl wird gespeichert (`ansicht = "menue"` oder `"uebersicht"` in `config.to
 
 Solange die Firmenauswahl offen ist, lädt das Programm Verbindung und Grafik schon für alle freigegebenen Firmen, je Firma 14 Abrufe, in einem großen Fenster auch diese Zahlen. Für eine gesperrte Firma fragt es nichts. Geladenes gilt zehn Minuten und nur für das erste Öffnen.
 
-Nicht vorgesehen sind das Abstimmen des Endsaldos mit dem Kontoauszug und unbeaufsichtigte Läufe.
+Unbeaufsichtigte Läufe sind nicht vorgesehen.
 
 ## Buchen
 
@@ -366,7 +381,7 @@ Das Zugriffstoken liegt in `%LOCALAPPDATA%\zoho-terminal\zoho_token.json` oder `
 
 ## Grenzen dieses Stands
 
-Geprüft ist alles gegen den nachgebauten Server. Am echten Zoho laufen Anmeldung und Lesen im Alltag, und die geführte Einrichtung ist für Zoho Books einmal erfolgreich durchlaufen, bisher nur in der Region `zoho.com`. Das Schreiben ist dort in Zoho Books einmal ausprobiert, am 30.12.2026 mit je einer kleinen Buchung: Kontakte, Eingangsrechnungen, Ausgaben, Belege, Angebote, Rechnungen, Gutschriften, Zahlungen, ein Journal und eine Umbuchung, dazu der Mailversand von Angeboten und Rechnungen, das Verrechnen und Erstatten von Gutschriften, das Ändern von Zahlungen und einer Umbuchung und das Löschen. Wiederkehrende Rechnungen, Eingangsrechnungen und Ausgaben sind erfasst und gelöscht worden, eine Eingangsrechnung auch geändert, angehalten und fortgesetzt. Der Bankabgleich (3.6) ist mit einem eigenen Konto und einem eingelesenen Kontoauszug ausprobiert: zuordnen, aus einem Umsatz verbuchen, ausschließen, wieder öffnen und lösen. Am 31.12.2026 kamen ein Eintrag in der Zeiterfassung und eine Auslage im Entwurf eines Berichts in Zoho Expense dazu. Noch nicht ausprobiert sind dort Bestellungen, das Anlegen und Ändern von Projekten, Aufgaben und Artikeln, das Ändern und Löschen von Zeiten, das Abrechnen von Stunden, das Ändern und Anhalten von wiederkehrenden Rechnungen und Ausgaben, Privatentnahmen und Zahlungsausgänge direkt aus einem Bankumsatz, das Ändern von Auslagen, von der Firma bezahlte Auslagen, Stornieren, Erinnerungen, die Mail einer Gutschrift, das Verwalten von Benutzern, das Anlegen, Füllen, Einreichen, Genehmigen, Zurückweisen und Erstatten von Berichten in Zoho Expense, die geführte Einrichtung mit Zoho Expense und die anderen Regionen. Am unsichersten ist das Hochladen von Belegen zu Zoho Expense.
+Geprüft ist alles gegen den nachgebauten Server. Am echten Zoho laufen Anmeldung und Lesen im Alltag, und die geführte Einrichtung ist für Zoho Books einmal erfolgreich durchlaufen, bisher nur in der Region `zoho.com`. Das Schreiben ist dort in Zoho Books einmal ausprobiert, am 30.12.2026 mit je einer kleinen Buchung: Kontakte, Eingangsrechnungen, Ausgaben, Belege, Angebote, Rechnungen, Gutschriften, Zahlungen, ein Journal und eine Umbuchung, dazu der Mailversand von Angeboten und Rechnungen, das Verrechnen und Erstatten von Gutschriften, das Ändern von Zahlungen und einer Umbuchung und das Löschen. Wiederkehrende Rechnungen, Eingangsrechnungen und Ausgaben sind erfasst und gelöscht worden, eine Eingangsrechnung auch geändert, angehalten und fortgesetzt. Der Bankabgleich (3.6) ist mit einem eigenen Konto und einem eingelesenen Kontoauszug ausprobiert: zuordnen, aus einem Umsatz verbuchen, ausschließen, wieder öffnen und lösen. Am 31.12.2026 kamen ein Eintrag in der Zeiterfassung und eine Auslage im Entwurf eines Berichts in Zoho Expense dazu. Noch nicht ausprobiert sind dort Bestellungen, das Anlegen und Ändern von Projekten, Aufgaben und Artikeln, das Ändern und Löschen von Zeiten, das Abrechnen von Stunden, das Ändern und Anhalten von wiederkehrenden Rechnungen und Ausgaben, Privatentnahmen und Zahlungsausgänge direkt aus einem Bankumsatz, das Einlesen eines Kontoauszugs (3.7), das Abstimmen eines Kontos (3.8), das Ändern von Auslagen, von der Firma bezahlte Auslagen, Stornieren, Erinnerungen, die Mail einer Gutschrift, das Verwalten von Benutzern, das Anlegen, Füllen, Einreichen, Genehmigen, Zurückweisen und Erstatten von Berichten in Zoho Expense, die geführte Einrichtung mit Zoho Expense und die anderen Regionen. Am unsichersten ist das Hochladen von Belegen zu Zoho Expense.
 
 Wer damit bucht, prüft das Ergebnis in Zoho selbst nach. Das Programm kommt ohne Gewähr, siehe [Lizenz](LICENSE).
 

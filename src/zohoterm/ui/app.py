@@ -41,6 +41,7 @@ from .hours import bill_hours
 from .lists import SORT, ListScreen, RecordScreen, SearchScreen, Sortable, export
 from .logo import Logo
 from .settings import SettingsScreen
+from .statement import TASKS, choose_account
 from .week import WeekScreen
 
 THREADS = 64  # threads start only when needed
@@ -387,6 +388,8 @@ class MenuScreen(Desk, BaseScreen):
                 "settings": lambda: self.app.push_screen(SettingsScreen()),
                 "times": lambda: self.times(text),
                 "bill": lambda: bill_hours(self),
+                "import": lambda: choose_account(self, "import"),
+                "reconcile": lambda: choose_account(self, "reconcile"),
             }[name]()
 
     def times(self, text: str) -> None:
@@ -773,6 +776,10 @@ class ZohoTerminal(App):
 
     def open_statement(self, account: Choice, report: str = "statement", after: Callable | None = None) -> None:
         self.push_screen(ReportScreen(report, account=account), after)
+
+    def open_account(self, task: str, account: dict, after: Callable) -> None:
+        """What the statement of a bank account is needed for: import it, take that back, or reconcile."""
+        TASKS[task](self.screen, account, after)
 
     def open_line(self, line: dict, after: Callable, new: bool = False) -> None:
         """A line of the bank: what could belong to it, or right away the form for a new booking."""

@@ -28,6 +28,11 @@ It copies what is known about the real one:
 - a line of the bank that is not booked yet is missing from the list with all movements
 - requests about such a line are answered with a message only; its number then stands in the bookings behind it
 - uncategorize wants the number of the line, and it deletes the booking that was made from the line
+- a statement is imported as the bank sees it: what is sent as a credit is listed as a debit; long texts with one of
+  > / & in them are refused, and the last statement comes as an object, not as the list of the documentation
+- a reconciliation takes a plain list of numbers, and for a payment that of the entry behind its only invoice or bill;
+  1043 are numbers it does not take, 19001 is a balance that does not add up, 19005 a period that overlaps another
+- what is owed on a credit card is a positive balance there too, and only the last reconciliation can be taken back
 - the names of recurring ones are unique, and what is created for them starts today at the earliest
 - the record of a recurring invoice lacks last_modified_time, the kind of its prices and its payment terms, that of a
   recurring bill its sums and the next day, and a change of a recurring bill is answered with a message only
@@ -52,6 +57,8 @@ is named, that an expense cannot be moved straight from one report to another, a
 The same goes for the wording when somebody else approves, for a sum other than the whole one being refused, and for
 what the books make of a reimbursement: here a payment from the account against what is owed to employees, which is
 gone when it is cancelled. The books do not know the expenses behind it.
+For statements it is a guess what Zoho says when there is none, that taking one back leaves the bookings behind its
+lines alone, and what it says to a reconciliation that is not the last one.
 That invoiced hours can be neither changed nor deleted is a guess, and so is what Zoho says then. The same goes for
 a draft that already takes its hours, for what Zoho refuses among them, and for hours that are open again once their
 invoice drops them, is voided or is deleted.
@@ -340,8 +347,14 @@ class Books:
                         ]
         self.lines: dict[str, dict] = {}  # what the banks report
         self.booked: dict[tuple[str, str], str] = {}  # account and movement to the line behind it
+        self.statements: list[dict] = []  # as they were imported, the last one at the end
+        self.reconciled: list[dict] = []  # in the order of their periods
         for number, row in enumerate(data.bank_lines(company, today), 9001):
             self._add_line(str(number), row)
+        for account_id in dict.fromkeys(line["account_id"] for line in self.lines.values()):
+            self._keep_statement(account_id, [r for r in self.lines.values() if r["account_id"] == account_id])
+        before = (today.replace(day=1) - timedelta(days=1)).replace(day=1) - timedelta(days=1)
+        self._reconcile_first("A1001", before.isoformat())
 
     def table(self, product: str, path: str) -> dict[str, dict]:
         return self.store.setdefault((product, path), {})
@@ -390,6 +403,135 @@ class Books:
             "offset_account_name": "",
             **row,
         }
+
+    def _keep_statement(self, account_id: str, lines: list[dict], start: str = "", end: str = "") -> None:
+        days = sorted(line["date"] for line in lines)
+        self.statements.append(
+            {
+                "statement_id": str(8001 + len(self.statements)),
+                "account_id": account_id,
+                "from_date": start or days[0],
+                "to_date": end or days[-1],
+                "source": "csv",
+                "lines": [line["transaction_id"] for line in lines],
+            }
+        )
+
+    def import_statement(self, body: dict) -> None:
+        self._must(body, "account_id", "start_date", "end_date", "transactions")
+        self._known("chartofaccounts", body["account_id"], "Account")
+        for part in body["transactions"]:
+            self._must(part, "date", "debit_or_credit", "amount")
+            if part["debit_or_credit"] not in ("debit", "credit") or _num(part["amount"]) <= 0:
+                raise Refusal(400, 4, "Invalid value passed for debit_or_credit")
+            if len(text := part.get("description", "")) > 100 or re.search(r"[<>/&]", text):
+                raise Refusal(400, 4, "Invalid value passed for description")
+        new = []
+        for part in body["transactions"]:
+            number = str(max(9000, *map(int, self.lines)) + 1)
+            row = {
+                "account_id": body["account_id"],
+                "date": part["date"],
+                "amount": _num(part["amount"]),
+                "debit_or_credit": "credit" if part["debit_or_credit"] == "debit" else "debit",
+                **{key: part.get(key, "") for key in ("payee", "description", "reference_number")},
+            }
+            self._add_line(number, row)
+            new.append(self.lines[number])
+        self._keep_statement(body["account_id"], new, body["start_date"], body["end_date"])
+
+    def last_statement(self, account_id: str) -> dict:
+        """The one imported last, with its lines."""
+        mine = [s for s in self.statements if s["account_id"] == account_id]
+        if not mine:
+            return {}
+        kept = ("transaction_id", "date", "amount", "payee", "description", "reference_number", "status")
+        rows = [{key: self.lines[n][key] for key in kept} for n in mine[-1]["lines"]]
+        return {**{k: v for k, v in mine[-1].items() if k != "lines"}, "transactions": rows}
+
+    def drop_statement(self, account_id: str, number: str) -> None:
+        last = self.last_statement(account_id)
+        if last.get("statement_id") != number:
+            raise Refusal(400, 1002, "Statement does not exist.")
+        kept = next(s for s in self.statements if s["statement_id"] == number)
+        for line in kept["lines"]:
+            for link in self._links(line):
+                del self.booked[link]
+            del self.lines[line]
+        self.statements.remove(kept)
+
+    # --- reconciling ---
+
+    def _number_for(self, movement: dict) -> str:
+        """What a reconciliation wants to be given for a movement."""
+        number, kind = movement["transaction_id"], movement["transaction_type"]
+        if kind not in ("customer_payment", "vendor_payment"):
+            return number
+        doc = "invoice" if kind == "customer_payment" else "bill"
+        payment = self.table("books", BEHIND[kind])[number]
+        parts = payment[f"{doc}s"]
+        return parts[0][f"{doc}_payment_id"] if len(parts) == 1 and not payment.get("offset_account_id") else number
+
+    def _owed(self, account_id: str, rows: list[dict]) -> float:
+        """What movements do to a balance. On a credit card that is what is owed."""
+        total = sum(m["amount"] if m["debit_or_credit"] == "debit" else -m["amount"] for m in rows)
+        card = self.table("books", "chartofaccounts")[account_id]["account_type"] == "credit_card"
+        return round(-total if card else total, 2)
+
+    def _reconcile_first(self, account_id: str, end: str) -> None:
+        rows = [m for m in self.movements(account_id) if m["date"] <= end]
+        if rows:
+            body = {
+                "start_date": min(m["date"] for m in rows),
+                "end_date": end,
+                "closing_balance": self._owed(account_id, rows),
+                "save_option": "reconcile",
+                "transactions_to_be_reconciled": list(dict.fromkeys(map(self._number_for, rows))),
+            }
+            self.reconcile(account_id, body)
+
+    def reconcile(self, account_id: str, body: dict) -> None:
+        self._must(body, "start_date", "end_date", "save_option", "transactions_to_be_reconciled")
+        numbers = body["transactions_to_be_reconciled"]
+        if body["save_option"] != "reconcile" or not all(isinstance(n, str) for n in numbers):
+            raise Refusal(400, 4, "Invalid value passed for transactions_to_be_reconciled")
+        mine = self.reconciliations(account_id)
+        if mine and body["start_date"] <= mine[-1]["end_date"]:
+            raise Refusal(400, 19005, "The period overlaps with another reconciliation.")
+        rows = [m for m in self.movements(account_id) if not m["reconcile_status"]]
+        chosen = [m for m in rows if self._number_for(m) in numbers and m["date"] <= body["end_date"]]
+        if set(map(self._number_for, chosen)) != set(numbers):
+            raise Refusal(400, 1043, "Invalid Data")
+        opening = mine[-1]["closing_balances"] if mine else 0.0
+        if abs(opening + self._owed(account_id, chosen) - _num(body.get("closing_balance"))) > 0.005:
+            raise Refusal(400, 19001, "The closing balance does not match the cleared amount.")
+        self.reconciled.append(
+            {
+                "reconciliation_id": str(7001 + len(self.reconciled)),
+                "account_id": account_id,
+                "start_date": body["start_date"],
+                "end_date": body["end_date"],
+                "closing_balances": _num(body["closing_balance"]),
+                "status": "reconciled",
+                "transactions": [{"transaction_id": number} for number in numbers],
+                "holds": {m["transaction_id"] for m in chosen},
+            }
+        )
+
+    def reconciliations(self, account_id: str) -> list[dict]:
+        return [r for r in self.reconciled if r["account_id"] == account_id]
+
+    def reconciliation(self, account_id: str, number: str) -> dict:
+        found = next((r for r in self.reconciliations(account_id) if r["reconciliation_id"] == number), None)
+        if found is None:
+            raise Refusal(404, 1002, "Reconciliation does not exist.")
+        return found
+
+    def undo_reconciliation(self, account_id: str, number: str) -> None:
+        found = self.reconciliation(account_id, number)
+        if found is not self.reconciliations(account_id)[-1]:
+            raise Refusal(400, 19007, "Only the last reconciliation can be undone.")
+        self.reconciled.remove(found)
 
     def line(self, number: str, params: dict, status: str = "uncategorized") -> dict:
         line = self.lines.get(number)
@@ -2083,6 +2225,8 @@ class Books:
         currency = self.table("books", "settings/currencies")[account["currency_id"]]
         rate = 1.0 if currency["is_base_currency"] else currency["exchange_rate"]
 
+        settled = {number for r in self.reconciliations(account_id) for number in r["holds"]}
+
         def line(movement: dict) -> dict:
             return self.lines.get(self.booked.get((account_id, movement["transaction_id"]), ""), {})
 
@@ -2093,6 +2237,7 @@ class Books:
                 "transaction_type": p["transaction_type"],
                 "status": line(p).get("status", "manually_added"),
                 "imported_transaction_id": line(p).get("transaction_id", ""),
+                "reconcile_status": "reconciled" if p["transaction_id"] in settled else "",
                 "account_id": account_id,
                 "account_name": account["account_name"],
                 "currency_code": account["currency_code"],
@@ -2423,6 +2568,11 @@ class _Handler(BaseHTTPRequestHandler):
             return 200, {**ok, **books.report(path.split("/")[1], params)}, ""
         if path == "bankaccounts":
             return 200, {**ok, "bankaccounts": self._bank_accounts(books), "page_context": {"has_more_page": False}}, ""
+        if path == "bankstatements" and self.command == "POST":
+            books.import_statement(body or {})
+            return 201, {**ok, "message": "Your bank statement has been imported."}, ""
+        if path.startswith("bankaccounts/") and (answer := self._statement(books, path.split("/")[1:], body or {})):
+            return 200, {**ok, **answer}, ""
         if path == "chartofaccounts/transactions":
             rows = [
                 p
@@ -2577,6 +2727,33 @@ class _Handler(BaseHTTPRequestHandler):
         if self.command == "POST" and parts[1:] in (["unmatch"], ["uncategorize"]):
             books.release(parts[0], params, parts[1])
             return {"message": f"The transaction has been {parts[1].removesuffix('e')}ed."}
+        return None
+
+    def _statement(self, books: Books, parts: list[str], body: dict) -> dict | None:
+        """The statements and the reconciliations below a bank account."""
+
+        def shown(record: dict, *left_out: str) -> dict:
+            last = record is books.reconciliations(record["account_id"])[-1]
+            return {**{k: v for k, v in record.items() if k not in ("holds", *left_out)}, "is_last_reconcile": last}
+
+        account_id, *rest = parts
+        books._known("chartofaccounts", account_id, "Account")
+        if rest == ["statement", "lastimported"] and self.command == "GET":
+            return {"statement": books.last_statement(account_id)}
+        if rest[:1] == ["statement"] and len(rest) == 2 and self.command == "DELETE":
+            books.drop_statement(account_id, rest[1])
+            return {"message": "You have successfully deleted the last imported statement."}
+        if rest == ["reconciliations"] and self.command == "GET":
+            rows = [shown(r, "transactions") for r in books.reconciliations(account_id)]
+            return {"reconciliations": rows}
+        if rest == ["reconciliations"] and self.command == "POST":
+            books.reconcile(account_id, body)
+            return {"message": "The reconciliation has been created."}
+        if rest[:1] == ["reconciliations"] and len(rest) == 2 and self.command == "GET":
+            return {"reconciliation": shown(books.reconciliation(account_id, rest[1]))}
+        if rest[:1] == ["reconciliations"] and len(rest) == 2 and self.command == "DELETE":
+            books.undo_reconciliation(account_id, rest[1])
+            return {"message": "The reconciliation has been deleted."}
         return None
 
     def _timesheet(self, books: Books, record_id: str, params: dict, body: dict, ok: dict) -> tuple[int, object, str]:
