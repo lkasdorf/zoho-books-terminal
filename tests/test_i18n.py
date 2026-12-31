@@ -78,7 +78,8 @@ def declared() -> set[str]:
                 walk(value)
 
     described = (MODULES_AND_LISTS, MENU, FORMS, OFFSETS, REFUNDS, bank.OUT, bank.IN, LETTERS, reports.REPORTS)
-    described += (expense_reports.ADD, expense_reports.SUBMIT, work.TASKS, projects.ONE_TASK, projects.PEOPLE)
+    described += (expense_reports.ADD, expense_reports.SUBMIT, expense_reports.REJECT, expense_reports.REIMBURSE)
+    described += (work.TASKS, projects.ONE_TASK, projects.PEOPLE)
     for thing in (*described, screens.LogScreen, lists.SearchScreen, bank_screens.MatchScreen):
         walk(getattr(thing, "COLUMNS", thing))
     found.update(title for title, _ in MENU)

@@ -73,7 +73,7 @@ def test_a_new_report_takes_its_expenses_along_in_one_booking(writer, zoho):
     }
     assert dict(made.preview)["Auslagen"] == "2, zusammen 49.500,00 TZS"
     record = done(writer, made)
-    assert record["status"] == "draft" and record["report_number"] == "ER-00003" and inside(record) == ["B-9", "B-10"]
+    assert record["status"] == "draft" and record["report_number"] == "ER-00005" and inside(record) == ["B-9", "B-10"]
     assert [s.path for s in zoho.writes()] == ["expensereports"] and writer.masters.choices("open_expenses") == []
 
 
@@ -305,7 +305,7 @@ def test_the_first_expense_of_a_new_report_finds_the_control_number(writer):
     done(writer, plan(writer, "ze_report", NEW))
     writer.masters.reload()
     values, lines = CASES["ze_expense"]
-    made = plan(writer, "ze_expense", {**values, "report": "ER-00003", "date": "3.6.26"}, lines)
+    made = plan(writer, "ze_expense", {**values, "report": "ER-00005", "date": "3.6.26"}, lines)
     assert made.request.body["custom_fields"] == [{"customfield_id": "CF1", "value": "4711"}]
 
 

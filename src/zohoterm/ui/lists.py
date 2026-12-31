@@ -15,7 +15,17 @@ from textual.widgets import DataTable, Static
 from ..api import ApiError
 from ..bank import exclude_plan, is_excluded, is_open, release_plan, restore_plan
 from ..cashflow import spans
-from ..expense_reports import add_plan, period_of, remove_plan, rows_of, submit_values
+from ..expense_reports import (
+    add_plan,
+    approve_plan,
+    cancel_plan,
+    period_of,
+    reimburse_values,
+    remove_plan,
+    rows_of,
+    submit_values,
+    to_pay,
+)
 from ..export import free_path, save
 from ..forms import (
     CREDIT_FORMS,
@@ -75,6 +85,8 @@ from .booking import (
     MailScreen,
     PreviewScreen,
     RefundScreen,
+    ReimburseScreen,
+    RejectScreen,
     SetOffScreen,
     SubmitScreen,
     attach,
@@ -203,8 +215,10 @@ class RecordActions:
             after(None)
         elif code == "E" and module.key in REFUNDS and unpaid(row):
             self.refund(module, row, after)
+        elif code == "E" and module.key == "ze_reports" and row.get("status") == "approved":
+            self.reimburse(row, after)
         elif code == "E":
-            self.say(t("Erstatten lassen sich nur offene Gutschriften"), "warn")
+            self.say(t("Erstatten lassen sich nur offene Gutschriften und genehmigte Expense-Berichte"), "warn")
             after(None)
         elif code == "B":
             self.into_report([row], after)
@@ -353,6 +367,34 @@ class RecordActions:
                 after(None)
                 return
             self.app.push_screen(SubmitScreen(*found), after)
+
+        self.job(prepare, ready, t("Auswahllisten werden geladen ..."))
+
+    def decide(self, code: str, row: dict, after: Callable) -> None:
+        """Approve a report, send it back, or take a recorded reimbursement of it back."""
+        session = self.session
+
+        def fetch() -> dict:
+            return load_record(session, MODULES["ze_reports"], row)
+
+        if code == "reject":
+            self.job(fetch, lambda report: self.app.push_screen(RejectScreen(report), after))
+        elif code == "approve":
+            self.job(lambda: approve_plan(fetch(), session.masters, session.company), self.shown(after))
+        else:
+            self.job(lambda: cancel_plan(fetch(), session.company), self.shown(after))
+
+    def reimburse(self, row: dict, after: Callable) -> None:
+        """Ask when and from which account the money went back."""
+        session = self.session
+
+        def prepare() -> tuple[dict, dict]:
+            report = load_record(session, MODULES["ze_reports"], row)
+            to_pay(report)  # says at once why not, instead of after the form
+            return report, reimburse_values(report, session.masters)
+
+        def ready(found: tuple[dict, dict]) -> None:
+            self.app.push_screen(ReimburseScreen(*found), after)
 
         self.job(prepare, ready, t("Auswahllisten werden geladen ..."))
 
@@ -661,6 +703,16 @@ class RecordActions:
                 ("remove", t("Auslage herausnehmen")),
                 ("submit", t("Einreichen")),
             ]
+        if module.key == "ze_reports":
+            status = row.get("status")
+            if status in ("submitted", "rejected"):
+                out.append(("approve", t("Genehmigen")))
+            if status == "approved" or not row:
+                out.append(("E", t("Auslagen erstatten")))
+            if status in ("submitted", "approved"):
+                out.append(("reject", t("Zurückweisen")))
+            if status == "reimbursed":
+                out.append(("unpay", t("Erstattung zurücknehmen")))
         if module.key == "ze_expenses" and not row.get("report_id"):
             out.append(("B", t(CODES["B"])))
         elif module.key == "ze_expenses" and row.get("status") not in LOCKED:
@@ -739,6 +791,8 @@ class RecordActions:
                 self.remove_expense(str(row["report_id"]), after)
             elif code == "submit":
                 self.submit(row, after)
+            elif code in ("approve", "reject", "unpay"):
+                self.decide(code, row, after)
             elif code == "refund2":
                 self.change_refund(module, row, after)
             elif code == "refund4":
@@ -919,6 +973,8 @@ class ListScreen(Sortable, RecordActions, BaseScreen):
         words = {**{c: t(CODES[c]) for c in codes}, "8": self.receipt_word()}
         if self.module.key == "purchaseorders":
             words["R"] = t("In Eingangsrechnung umwandeln")
+        if self.module.key == "ze_reports":
+            words["E"] = t("Auslagen erstatten")
         return t("Codes: ") + "  ".join(f"{c} {words[c]}" for c in sorted(codes)) + t("  X Markieren. {}", enter)
 
     # --- loading ---

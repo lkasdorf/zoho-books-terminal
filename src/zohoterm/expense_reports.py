@@ -1,24 +1,42 @@
-"""Reports of Zoho Expense: which expenses are in them, and the way to the person who approves them.
+"""Reports of Zoho Expense: which expenses are in them, who approves them, and the money that goes back.
 
-Zoho answers all of these requests with a message only, so the report itself has to show afterwards what
-has become of it. Approving, rejecting and reimbursing are the business of the other side and not done here.
+Zoho answers nearly all of these requests with a message only, so the report itself has to show afterwards
+what has become of it.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import date
+from datetime import date, timedelta
+from decimal import Decimal
 
 from .api import ApiError, Request, ZohoClient
+from .bank import PATH as BANK
+from .bank import describe, signed
 from .config import Company
-from .forms import FormField, FormSpec, hold, in_hand, month_end, outside, picked, target_of, worth, write_field
+from .forms import (
+    FormField,
+    FormSpec,
+    hold,
+    in_hand,
+    month_end,
+    need,
+    outside,
+    picked,
+    preview_of,
+    status_in,
+    target_of,
+    worth,
+    write_field,
+)
 from .i18n import t
 from .masters import Choice, Masters, expense_label
 from .modules import MODULES
-from .values import InputError, show, show_amount, show_date
-from .writes import Plan
+from .values import InputError, show, show_amount, show_date, show_rate, to_decimal
+from .writes import Plan, Search
 
 REPORTS = MODULES["ze_reports"]
+ZERO, CENT = Decimal(0), Decimal("0.005")
 MOST = 200  # expenses in one request
 ADD = FormSpec(
     "add_expenses",
@@ -35,6 +53,24 @@ SUBMIT = FormSpec(
     (
         FormField("approver", "Genehmigt von", "lookup", lookup="approvers", hint="leer: Zoho bestimmt die Person"),
         FormField("cc", "Kopie an", "mails", hint="Mailadressen, mit Komma getrennt"),
+    ),
+)
+REJECT = FormSpec(
+    "reject_report",
+    "Zurückweisen",
+    "ze_reports",
+    (FormField("comments", "Grund", required=True, hint="steht am Bericht, für die Person, die ihn eingereicht hat"),),
+)
+REIMBURSE = FormSpec(
+    "reimburse_report",
+    "Auslagen erstatten",
+    "ze_reports",
+    (
+        FormField("date", "Datum", "date", True, default="h"),
+        FormField("account", "Bezahlt über", "lookup", True, "money"),
+        FormField("exchange_rate", "Kurs", "rate", True, hint="Basiswährung je Einheit", only=("foreign", True)),
+        FormField("reference_number", "Referenz"),
+        FormField("notes", "Notiz"),
     ),
 )
 
@@ -215,15 +251,255 @@ def submit_plan(report: dict, values: dict, client: ZohoClient, company: Company
         ),
         table=_table(rows),
         expect={
-            "status": submitted,
+            "status": status_in("submitted", "approved"),  # a company without approvals can approve it at once
             **({"approver_id": _approved_by(approver)} if approver else {}),
         },
         notes=tuple(notes),
     )
 
 
-def submitted(found) -> str:
-    """For the read-back. A company without approvals can approve a report at once."""
-    if found in ("submitted", "approved"):
-        return ""
-    return t("{} erwartet, {} gefunden", show("submitted", "status"), show(found, "status") or t("leer"))
+# --- the other side: approve, reject ---
+
+
+def _to_decide(report: dict, *others: str) -> tuple[str, ...]:
+    """Refuse what nobody has to decide. The website of Zoho also turns a decision round, its interface may not."""
+    status = report.get("status")
+    if status == "submitted":
+        return ()
+    words = (show(status, "status"), show("submitted", "status"))
+    if status not in others:
+        raise InputError(t("Der Bericht ist {}. Das geht nur, solange er eingereicht ist", words[0]))
+    return (t("Der Bericht ist {}. Dokumentiert ist dieser Schritt nur für: {}. Zoho kann ablehnen.", *words),)
+
+
+def _who_decides(report: dict, masters: Masters) -> list[str]:
+    """A word if the person who is signed in is not the one Zoho waits for, or has handed this report in."""
+    me = next((user for user in masters.choices("expense_users") if user.data.get("is_current_user")), None)
+    if me is None:
+        return []
+    notes, approver = [], str(report.get("approver_id") or "")
+    if approver and approver != me.id:
+        name = report.get("approver_name") or approver
+        notes.append(t("Vorgesehen ist {}, angemeldet ist {}. Zoho kann ablehnen.", name, me.label))
+    mail = str(report.get("submitter_email") or "").casefold()
+    if str(report.get("submitted_by") or "") == me.id or (mail and mail == str(me.data.get("email") or "").casefold()):
+        notes.append(t("Das ist ein eigener Bericht. Ob Zoho das zulässt, ist nicht dokumentiert."))
+    return notes
+
+
+def _without_receipt(rows: list[dict]) -> list[str]:
+    named = [row for row in rows if "documents" in row or "receipt_name" in row]
+    bare = [expense_label(row) for row in named if not (row.get("documents") or row.get("receipt_name"))]
+    return [t("Ohne Beleg: {}", "; ".join(bare))] if bare else []
+
+
+def _contents(report: dict) -> tuple[tuple[str, str], ...]:
+    """Whose report it is and what it comes to."""
+    back = f"{show_amount(report.get('reimbursable_total'))} {report.get('currency_code') or ''}".strip()
+    return (
+        *about(report),
+        (t("Von wem"), str(report.get("submitter_name") or "")),
+        (t("Auslagen"), worth(rows_of(report))),
+        (t("Zu erstatten"), back),
+    )
+
+
+def approve_plan(report: dict, masters: Masters, company: Company) -> Plan:
+    """Say yes to a report. If somebody else has to approve it too, it goes on to that person."""
+    doubt, rows = _to_decide(report, "rejected"), rows_of(report)
+    days = [str(report.get(key) or "")[:10] for key in ("start_date", "end_date")]
+    notes = [*doubt, *_who_decides(report, masters)]
+    if report.get("policy_violated") is True:
+        notes.append(t("Laut Zoho verstößt der Bericht gegen die Richtlinie der Firma."))
+    notes += [*_without_receipt(rows), *outside(rows, *days)]
+    # with nothing to pay back Zoho may be done with it at once
+    expect: dict = {"status": status_in("approved", "reimbursed")}
+    following = str(report.get("next_approver_id") or "")
+    if following and following != str(report.get("approver_id") or ""):
+        notes.append(t("Danach geht der Bericht weiter an {}.", report.get("next_approver_name") or following))
+        expect = {"status": status_in("submitted", "approved"), "approver_id": following}
+    notes.append(t("Zoho benachrichtigt die Person, die den Bericht eingereicht hat."))
+    return _plan(
+        report,
+        t("Expense-Bericht genehmigen"),
+        "approve",
+        {},
+        company,
+        preview=_contents(report),
+        table=_table(rows),
+        expect=expect,
+        notes=tuple(notes),
+    )
+
+
+def reject_plan(report: dict, values: dict, masters: Masters, company: Company) -> Plan:
+    """Send a report back, with the reason. An approval can be withdrawn that way too."""
+    doubt = _to_decide(report, "approved")
+    need(REJECT, values, [])
+    return _plan(
+        report,
+        t("Expense-Bericht zurückweisen"),
+        "reject",
+        {"comments": values["comments"]},
+        company,
+        preview=(*_contents(report), *preview_of(REJECT, values, [])),
+        table=_table(rows_of(report)),
+        expect={"status": status_in("rejected")},
+        notes=(
+            *doubt,
+            *_who_decides(report, masters),
+            t("Der Bericht geht zurück an die Person, die ihn eingereicht hat. Zoho benachrichtigt sie."),
+        ),
+    )
+
+
+# --- the money ---
+
+
+def to_pay(report: dict) -> Decimal:
+    """What the person gets back. Refused where Zoho does not document what it would book."""
+    if report.get("status") != "approved":
+        raise InputError(
+            t("Der Bericht ist {}. Erstatten lässt sich nur ein genehmigter", show(report.get("status"), "status"))
+        )
+    if report.get("reimbursements"):
+        raise InputError(t("An diesem Bericht steht schon eine Erstattung. Bitte in Zoho selbst nachsehen"))
+    if report.get("advance_payments") or (to_decimal(report.get("advance_total")) or ZERO) > 0:
+        raise InputError(
+            t("Mit diesem Bericht ist ein Vorschuss verrechnet. Wie viel noch zu zahlen ist, bitte in Zoho klären")
+        )
+    amount = to_decimal(report.get("reimbursable_total")) or ZERO
+    if amount <= 0:
+        raise InputError(t("In diesem Bericht ist nichts zu erstatten"))
+    return amount
+
+
+def reimburse_values(report: dict, masters: Masters) -> dict:
+    """What stands in the form at first. A rate is asked for only if the report is not in the base currency."""
+    currency = _currency(report, masters)
+    rate = to_decimal(currency.data.get("exchange_rate"))
+    return {"foreign": True, "exchange_rate": rate or None} if _is_foreign(currency, masters) else {}
+
+
+def _currency(report: dict, masters: Masters) -> Choice:
+    found = masters.by_id("currencies", report.get("currency_id"), report.get("currency_code") or "")
+    return found or masters.base_currency()
+
+
+def _is_foreign(currency: Choice, masters: Masters) -> bool:
+    return currency.id != masters.base_currency().id
+
+
+def reimburse_plan(report: dict, values: dict, masters: Masters, company: Company) -> Plan:
+    """Record that the person has got the money back. Zoho Books shows it on the account it came from."""
+    amount, currency = to_pay(report), _currency(report, masters)
+    foreign = _is_foreign(currency, masters)
+    need(REIMBURSE, {**values, "foreign": foreign}, [])
+    day, account, rate = values["date"], values["account"], values.get("exchange_rate") if foreign else None
+    if rate is not None and rate <= 0:
+        raise InputError(t("Kurs für {} fehlt", currency.label))
+    code, other = report.get("currency_code") or currency.label, account.data.get("currency_code")
+    if other and other != code:
+        raise InputError(
+            t("Das Konto läuft in {}, der Bericht in {}. Was Zoho dann bucht, ist nicht dokumentiert", other, code)
+        )
+    extra = [(t("Betrag"), f"{show_amount(amount)} {code}")]
+    if rate:
+        base = masters.base_currency().label
+        extra.append((t("Entspricht"), t("{} {} zum Kurs {}", show_amount(amount * rate), base, show_rate(rate))))
+    body = {
+        "date": day.isoformat(),
+        "account_id": account.id,
+        "amount": float(amount),
+        "currency_id": currency.id,
+        "exchange_rate": float(rate) if rate else None,
+        "reference_number": values.get("reference_number"),
+        "notes": values.get("notes"),
+    }
+    notes = []
+    said = to_decimal(report.get("amount_to_be_reimbursed"))
+    if said is not None and abs(said - amount) > CENT:
+        notes.append(t("Zoho nennt als noch zu erstatten {} {}. Bitte vorher klären, warum.", show_amount(said), code))
+    notes.append(t("Das Programm überweist nichts. Es hält nur fest, dass das Geld gezahlt ist."))
+    notes.append(
+        t(
+            "Sind Expense und Books verbunden, steht die Erstattung danach auch in Books auf diesem Konto. Den Umsatz "
+            "der Bank dann in 3.6 zuordnen, nicht neu buchen."
+        )
+    )
+    return _plan(
+        report,
+        t("Expense-Bericht erstatten"),
+        "reimburse",
+        {key: value for key, value in body.items() if value not in (None, "")},
+        company,
+        preview=(*_contents(report), *preview_of(REIMBURSE, values, extra)),
+        table=_table([row for row in rows_of(report) if row.get("is_reimbursable") is not False]),
+        expect={"status": status_in("reimbursed"), "reimbursements": _paid(day, amount)},
+        notes=tuple(notes),
+        search=_paid_already(account, day, amount),
+    )
+
+
+def _paid_already(account: Choice, day: date, amount: Decimal) -> Search:
+    """The same amount going out of this account in these days, whatever it was booked as."""
+    near = timedelta(days=7)
+    first, last = (day - near).isoformat(), (day + near).isoformat()
+
+    def same(row: dict) -> bool:
+        return first <= str(row.get("date") or first)[:10] <= last and abs(signed(row) + amount) <= CENT
+
+    return Search(BANK, BANK, {"account_id": account.id, "date_start": first, "date_end": last}, same, describe)
+
+
+def paid_text(row: dict) -> str:
+    """A reimbursement in one line."""
+    worth_ = f"{show_amount(row.get('amount'))} {row.get('currency_code') or ''}".strip()
+    return ", ".join(text for text in (show_date(row.get("date")), worth_, str(row.get("notes") or "")) if text)
+
+
+def _rows(found) -> list[dict]:
+    return [row for row in found or [] if isinstance(row, dict)]
+
+
+def _paid(day: date, amount: Decimal) -> Callable[[object], str]:
+    """For the read-back: the report names this payment. The account is not documented there."""
+
+    def noted(found) -> str:
+        for row in _rows(found):
+            have = to_decimal(row.get("amount"))
+            if str(row.get("date") or "")[:10] == day.isoformat() and have is not None and abs(have - amount) <= CENT:
+                return ""
+        wanted = f"{show_date(day)}, {show_amount(amount)}"
+        return t("{} erwartet, {} gefunden", wanted, "; ".join(map(paid_text, _rows(found))) or t("leer"))
+
+    return noted
+
+
+def cancel_plan(report: dict, company: Company) -> Plan:
+    """Take a recorded reimbursement back. The report is then approved again, as it was before."""
+    if report.get("status") != "reimbursed":
+        raise InputError(t("Der Bericht ist {}, nicht erstattet", show(report.get("status"), "status")))
+
+    noted = _rows(report.get("reimbursements"))
+
+    def none(found) -> str:
+        return t("noch da: {}", "; ".join(map(paid_text, _rows(found)))) if _rows(found) else ""
+
+    return _plan(
+        report,
+        t("Expense-Bericht: Erstattung zurücknehmen"),
+        "reimburse/cancel",
+        {},
+        company,
+        preview=(*_contents(report), *((t("Erstattet"), paid_text(row)) for row in noted)),
+        expect={"status": status_in("approved"), "reimbursements": none},
+        notes=(
+            t("Der Bericht ist danach wieder genehmigt und lässt sich neu erstatten."),
+            t("Gelöscht wird nur die Buchung in Zoho. Geld, das schon geflossen ist, kommt dadurch nicht zurück."),
+            t(
+                "Was dabei aus einem zugeordneten Bankumsatz in Books wird, ist nicht dokumentiert. Bitte danach in "
+                "3.6 nachsehen."
+            ),
+        ),
+    )

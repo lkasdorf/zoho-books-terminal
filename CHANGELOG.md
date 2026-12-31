@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+### Added
+
+- Reports of Zoho Expense (7.2) can be approved and rejected with F9. The preview lists the expenses, names those without a receipt and says when Zoho is waiting for somebody else. Rejecting asks for the reason.
+- Code `E` or F9 reimburses an approved report: with the day, the account the money came from, a reference and a note. The preview points out if the same amount has already left this account. F9 on a reimbursed report undoes it.
+- F7 in the list of reports also shows those that wait for your approval, and the view of a report names its reimbursement.
+- The demo has a report that waits for approval and an approved one that is not reimbursed yet.
+
 ## [0.10.0] - 2026-12-31
 
 ### Added

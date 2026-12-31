@@ -6,7 +6,7 @@ Stand 30.12.2026.
 
 Eine Terminal-Oberfläche für Zoho Books und Zoho Expense, bedient wie [odoo-terminal](https://github.com/mgielissen/odoo-terminal): Menü mit Nummern, Funktionstasten, Auswahlcodes vor den Zeilen, globale Suche, Export, Berichte. Sie läuft unter Windows und Linux.
 
-Nicht Ziel: unbeaufsichtigte Läufe, das Genehmigen und Erstatten von Expense-Berichten, das Abstimmen des Endsaldos mit dem Kontoauszug.
+Nicht Ziel: unbeaufsichtigte Läufe, das Abstimmen des Endsaldos mit dem Kontoauszug.
 
 ## Wege, die geprüft wurden
 
@@ -35,7 +35,7 @@ Aus dem Vorbild kommt nur die Bedienung, kein Code.
 | Projekte | `projects.py`, `ui/projects.py` | Aufgaben und Mitarbeiter eines vorhandenen Projekts, das Projekt selbst entsteht in `forms.py` |
 | Stunden abrechnen | `hours.py`, `ui/hours.py` | offene Zeiteinträge eines Kunden als Zeilen einer Rechnung |
 | Bankabgleich | `bank.py`, `ui/bank.py` | Bankumsätze zuordnen, verbuchen, ausschließen und wieder lösen |
-| Expense-Berichte | `expense_reports.py` | Auslagen in einen Bericht legen und herausnehmen, Bericht einreichen |
+| Expense-Berichte | `expense_reports.py` | Auslagen in einen Bericht legen und herausnehmen, Bericht einreichen, genehmigen, zurückweisen und erstatten |
 | T-Konten | `taccounts.py` | zeichnet die Zeilen eines Journals als T-Konten |
 | Berichte | `reports.py` | Berichte und ihre Umwandlung in Tabellen |
 | Vorladen | `ahead.py` | holt Verbindung und Grafik der freigegebenen Firmen während der Firmenauswahl, bei großem Fenster auch, was zu erledigen ist |
@@ -181,7 +181,13 @@ Wer das Programm für die eigenen Bücher benutzt, braucht einen eigenen Self Cl
 - Für welche Zustände ein Schritt gilt, dokumentiert Zoho verschieden: Ändern und Einreichen für Entwürfe und zurückgeholte Berichte, Löschen für Entwürfe und zurückgewiesene. Das Programm bietet alles für alle drei an und sagt in der Vorschau, wo Zoho ablehnen kann. Der nachgebaute Server lehnt dort ab.
 - `validate` nennt vor dem Einreichen Verstöße gegen die Richtlinie der Firma. Ob einer davon das Einreichen verhindert, sagt die Antwort nicht, deshalb stehen sie als Hinweis in der Vorschau. Scheitert die Prüfung, hält sie nichts auf.
 - Einen Filter für Auslagen ohne Bericht gibt es in der Dokumentation nicht. Das Programm lädt alle Auslagen und nimmt die ohne `report_id`. Was Zoho mit Auslagen außerhalb des Zeitraums macht und ob jemand den eigenen Bericht genehmigen darf, ist ebenso wenig beschrieben.
-- Eine neue Auslage in einem Entwurf hat am echten Zoho geklappt (31.12.2026). Berichte anlegen, füllen und einreichen ist dort noch nicht ausprobiert.
+- `approve` und `reject` dokumentiert Zoho nur für eingereichte Berichte, laut Zoho-Hilfe geht im Web auch das Umdrehen einer Entscheidung. Das Programm bietet es an und sagt in der Vorschau, dass Zoho ablehnen kann. Der nachgebaute Server lehnt ab. `reject` nimmt den Grund in `comments`, dort nur wahlweise. Die Maske verlangt ihn, wie das Web.
+- Nennt der Bericht eine nächste Person (`next_approver_id`), geht er nach `approve` an sie weiter. Beim Zurücklesen darf er dann noch eingereicht sein, muss aber sie als `approver_id` nennen.
+- `reimburse` verlangt laut Text der Dokumentation `account_id`, in ihrer Tabelle fehlt das Feld. Es geht immer mit, ebenso `amount`, sonst nähme Zoho einen Betrag, der nicht in der Vorschau stand. Der Betrag ist `reimbursable_total`. Was bei einem kleineren Betrag, einem verrechneten Vorschuss oder einem Konto in anderer Währung geschieht, ist nicht dokumentiert. Die Maske fragt deshalb nicht nach dem Betrag, und bei einem Vorschuss oder einer anderen Währung lehnt das Programm ab.
+- Nach dem Erstatten nennt der Bericht unter `reimbursements` Tag und Betrag, aber nicht das Konto. Zurückgelesen wird, was dort steht. Laut Zoho-Hilfe erscheint die Erstattung in Books als Buchung auf dem Konto, deshalb sucht das Programm vor dem Senden dort nach demselben Betrag im Abstand von höchstens 7 Tagen.
+- `reimburse/cancel` nimmt eine Erstattung zurück, der Bericht ist danach wieder genehmigt. Was aus einem Bankumsatz wird, der ihr in Books zugeordnet ist, sagt die Dokumentation nicht. Die Vorschau weist darauf hin.
+- Der Filter für Berichte, die auf einen selbst warten, heißt `Type.Approval`. Er lässt sich mit einem Status verbinden: `Type.Approval,Status.Submitted`.
+- Eine neue Auslage in einem Entwurf hat am echten Zoho geklappt (31.12.2026). Berichte anlegen, füllen, einreichen, genehmigen, zurückweisen und erstatten ist dort noch nicht ausprobiert.
 - Jede Zeile einer Lieferantengutschrift braucht einen Text, einen Namen oder einen Artikel, sonst lehnt das echte Zoho ab (Code 12020). Die Maske verlangt deshalb den Text.
 - Eine Bill mit Vorsteuer braucht `is_inclusive_tax`, die Maske fragt deshalb immer brutto oder netto. Nur wenn alle Steuern 0 % haben, fragt sie nicht, weil beide Antworten dieselben Beträge ergeben.
 - PUT auf Journale und Ausgaben ersetzt den Datensatz; alle Zeilen gehen mit `line_id` beziehungsweise `line_item_id` zurück.

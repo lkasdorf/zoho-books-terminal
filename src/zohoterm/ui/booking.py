@@ -15,7 +15,21 @@ from textual.widget import AwaitMount
 from textual.widgets import DataTable, Input, Label, Static
 
 from .. import clipboard
-from ..expense_reports import ADD, SUBMIT, about, add_plan, in_period, mine, own, rows_of, submit_plan
+from ..expense_reports import (
+    ADD,
+    REIMBURSE,
+    REJECT,
+    SUBMIT,
+    about,
+    add_plan,
+    in_period,
+    mine,
+    own,
+    reimburse_plan,
+    reject_plan,
+    rows_of,
+    submit_plan,
+)
 from ..forms import (
     FORMS,
     OFFSETS,
@@ -925,6 +939,40 @@ class SubmitScreen(FormScreen):
 
     def make_plan(self, values: dict, lines: list[dict]) -> Plan:
         return submit_plan(self.report, values, self.session.client, self.session.company)
+
+
+class RejectScreen(FormScreen):
+    """Why a report goes back."""
+
+    def __init__(self, report: dict):
+        super().__init__(REJECT)
+        self.report = report
+
+    def headline(self) -> str:
+        return t("{} zurückweisen", show(self.report.get("report_name")))
+
+    def body(self) -> list:
+        return [about_report(self.report), *super().body()]
+
+    def make_plan(self, values: dict, lines: list[dict]) -> Plan:
+        return reject_plan(self.report, values, self.session.masters, self.session.company)
+
+
+class ReimburseScreen(FormScreen):
+    """When and from which account the person got the money back. The sum is that of the report."""
+
+    def __init__(self, report: dict, values: dict):
+        super().__init__(REIMBURSE, values)
+        self.report = report
+
+    def headline(self) -> str:
+        return t("{} erstatten", show(self.report.get("report_name")))
+
+    def body(self) -> list:
+        return [about_report(self.report), *super().body()]
+
+    def make_plan(self, values: dict, lines: list[dict]) -> Plan:
+        return reimburse_plan(self.report, values, self.session.masters, self.session.company)
 
 
 class PreviewScreen(BaseScreen):

@@ -1643,7 +1643,7 @@ class _Draft:
     beside: Callable[[], str] | None = None
 
 
-def _status(*good: str, kind: str = "status") -> Callable[[object], str]:
+def status_in(*good: str, kind: str = "status") -> Callable[[object], str]:
     """For the read-back: one of these words of Zoho, the first is the one to name."""
 
     def reached(found) -> str:
@@ -2200,7 +2200,7 @@ def _ordered(values: dict, lines: list[dict]) -> tuple[dict, dict, list[tuple[st
     if left_out := charges + [str(f.get("label") or "") for f in record.get("custom_fields") or [] if f.get("value")]:
         notes.append(t("Nicht übernommen: {}", ", ".join(left_out)))
     # an order that is billed in part is documented for the web version only, the list of the API knows no such status
-    became = _status("billed", "closed") if all_of_it else _status("partially_billed", *OPENED)
+    became = status_in("billed", "closed") if all_of_it else status_in("partially_billed", *OPENED)
     source = Source(target_of(MODULES["purchaseorders"]), record, {"status": became}, t("Bestellung {}", number))
     return (
         {"purchaseorder_ids": [order_id]},
@@ -2245,7 +2245,7 @@ def _behind(values: dict, lines: list[dict]) -> tuple[dict, dict, list[tuple[str
     if left := [str(f.get("label") or "") for f in record.get("custom_fields") or [] if f.get("value")]:
         notes.append(t("Nicht übernommen: {}", ", ".join(left)))
 
-    source = Source(target_of(MODULES["estimates"]), record, {"status": _status("invoiced")}, t("Angebot {}", number))
+    source = Source(target_of(MODULES["estimates"]), record, {"status": status_in("invoiced")}, t("Angebot {}", number))
     expect = {"total": to_decimal(record.get("total"))} if same and record.get("total") is not None else {}
     return body, expect, [(t("Angebot"), f"{number}, {worth}, {status}")], notes, source
 
@@ -2409,7 +2409,7 @@ def _creditnote(form: FormSpec, values: dict, lines: list[dict], masters: Master
         "creditnote_number": number,
         "date": day.isoformat(),
         "currency_code": currency.label,
-        "status": _status("draft") if draft else (None if old else _status("open")),
+        "status": status_in("draft") if draft else (None if old else status_in("open")),
         "line_items": [
             {"rate": line["rate"], "quantity": line["quantity"]}
             | ({"project_id": line["project"].id} if line.get("project") else {})
@@ -2465,7 +2465,7 @@ def _vendorcredit(form: FormSpec, values: dict, lines: list[dict], masters: Mast
         "vendor_credit_number": number,
         "date": day.isoformat(),
         "currency_id": currency.id,
-        "status": None if old else _status("open"),
+        "status": None if old else status_in("open"),
         **_expected_sum(gross, tax, net, total),
         "line_items": [{"account_id": line["account"].id} for line in lines],
     }
@@ -3007,7 +3007,7 @@ def _ze_report(form: FormSpec, values: dict, lines: list[dict], masters: Masters
         "end_date": _on(end),
         "description": _told(text),
         **({"expenses": hold(numbers)} if numbers else {}),
-        **({} if old else {"status": _status("draft")}),
+        **({} if old else {"status": status_in("draft")}),
     }
     if body.get("custom_fields"):
         expect["custom_fields"] = _still_there(body["custom_fields"])
@@ -3095,7 +3095,7 @@ def _profile(form: FormSpec, values: dict, old: dict | None) -> _Draft:
     expect = {
         "recurrence_name": name,
         "repeat_every": int(every),
-        "recurrence_frequency": _status(turn, kind="cycle"),
+        "recurrence_frequency": status_in(turn, kind="cycle"),
         "start_date": _on(start),
         "end_date": _on(end),
         "currency_id": currency.id,
@@ -3109,7 +3109,7 @@ def _profile(form: FormSpec, values: dict, old: dict | None) -> _Draft:
     if end and end < today:
         notes.append(t("Das Ende ist schon vorbei, Zoho legt nichts mehr an."))
     elif old and old.get("status") == "stopped":
-        expect["status"] = _status("stopped")
+        expect["status"] = status_in("stopped")
         notes.append(t("Angehalten bleibt angehalten. Weiter geht es erst mit F9 und Fortsetzen."))
     elif not old and start <= today:
         notes.append(
@@ -3379,7 +3379,7 @@ def _item(form: FormSpec, values: dict, lines: list[dict], masters: Masters, old
         **{key: _told(text) for key, text in texts.items() if key != "description"},
         **{key: _told(one.id if one else "") for key, one in ids.items()},
         **({"purchase_rate": _told(cost or ZERO)} if bought else {}),
-        **({} if old else {"status": _status("active")}),
+        **({} if old else {"status": status_in("active")}),
     }
     if body.get("custom_fields"):
         expect["custom_fields"] = _still_there(body["custom_fields"])
@@ -3646,7 +3646,7 @@ def project_draft(
         **({"budget_amount": _told(values["budget_amount"])} if values.get("budget_amount") is not None else {}),
         **({"tasks": rows_there(tasks, "task_id" if old else "task_name", task_title)} if tasks else {}),
         **({"users": rows_there(staff, "user_id", named, bool(old), fetch)} if staff else {}),
-        **({} if old else {"status": _status("active")}),
+        **({} if old else {"status": status_in("active")}),
     }
     if body["budget_hours"] is not None:
         expect["budget_hours"] = told_as("budget_hours", body["budget_hours"])
@@ -3854,9 +3854,9 @@ def status_plan(module: Module, action: StatusAction, record: dict, company: Com
         )
     record_id, wanted = str(record[module.id_field]), action.result["status"]
     # an open document whose due date has passed comes back as overdue
-    reached = _status(wanted, "overdue") if wanted in ("open", "sent") else _status(wanted)
+    reached = status_in(wanted, "overdue") if wanted in ("open", "sent") else status_in(wanted)
     if module.key == "purchaseorders" and wanted != "cancelled":
-        reached = _status(*OPENED) if wanted == "open" else _status(wanted, "closed")
+        reached = status_in(*OPENED) if wanted == "open" else status_in(wanted, "closed")
     notes = [action.note] if action.note else []
     if wanted == "void" and _is_set_off(module, record):
         notes.append(t(SET_OFF_NOTE))

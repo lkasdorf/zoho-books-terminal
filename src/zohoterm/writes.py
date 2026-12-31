@@ -57,6 +57,7 @@ LABELS = {
     "bills": "Eingangsrechnungen",
     "invoices": "Rechnungen",
     "bills_credited": "Eingangsrechnungen",
+    "reimbursements": "Erstattet",
     "amount_applied": "Angerechnet",
     "tax_id": "Steuer",
     "description": "Beschreibung",
