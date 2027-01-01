@@ -70,6 +70,10 @@ For orders to vendors it is a guess that a mail opens a draft and how that mail 
 says "partially_billed", offers only the rest and can still be billed, that a draft cannot, that no more can be billed
 than was ordered, that an order is open again once its bill is gone, and that one with a bill cannot be deleted.
 The same goes for the list of items: that it names what an item costs and the account for that is not documented.
+- a tax rate needs a name and a percentage, its single record lacks the status, and a change of the percentage puts the
+  rate by and makes a new one, as the help of Zoho ERP describes it; drafts and recurring ones take it over if asked to
+For tax rates it is a guess that a change of the name alone happens in place, that the answer names the new rate, that
+two active ones cannot share a name, and what Zoho says when one on a document is to be deleted.
 Faults can be switched on for the tests, see Fault.
 """
 
@@ -182,6 +186,15 @@ RECURRING = {  # what is created next, and what the documentation of the single 
 }
 # what the documentation of a single credit note leaves out
 UNNAMED = ("sub_total", "tax_total", "is_inclusive_tax", "is_emailed", "last_modified_time", "mailed")
+TAXES = "settings/taxes"
+TAX_UNNAMED = ("status", "is_editable", "created_time", "last_modified_time", "documents")  # by its single record
+# what can move to a changed tax rate; sales orders, projects and subscriptions have no taxes here
+MOVED = {
+    "invoices": "update_draft_invoice",
+    "recurringinvoices": "update_recurring_invoice",
+    "recurringbills": "update_recurring_bills",
+    "recurringexpenses": "update_recurring_expense",
+}
 SALES = "A4000"  # for the lines of an invoice or a credit note that name no account
 CUSTOM = {"CF1": "Control Number"}  # custom fields of an expense in Zoho Expense
 HOURS = "projects/timeentries"  # the only records below another list, and not a list of the menu
@@ -735,6 +748,8 @@ class Books:
     def change(self, product: str, path: str, record_id: str, body: dict) -> dict:
         old = self.record(product, path, record_id)
         record = self._shape(product, path, dict(body), old)
+        if path == TAXES and record["tax_percentage"] != old["tax_percentage"]:
+            return self._replace_rate(old, body)
         id_field = self.ids[(product, path)]
         record[id_field], record["documents"] = record_id, old.get("documents", [])
         record["created_time"], record["last_modified_time"] = old.get("created_time"), self._stamp()
@@ -764,6 +779,8 @@ class Books:
             raise Refusal(400, 36023, "Bills are recorded for this purchase order. It cannot be deleted.")
         if path == "items" and self._sells(record_id):
             raise Refusal(400, 2006, "Items which are a part of other transactions cannot be deleted.")
+        if path == TAXES and self._taxed(record_id):
+            raise Refusal(400, 1040, "This tax is associated with transactions. It cannot be deleted.")
         if path == "projects" and self.worked("project_id", record_id):
             raise Refusal(400, 15004, "Time entries are recorded for this project. It cannot be deleted.")
         if path == "expensereports":
@@ -1240,10 +1257,11 @@ class Books:
             HOURS: self._hours,
             "items": self._item,
             "projects": self._project,
+            TAXES: self._tax,
         }.get(path)
         if maker is None:
             raise Refusal(400, 5, "Invalid URL Passed")
-        if path in (HOURS, "items", "projects"):
+        if path in (HOURS, "items", "projects", TAXES):
             return maker(body, old)
         currency = body.get("currency_id") or f"C-{self.base}"
         self._known("settings/currencies", currency, "Currency")
@@ -1678,6 +1696,41 @@ class Books:
         else:
             body.update(account_id=account, account_name=self._name("chartofaccounts", account, "account_name"))
         return body
+
+    # --- tax rates ---
+
+    def _tax(self, body: dict, old: dict | None) -> dict:
+        self._must(body, "tax_name", "tax_percentage")
+        if not 0 <= _num(body["tax_percentage"]) <= 100:
+            raise Refusal(400, 4, "Invalid value passed for tax_percentage")
+        if (kind := body.get("tax_type") or "tax") not in ("tax", "compound_tax"):
+            raise Refusal(400, 4, "Invalid value passed for tax_type")
+        others = [r for r in self.table("books", TAXES).values() if r is not old and r["status"] == "Active"]
+        if any(row["tax_name"].lower() == body["tax_name"].lower() for row in others):
+            raise Refusal(400, 1001, f"The tax {body['tax_name']} already exists.")
+        more = {key: value for key, value in body.items() if not key.startswith("update_")}
+        return {**more, "tax_percentage": _num(body["tax_percentage"]), "tax_type": kind, "status": "Active"}
+
+    def _taxed(self, tax_id: str) -> bool:
+        """Whether this rate is on any document."""
+        rows = [row for (product, _), rows in self.store.items() if product == "books" for row in rows.values()]
+        return any(line.get("tax_id") == tax_id for row in rows for line in row.get("line_items") or [])
+
+    def _replace_rate(self, old: dict, body: dict) -> dict:
+        """The rate before is put by, and a new one takes its place on what is to move to it."""
+        old["status"] = "Inactive"
+        rate = self.create("books", TAXES, body)
+        for path in (path for path, asked in MOVED.items() if body.get(asked)):
+            for record in list(self.table("books", path).values()):
+                lines = [dict(line) for line in record["line_items"]]
+                mine = [line for line in lines if line.get("tax_id") == old["tax_id"]]
+                if not mine or (path == "invoices" and record["status"] != "draft"):
+                    continue
+                for line in mine:
+                    line["tax_id"] = rate["tax_id"]
+                named = {"tax_id": rate["tax_id"]} if record.get("tax_id") else {}  # an expense says it in its head
+                self.change("books", path, record[self.ids[("books", path)]], {**record, **named, "line_items": lines})
+        return rate
 
     # --- items, projects and what belongs to them ---
 
@@ -2934,6 +2987,8 @@ class _Handler(BaseHTTPRequestHandler):
             return _spelled(named, record["line_items"][0]) if module.path == "recurringexpenses" else named
         if module.path == "items":
             return {k: v for k, v in record.items() if k not in ("last_modified_time", "documents")}
+        if module.path == TAXES:
+            return {k: v for k, v in record.items() if k not in TAX_UNNAMED}
         if module.path == "projects":
             named = {k: v for k, v in record.items() if k not in ("last_modified_time", "documents")}
             tasks = [{**row, **books.worked("task_id", row["task_id"])} for row in record.get("tasks") or []]
@@ -3060,6 +3115,8 @@ class _Handler(BaseHTTPRequestHandler):
         left_out = {*DETAIL_ONLY, "currency_code"} if module.party else DETAIL_ONLY
         if module.path == "creditnotes":
             left_out = {*DETAIL_ONLY, "invoices", "mailed"}
+        if module.path == TAXES:
+            left_out = {*DETAIL_ONLY, "created_time", "last_modified_time"}
         slim = [{k: v for k, v in r.items() if k not in left_out} for r in rows]
         if module.path == "recurringexpenses":
             slim = [_spelled(row) for row in slim]
