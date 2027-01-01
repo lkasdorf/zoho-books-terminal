@@ -246,6 +246,11 @@ def test_an_order_from_a_quote(writer, zoho):
     assert not [n for n in made.notes if "weichen" in n or "nicht als angenommen" in n]
     new = done(writer, made)
     assert new["total"] == old["total"] and new["estimate_id"] == old["estimate_id"] and len(zoho.writes()) == 1
+    assert quote(writer, zoho)["status"] == "accepted"
+    # Zoho refuses a change that names the quote, and the link stays without it
+    made = changed(writer, new, notes="Neu")
+    assert "estimate_id" not in made.request.body and made.expect["estimate_id"] == old["estimate_id"]
+    assert done(writer, made)["estimate_id"] == old["estimate_id"]
 
 
 def test_a_customer_without_an_order_gets_the_texts_of_the_quote(writer, zoho):

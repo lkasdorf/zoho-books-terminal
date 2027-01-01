@@ -10,6 +10,7 @@ It copies what is known about the real one:
 - deleting a payment reopens its bills
 - the mail of a quote comes without "data" around it, that of an invoice with it
 - an invoice made with invoiced_estimate_id marks its quote as invoiced
+- a sales order is made from an accepted quote only, which stays accepted, and a change of it must not name the quote
 - the record of a credit note lacks the net sum, the kind of its prices, whether it was mailed and
   last_modified_time, its list has the last two; the mail of one comes as a list with one entry
 - a credit goes to invoices or bills by amount_applied only, and never more than is open on either side
@@ -1116,6 +1117,8 @@ class Books:
     def _sales_order(self, path: str, body: dict, old: dict | None) -> dict:
         self._must(body, "customer_id", "date")
         self._known("contacts", body["customer_id"], "Customer")
+        if old and "estimate_id" in body:
+            raise Refusal(400, 8, "Invalid Element estimate_id")
         self._known("estimates", body.get("estimate_id"), "Estimate")
         quote = self.table("books", "estimates").get(body.get("estimate_id") or "", {})
         if quote.get("customer_id", body["customer_id"]) != body["customer_id"]:
@@ -1131,7 +1134,7 @@ class Books:
             customer_name=self._name("contacts", body["customer_id"], "contact_name"),
             salesorder_number=number,
             shipment_date=body.get("shipment_date") or "",
-            estimate_id=body.get("estimate_id") or "",
+            estimate_id=(old or body).get("estimate_id") or "",
             custom_fields=self._own_fields(body, "salesorder"),
             template_name="Standard" if body.get("template_id") else "",
             status=(old or {}).get("status") or "draft",

@@ -2574,7 +2574,6 @@ def _salesorder(form: FormSpec, values: dict, lines: list[dict], masters: Master
         **_keep(
             old,
             "template_id",
-            "estimate_id",
             "salesperson_id",
             "salesperson_name",
             "merchant_id",
@@ -2617,6 +2616,8 @@ def _salesorder(form: FormSpec, values: dict, lines: list[dict], masters: Master
         **({"terms": values["terms"]} if values.get("terms") else {}),
         **({} if charges else _expected_sum(gross, tax, net, total)),
         **offered_back,
+        # Zoho refuses the quote behind it in a change, so nothing but the reading back tells that the link stays
+        "estimate_id": offered_back.get("estimate_id") or (old or {}).get("estimate_id") or None,
     }
     notes = [*more, *later]
     if not old:
