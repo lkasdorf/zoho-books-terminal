@@ -852,7 +852,7 @@ class Books:
         if path == "invoices":
             self._not_sold_with(record_id)
         record = self._shape(product, path, dict(body), old)
-        if path == TAXES and record["tax_percentage"] != old["tax_percentage"]:
+        if path == TAXES and record["tax_percentage"] != old["tax_percentage"] and self._taxed(record_id):
             return self._replace_rate(old, body)
         id_field = self.ids[(product, path)]
         record[id_field], record["documents"] = record_id, old.get("documents", [])
@@ -893,7 +893,7 @@ class Books:
         if path == "items" and self._sells(record_id):
             raise Refusal(400, 2006, "Items which are a part of other transactions cannot be deleted.")
         if path == TAXES and self._taxed(record_id):
-            raise Refusal(400, 1040, "This tax is associated with transactions. It cannot be deleted.")
+            raise Refusal(400, 100019, "This tax cannot be deleted because it has been used in transactions.")
         if path == "projects" and self.worked("project_id", record_id):
             raise Refusal(400, 15004, "Time entries are recorded for this project. It cannot be deleted.")
         if path == "chartofaccounts":
@@ -3835,6 +3835,8 @@ class _Handler(BaseHTTPRequestHandler):
         if module.path == "advancepayments":
             rows = self._some_advances(books, rows, params)
             params = {k: v for k, v in params.items() if k not in ("status", "filter_by")}
+        if module.path == TAXES:  # a rate that was put by is left out
+            rows = [r for r in rows if r["status"] == "Active"]
         if module.path == "chartofaccounts":
             names = {r["account_id"]: r["account_name"] for r in rows}
             rows = [{**r, "parent_account_name": names.get(r.get("parent_account_id"), "")} for r in rows]

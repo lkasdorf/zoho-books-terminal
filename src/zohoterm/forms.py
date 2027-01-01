@@ -1173,6 +1173,16 @@ def _currency(record: dict, masters: Masters) -> Choice | None:
     return next((c for c in masters.choices("currencies") if c.label == code), None) if code else None
 
 
+def _rate_on(row: dict, masters: Masters) -> Choice | None:
+    """The tax rate of a document. Once changed, the one before is in no list, only what it is on still names it."""
+    found = masters.by_id("all_taxes", row.get("tax_id"), row.get("tax_name") or "")
+    percent = to_decimal(row.get("tax_percentage"))
+    if not found or found.data or percent is None:
+        return found
+    label = f"{found.label} ({show_percent(percent)} %)"
+    return Choice(found.id, label, {"tax_percentage": percent, "status": "inactive"})
+
+
 def load(form: FormSpec, record: dict, masters: Masters, copy: bool = False) -> tuple[dict, list[dict]]:
     """Form values of an existing record. Every line keeps its original under "_line"."""
     look = masters.by_id
@@ -1245,7 +1255,7 @@ def load(form: FormSpec, record: dict, masters: Masters, copy: bool = False) -> 
                 "accounts", record.get("purchase_account_id"), record.get("purchase_account_name") or ""
             ),
             vendor=look("vendors", record.get("vendor_id"), record.get("vendor_name") or ""),
-            tax=look("all_taxes", record.get("tax_id"), record.get("tax_name") or ""),
+            tax=_rate_on(record, masters),
         )
     elif form.key == "account":
         values["account_type"] = record.get("account_type")
@@ -1271,7 +1281,7 @@ def load(form: FormSpec, record: dict, masters: Masters, copy: bool = False) -> 
             {
                 "category": look("categories", r.get("category_id"), r.get("category_name") or ""),
                 "amount": to_decimal(r.get("amount")),
-                "tax": look("all_taxes", r.get("tax_id"), r.get("tax_name") or ""),
+                "tax": _rate_on(r, masters),
                 "description": r.get("description") or "",
                 "_line": r,
             }
@@ -1312,14 +1322,14 @@ def load(form: FormSpec, record: dict, masters: Masters, copy: bool = False) -> 
         if form.key == "recurringexpense":  # one account in the head, a line of its own only repeats it
             row = {**(record.get("line_item") or {}), **{k: v for k, v in record.items() if v not in (None, "")}}
             values["account"] = look("accounts", row.get("account_id"), row.get("account_name") or "")
-            values["tax"] = look("all_taxes", row.get("tax_id"), row.get("tax_name") or "")
+            values["tax"] = _rate_on(row, masters)
         if "recurrence_frequency" in record:
             values["recurrence_frequency"] = str(record["recurrence_frequency"] or "").lower()
         in_lines = {f.key for f in form.lines}
         for r in rows if in_lines else ():
             line = {
                 "account": look("accounts", r.get("account_id"), r.get("account_name") or ""),
-                "tax": look("all_taxes", r.get("tax_id"), r.get("tax_name") or ""),
+                "tax": _rate_on(r, masters),
                 "name": r.get("name") or "",
                 "item": look("items", r.get("item_id"), r.get("name") or "") if "item" in in_lines else None,
                 **(

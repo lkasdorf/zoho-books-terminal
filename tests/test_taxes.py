@@ -129,13 +129,32 @@ def test_another_percentage_may_make_a_new_one(writer, zoho):
     assert any("stilllegen und dafür einen neuen anlegen" in note for note in made.notes)
     assert any("behalten den bisherigen Steuersatz" in note for note in made.notes)
     outcome = done(writer, made)
-    assert outcome.check.startswith("Zoho hat dafür einen neuen Steuersatz angelegt, der bisherige ist inaktiv")
-    assert outcome.gone  # the page of the one before closes, the list shows both
+    assert outcome.check.startswith(
+        "Zoho hat dafür einen neuen Steuersatz angelegt, der bisherige ist nicht mehr in der Liste"
+    )
+    assert outcome.gone  # the page of the one before closes, the list names only the new one
     (new,) = set(rates(zoho)) - {"T18", "T0"}
     assert outcome.record_id == new and rates(zoho)["T18"]["status"] == "Inactive"
     kept = zoho.of("muster").table("books", "invoices")[invoice["invoice_id"]]
     assert [line["tax_id"] for line in kept["line_items"]] == ["T18"]
     assert [c.label for c in _fresh(writer).choices("taxes")] == ["Zero Rate (0 %)", "VAT (19 %)"]
+
+
+def test_an_unused_rate_is_changed_in_its_place(writer, zoho):
+    outcome = done(writer, changed(writer, TAXES, rate(writer, "T0"), tax_percentage="2"))
+    assert outcome.record_id == "T0" and "Steuersatz ist geändert" in outcome.check and not outcome.gone
+    assert len(rates(zoho)) == 2
+
+
+def test_a_document_still_counts_with_a_rate_that_was_replaced(writer):
+    invoices = MODULES["invoices"]
+    number = draft_invoice(writer)["invoice_id"]
+    done(writer, changed(writer, TAXES, rate(writer), tax_percentage="19"))
+    _fresh(writer)
+    record = load_record(writer, invoices, {"invoice_id": number})
+    made = changed(writer, invoices, record, notes="geprüft")
+    assert made.request.body["line_items"][0]["tax_id"] == "T18"
+    assert any("118,00" in value for _, value in made.preview)  # 0 % for the rate nobody lists would be 100
 
 
 def test_drafts_and_recurring_ones_move_when_asked_to(writer, zoho):
@@ -198,7 +217,7 @@ def test_groups_are_left_to_zoho(writer):
 
 def test_only_an_unused_tax_rate_can_be_deleted(writer, zoho):
     outcome = book(writer, delete_plan(TAXES, rate(writer), writer.company))
-    assert outcome.status == REFUSED and "associated with transactions" in outcome.message
+    assert outcome.status == REFUSED and "has been used in transactions" in outcome.message
     made = delete_plan(TAXES, rate(writer, "T0"), writer.company)
     assert any("lehnt Zoho das Löschen ab" in note for note in made.notes)
     assert book(writer, made).gone and "T0" not in rates(zoho)
@@ -249,9 +268,10 @@ async def test_entered_changed_and_deleted_from_the_list(writing, zoho):  # noqa
     ui.screen.query_one("#f-tax_percentage", Input).focus()
     await ui.type("8", "f2")
     await confirm(ui)
-    assert isinstance(ui.screen, ListScreen), ui.message()
-    shown = [row for row in ui.rows() if any("VAT reduced" in cell for cell in row)]
-    assert len(shown) == 2 and any("inaktiv" in cell for row in shown for cell in row)
+    assert isinstance(ui.screen, RecordScreen), ui.message()  # on no document, so it is still the same one
+    await ui.keys("f12")
+    (shown,) = [row for row in ui.rows() if any("VAT reduced" in cell for cell in row)]
+    assert "8,00" in shown
     at(ui, "Zero Rate")
     await ui.keys("f9")
     await choose(ui, "Löschen")
