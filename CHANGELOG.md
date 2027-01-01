@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+### Added
+
+- A website in English and German: <https://lkasdorf.github.io/zoho-books-terminal/>. It is built from `site/` with every change to `main`.
+
 ## [0.12.0] - 2027-01-01
 
 ### Added

@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>zoho-terminal: Terminal UI for Zoho Books and Zoho Expense</title>
+<meta name="description" content="Open-source terminal UI (TUI) for Zoho Books and Zoho Expense: invoices, bills, bank matching, timesheets and reports by keyboard, on Windows and Linux.">
+<link rel="canonical" href="{{url}}">
+<link rel="alternate" hreflang="en" href="{{url}}">
+<link rel="alternate" hreflang="de" href="{{url}}de/">
+<link rel="alternate" hreflang="x-default" href="{{url}}">
+<meta name="theme-color" content="#04120a">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="zoho-terminal">
+<meta property="og:title" content="Zoho Books in the terminal">
+<meta property="og:description" content="Invoices, bills, bank matching, timesheets and reports by keyboard. Open source, for Windows and Linux.">
+<meta property="og:url" content="{{url}}">
+<meta property="og:locale" content="en_US">
+<meta property="og:locale:alternate" content="de_DE">
+<meta property="og:image" content="{{url}}social.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Main menu of zoho-terminal with invoices, bills, bank matching and a cash flow chart">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/ibm-plex-mono-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script src="site.js" defer></script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "zoho-terminal",
+  "description": "Terminal UI (TUI) for Zoho Books and Zoho Expense: invoices, bills, expenses, payments, bank matching, timesheets and accounting reports by keyboard.",
+  "url": "{{url}}",
+  "image": "{{url}}social.png",
+  "applicationCategory": "BusinessApplication",
+  "operatingSystem": "Windows, Linux",
+  "softwareVersion": "{{version}}",
+  "inLanguage": ["en", "de"],
+  "isAccessibleForFree": true,
+  "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
+  "license": "https://github.com/lkasdorf/zoho-books-terminal/blob/main/LICENSE",
+  "downloadUrl": "https://pypi.org/project/zoho-terminal/",
+  "releaseNotes": "https://github.com/lkasdorf/zoho-books-terminal/releases",
+  "sameAs": ["https://github.com/lkasdorf/zoho-books-terminal", "https://pypi.org/project/zoho-terminal/"],
+  "author": {"@type": "Person", "name": "Leon Kasdorf", "url": "https://github.com/lkasdorf"}
+}
+</script>
+</head>
+<body>
+<header class="bar">
+  <a class="name" href="#top">ZOHO TERMINAL</a>
+  <nav aria-label="Page">
+    <a class="wide" href="#menu">Menu</a>
+    <a class="wide" href="#booking">Booking</a>
+    <a class="wide" href="#new">New</a>
+    <a href="#install">Install</a>
+    <a href="https://github.com/lkasdorf/zoho-books-terminal">GitHub</a>
+    <a href="de/" hreflang="de" lang="de" data-key="F2">Deutsch</a>
+  </nav>
+</header>
+
+<main id="top">
+<section class="hero">
+  <h1>Zoho Books in&nbsp;the&nbsp;terminal</h1>
+  <div class="pair">
+    <p class="lead">zoho-terminal is an open-source terminal UI (TUI) for Zoho Books and Zoho Expense. Enter invoices, bills and expenses, match the bank and read your reports without leaving the keyboard. It runs on Windows and Linux.</p>
+    <div class="try">
+      <p class="command"><code>uvx zoho-terminal --demo</code></p>
+      <p>Starts a demo with invented data on your own computer. No Zoho account needed, only <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a>.</p>
+    </div>
+  </div>
+  <a href="img/overview.webp"><picture>
+    <source media="(max-width: 700px)" srcset="img/menu.webp">
+    <img class="shot" src="img/overview.webp" alt="Main menu of zoho-terminal in a large window: overdue invoices and bills, due dates, open statement lines and a cash flow chart" fetchpriority="high">
+  </picture></a>
+</section>
+
+<section id="menu">
+  <h2>Every function has a number</h2>
+  <p>In the program you type <code>2.1</code> to open the bills, <code>2.1 Hafen</code> to search them and <code>2.1+</code> to enter a new one. A word such as <code>chart</code> finds the matching entry. This line works the same way:</p>
+  <form class="prompt" hidden>
+    <label for="choice">Choice or search word ===&gt;</label>
+    <input id="choice" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="3.6">
+    <output for="choice"></output>
+  </form>
+  <div class="panels">
+    <article>
+      <h3>{{title:1}}</h3>
+      <p>Enter, edit and email quotes, invoices and credit notes. <code>R</code> turns a quote into an invoice, <code>9</code> sends a payment reminder. A new invoice starts with the lines of the customer's last one.</p>
+      {{menu:1}}
+    </article>
+    <article>
+      <h3>{{title:2}}</h3>
+      <p>Bills, expenses, vendor credits and purchase orders, with receipts from a folder or the clipboard. A purchase order can be billed in parts. <code>2.10</code> lists the expenses and bills that have no receipt yet.</p>
+      {{menu:2}}
+    </article>
+    <article>
+      <h3>{{title:3}}</h3>
+      <p>Read the CSV statement of your bank, match its lines to bookings or book straight from a line, then reconcile the closing balance. Several lines can be unmatched, excluded or opened again in one go.</p>
+      {{menu:3}}
+    </article>
+    <article>
+      <h3>{{title:4}}</h3>
+      <p>A journal shows its T accounts while you type. <code>N</code> enters the journals of one month again for the next and moves the month in their texts along.</p>
+      {{menu:4}}
+    </article>
+    <article>
+      <h3>{{title:5}}</h3>
+      <p>Log your hours week by week in a grid and turn them into an invoice, with one line per task, person, project or entry. Projects have tasks, rates, a budget and people.</p>
+      {{menu:5}}
+    </article>
+    <article>
+      <h3>{{title:6}}</h3>
+      <p>Every report sorts by any column and exports to Excel or CSV. The trial balance can also show the accounts without a balance, and the P&amp;L by month covers up to 24 months.</p>
+      {{menu:6}}
+    </article>
+    <article>
+      <h3>{{title:7}}</h3>
+      <p>Employee expenses and expense reports in Zoho Expense. Put expenses into a report, submit or recall it, and approve, reject or reimburse the reports of others.</p>
+      {{menu:7}}
+    </article>
+    <article>
+      <h3>{{title:8}}</h3>
+      <p>Switch between companies, between English and German and between two views of the main menu. The booking log keeps what was sent and what Zoho answered.</p>
+      {{menu:8}}
+    </article>
+  </div>
+</section>
+
+<section id="booking">
+  <h2>Nothing is booked without a preview</h2>
+  <div class="pair">
+    <ol class="steps">
+      <li><strong>Read mode first.</strong> The program always starts in read mode. <code>8.2</code> turns on write mode, and the header turns red.</li>
+      <li><strong>Preview.</strong> You see the whole booking. Meanwhile the program looks for duplicates in Zoho and in its own log.</li>
+      <li><strong>Confirmation.</strong> You type the short word of the company, in the demo <code>MUSTER</code>. Deleting takes <code>MUSTER DELETE</code>, an email <code>MUSTER SEND</code>.</li>
+      <li><strong>Sent once.</strong> The request goes out exactly once and is never repeated.</li>
+      <li><strong>Read back.</strong> The program reads the record again and names every difference. The log in <code>8.3</code> keeps each step.</li>
+    </ol>
+    <a href="img/preview.webp"><img class="shot" src="img/preview.webp" alt="Preview of a bill in zoho-terminal with net, tax and total, waiting for the confirmation word" loading="lazy"></a>
+  </div>
+</section>
+
+<section id="keyboard">
+  <h2>Made for hands on the keyboard</h2>
+  <div class="pair">
+    <table>
+      <thead><tr><th>You type</th><th>What it does</th></tr></thead>
+      <tbody>
+        <tr><td><kbd>m</kbd> <kbd>-</kbd></td><td>last day of the month before, in any date field</td></tr>
+        <tr><td><kbd>700*0.95</kbd></td><td>665.00, in any amount field</td></tr>
+        <tr><td><kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd></td><td>edit, copy or delete, in front of a row</td></tr>
+        <tr><td><kbd>X</kbd></td><td>marks rows, for a total, an export or one step for all</td></tr>
+        <tr><td><kbd>S</kbd></td><td>sorts the list by any column</td></tr>
+        <tr><td><kbd>F9</kbd></td><td>shows what you can do with the record</td></tr>
+        <tr><td><kbd>F10</kbd></td><td>receipts, in forms a screenshot from the clipboard</td></tr>
+        <tr><td><kbd>Ctrl+G</kbd></td><td>searches everywhere</td></tr>
+      </tbody>
+    </table>
+    <figure>
+      <a href="img/week.webp"><img class="shot" src="img/week.webp" alt="Timesheet of one week in zoho-terminal with projects, tasks, days and totals" loading="lazy"></a>
+      <figcaption>The timesheet (<code>5.4</code>) in the demo. Yellow hours are not booked yet.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section id="new">
+  <h2>New in version 0.12.0</h2>
+  <ul class="news">
+    <li>Date letters as in QuickBooks: <code>m</code> and <code>h</code> for the first and last day of the month, <code>y</code> and <code>r</code> for those of the year. <code>+</code> and <code>-</code> move the day by one.</li>
+    <li>A receipt chosen in a form is attached right after the booking and needs no second confirmation.</li>
+    <li>Several statement lines can be unmatched, excluded or opened again with one preview.</li>
+    <li>An invoice marked as sent by mistake can become a draft again.</li>
+    <li>The preview asks back before an invoice or a quote dated in the future is marked as sent.</li>
+    <li>F10 in the booking log copies the steps of a booking to the clipboard.</li>
+  </ul>
+  <p><a href="https://github.com/lkasdorf/zoho-books-terminal/blob/main/CHANGELOG.md">All changes by version</a></p>
+</section>
+
+<section id="install">
+  <h2>Install it and connect your own books</h2>
+  <div class="pair">
+    <div>
+      <h3>Install</h3>
+      <p class="command"><code>uv tool install zoho-terminal</code></p>
+      <p><a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a> brings a matching Python along. With your own Python 3.11 or later, <code>pipx install zoho-terminal</code> works too.</p>
+    </div>
+    <div>
+      <h3>Connect</h3>
+      <p class="command"><code>zoho-terminal setup</code></p>
+      <p>The setup takes a few minutes. It leads you through the region, a free API login of your own in the Zoho API Console and the choice of the company.</p>
+    </div>
+  </div>
+  <p>Every company is locked on a new computer until you release it there, for reading only or for writing too. The <a href="https://github.com/lkasdorf/zoho-books-terminal#connect-your-zoho-books-account">guide on GitHub</a> explains each step.</p>
+</section>
+
+<section id="faq">
+  <h2>Questions</h2>
+  <div class="faq">
+    <div>
+      <h3>Is this an official Zoho product?</h3>
+      <p>No. It is a private project that uses the official Zoho API. Zoho neither reviews nor supports it.</p>
+    </div>
+    <div>
+      <h3>What does it cost?</h3>
+      <p>Nothing. The program is open source under the MIT license, and Zoho gives you the API login for free. You need an account at Zoho Books.</p>
+    </div>
+    <div>
+      <h3>Where does my login go?</h3>
+      <p>Into the password store of your computer, or you keep it in Proton Pass. It is sent to Zoho and nowhere else. Without a password store, the program asks before it keeps the login unencrypted in a file.</p>
+    </div>
+    <div>
+      <h3>Has it been tried with the real Zoho?</h3>
+      <p>Yes, on zoho.com: reading is in daily use, and most kinds of bookings have been made there. The setup also offers zoho.eu, zoho.in, zoho.com.au, zoho.jp, zohocloud.ca, zoho.sa and zoho.uk, which nobody has reported on yet. The <a href="https://github.com/lkasdorf/zoho-books-terminal#limits-of-this-version">README</a> names what is still untried.</p>
+    </div>
+    <div>
+      <h3>What is left to Zoho itself?</h3>
+      <p>Among other things advances and trips in Zoho Expense, fixed assets, tax rates and inventory items. The program shows these but does not change them. The <a href="https://github.com/lkasdorf/zoho-books-terminal#what-works-and-what-does-not">table in the README</a> lists it all.</p>
+    </div>
+    <div>
+      <h3>Can I call it from a script?</h3>
+      <p>No. It is a program for people at the keyboard and not a command line client (CLI) for scripts.</p>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <p class="keys">
+    <a href="de/" hreflang="de" lang="de"><b>F2</b> Deutsch</a>
+    <a href="https://github.com/lkasdorf/zoho-books-terminal">GitHub</a>
+    <a href="https://pypi.org/project/zoho-terminal/">PyPI</a>
+    <a href="https://github.com/lkasdorf/zoho-books-terminal/releases">Releases</a>
+    <a href="https://github.com/lkasdorf/zoho-books-terminal/issues">Report a problem</a>
+  </p>
+  <p>Zoho, Zoho Books and Zoho Expense are trademarks of Zoho Corporation. zoho-terminal does not belong to Zoho. It is modelled on <a href="https://github.com/mgielissen/odoo-terminal">odoo-terminal</a> and comes without any warranty. All names and figures in the pictures are invented.</p>
+  <p>This page sets no cookies and loads nothing from other servers.</p>
+</footer>
+</body>
+</html>

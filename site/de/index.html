@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>zoho-terminal: Zoho Books und Zoho Expense im Terminal</title>
+<meta name="description" content="Freie Terminal-Oberfläche (TUI) für Zoho Books und Zoho Expense: Rechnungen, Belege, Bankabgleich, Zeiten und Berichte per Tastatur, für Windows und Linux.">
+<link rel="canonical" href="{{url}}de/">
+<link rel="alternate" hreflang="en" href="{{url}}">
+<link rel="alternate" hreflang="de" href="{{url}}de/">
+<link rel="alternate" hreflang="x-default" href="{{url}}">
+<meta name="theme-color" content="#04120a">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="zoho-terminal">
+<meta property="og:title" content="Zoho Books im Terminal">
+<meta property="og:description" content="Rechnungen, Belege, Bankabgleich, Zeiten und Berichte per Tastatur. Open Source, für Windows und Linux.">
+<meta property="og:url" content="{{url}}de/">
+<meta property="og:locale" content="de_DE">
+<meta property="og:locale:alternate" content="en_US">
+<meta property="og:image" content="{{url}}social.de.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Hauptmenü von zoho-terminal mit Rechnungen, Eingangsrechnungen, Bankabgleich und Verlauf von Bank und Kasse">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<link rel="preload" href="../fonts/ibm-plex-mono-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../style.css">
+<script src="../site.js" defer></script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "zoho-terminal",
+  "description": "Terminal-Oberfläche (TUI) für Zoho Books und Zoho Expense: Rechnungen, Eingangsrechnungen, Ausgaben, Zahlungen, Bankabgleich, Zeiterfassung und Berichte per Tastatur.",
+  "url": "{{url}}de/",
+  "image": "{{url}}social.de.png",
+  "applicationCategory": "BusinessApplication",
+  "operatingSystem": "Windows, Linux",
+  "softwareVersion": "{{version}}",
+  "inLanguage": ["en", "de"],
+  "isAccessibleForFree": true,
+  "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
+  "license": "https://github.com/lkasdorf/zoho-books-terminal/blob/main/LICENSE",
+  "downloadUrl": "https://pypi.org/project/zoho-terminal/",
+  "releaseNotes": "https://github.com/lkasdorf/zoho-books-terminal/releases",
+  "sameAs": ["https://github.com/lkasdorf/zoho-books-terminal", "https://pypi.org/project/zoho-terminal/"],
+  "author": {"@type": "Person", "name": "Leon Kasdorf", "url": "https://github.com/lkasdorf"}
+}
+</script>
+</head>
+<body>
+<header class="bar">
+  <a class="name" href="#top">ZOHO TERMINAL</a>
+  <nav aria-label="Seite">
+    <a class="wide" href="#menu">Menü</a>
+    <a class="wide" href="#booking">Buchen</a>
+    <a class="wide" href="#new">Neu</a>
+    <a href="#install">Installieren</a>
+    <a href="https://github.com/lkasdorf/zoho-books-terminal">GitHub</a>
+    <a href="../" hreflang="en" lang="en" data-key="F2">English</a>
+  </nav>
+</header>
+
+<main id="top">
+<section class="hero">
+  <h1>Zoho Books im&nbsp;Terminal</h1>
+  <div class="pair">
+    <p class="lead">zoho-terminal ist eine freie Terminal-Oberfläche (TUI) für Zoho Books und Zoho Expense. Rechnungen, Eingangsrechnungen und Ausgaben erfassen, die Bank abgleichen und Berichte lesen: alles geht mit der Tastatur, unter Windows und Linux.</p>
+    <div class="try">
+      <p class="command"><code>uvx zoho-terminal --demo</code></p>
+      <p>Startet eine Demo mit erfundenen Daten auf dem eigenen Rechner. Ein Zoho-Konto ist nicht nötig, nur <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a>. F2 stellt das Programm auf Deutsch um.</p>
+    </div>
+  </div>
+  <a href="../img/uebersicht.de.webp"><picture>
+    <source media="(max-width: 700px)" srcset="../img/menue.de.webp">
+    <img class="shot" src="../img/uebersicht.de.webp" alt="Hauptmenü von zoho-terminal im großen Fenster: überfällige Rechnungen und Eingangsrechnungen, Fälligkeiten, offene Bankumsätze und der Verlauf von Bank und Kasse" fetchpriority="high">
+  </picture></a>
+</section>
+
+<section id="menu">
+  <h2>Jede Funktion hat eine Nummer</h2>
+  <p>Im Programm öffnet <code>2.1</code> die Eingangsrechnungen, <code>2.1 Hafen</code> durchsucht sie und <code>2.1+</code> erfasst eine neue. Ein Wort wie <code>bilanz</code> findet den passenden Eintrag. Diese Zeile funktioniert genauso:</p>
+  <form class="prompt" hidden>
+    <label for="choice">Auswahl oder Suchwort ===&gt;</label>
+    <input id="choice" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="3.6">
+    <output for="choice"></output>
+  </form>
+  <div class="panels">
+    <article>
+      <h3>{{title:1}}</h3>
+      <p>Angebote, Rechnungen und Gutschriften erfassen, ändern und per Mail verschicken. <code>R</code> macht aus einem Angebot eine Rechnung, <code>9</code> schickt eine Zahlungserinnerung. Eine neue Rechnung beginnt mit den Zeilen der letzten des Kunden.</p>
+      {{menu:1}}
+    </article>
+    <article>
+      <h3>{{title:2}}</h3>
+      <p>Eingangsrechnungen, Ausgaben, Lieferantengutschriften und Bestellungen, mit Belegen aus einem Ordner oder der Zwischenablage. Eine Bestellung lässt sich in Teilen abrechnen. <code>2.10</code> zeigt die Ausgaben und Eingangsrechnungen, zu denen noch kein Beleg da ist.</p>
+      {{menu:2}}
+    </article>
+    <article>
+      <h3>{{title:3}}</h3>
+      <p>Den Kontoauszug der Bank als CSV einlesen, seine Umsätze zuordnen oder direkt daraus buchen und danach den Endsaldo abstimmen. Mehrere Umsätze lassen sich in einem Schritt lösen, ausschließen oder wieder öffnen.</p>
+      {{menu:3}}
+    </article>
+    <article>
+      <h3>{{title:4}}</h3>
+      <p>Ein Journal zeigt schon beim Erfassen seine T-Konten. <code>N</code> erfasst die Journale eines Monats für den nächsten noch einmal und stellt den Monat in ihren Texten um.</p>
+      {{menu:4}}
+    </article>
+    <article>
+      <h3>{{title:5}}</h3>
+      <p>Arbeitszeiten wochenweise in ein Raster eintragen und als Rechnung abrechnen, mit einer Zeile je Aufgabe, Person, Projekt oder Eintrag. Projekte haben Aufgaben, Sätze, ein Budget und Mitarbeiter.</p>
+      {{menu:5}}
+    </article>
+    <article>
+      <h3>{{title:6}}</h3>
+      <p>Jeder Bericht lässt sich nach jeder Spalte sortieren und nach Excel oder CSV ausgeben. Die Saldenliste zeigt auf Wunsch auch Konten ohne Saldo, die GuV nach Monaten reicht über bis zu 24 Monate.</p>
+      {{menu:6}}
+    </article>
+    <article>
+      <h3>{{title:7}}</h3>
+      <p>Mitarbeiterauslagen und Berichte in Zoho Expense: Auslagen in einen Bericht aufnehmen, ihn einreichen oder zurückholen und die Berichte anderer genehmigen, ablehnen oder erstatten.</p>
+      {{menu:7}}
+    </article>
+    <article>
+      <h3>{{title:8}}</h3>
+      <p>Zwischen Firmen, zwischen Deutsch und Englisch und zwischen zwei Ansichten des Hauptmenüs wechseln. Das Buchungsprotokoll hält fest, was gesendet wurde und was Zoho geantwortet hat.</p>
+      {{menu:8}}
+    </article>
+  </div>
+</section>
+
+<section id="booking">
+  <h2>Ohne Vorschau wird nichts gebucht</h2>
+  <div class="pair">
+    <ol class="steps">
+      <li><strong>Zuerst nur lesen.</strong> Das Programm startet immer im Lesemodus. <code>8.2</code> schaltet den Schreibmodus ein, dann wird die Kopfzeile rot.</li>
+      <li><strong>Vorschau.</strong> Sie zeigt die ganze Buchung. Dabei sucht das Programm in Zoho und im eigenen Protokoll nach Dubletten.</li>
+      <li><strong>Bestätigung.</strong> Gebucht wird erst, wenn das Kürzel der Firma eingetippt ist, in der Demo <code>MUSTER</code>. Zum Löschen gehört <code>MUSTER LÖSCHEN</code>, zu einer Mail <code>MUSTER SENDEN</code>.</li>
+      <li><strong>Einmal gesendet.</strong> Der Aufruf geht genau einmal hinaus und wird nie wiederholt.</li>
+      <li><strong>Zurückgelesen.</strong> Das Programm liest den Datensatz noch einmal und nennt jede Abweichung. Das Protokoll unter <code>8.3</code> hält jeden Schritt fest.</li>
+    </ol>
+    <a href="../img/vorschau.de.webp"><img class="shot" src="../img/vorschau.de.webp" alt="Vorschau einer Eingangsrechnung in zoho-terminal mit Netto, Steuer und Summe vor der Bestätigung" loading="lazy"></a>
+  </div>
+</section>
+
+<section id="keyboard">
+  <h2>Die Hände bleiben auf der Tastatur</h2>
+  <div class="pair">
+    <table>
+      <thead><tr><th>Eingabe</th><th>Wirkung</th></tr></thead>
+      <tbody>
+        <tr><td><kbd>m</kbd> <kbd>-</kbd></td><td>letzter Tag des Vormonats, in jedem Datumsfeld</td></tr>
+        <tr><td><kbd>700*0,95</kbd></td><td>665,00, in jedem Betragsfeld</td></tr>
+        <tr><td><kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd></td><td>ändern, kopieren oder löschen, vor einer Zeile</td></tr>
+        <tr><td><kbd>X</kbd></td><td>markiert Zeilen, für eine Summe, den Export oder einen Schritt für alle</td></tr>
+        <tr><td><kbd>S</kbd></td><td>sortiert die Liste nach einer Spalte</td></tr>
+        <tr><td><kbd>F9</kbd></td><td>zeigt, was mit dem Datensatz möglich ist</td></tr>
+        <tr><td><kbd>F10</kbd></td><td>Belege, in Masken ein Bildschirmfoto aus der Zwischenablage</td></tr>
+        <tr><td><kbd>Strg+G</kbd></td><td>sucht überall</td></tr>
+      </tbody>
+    </table>
+    <figure>
+      <a href="../img/woche.de.webp"><img class="shot" src="../img/woche.de.webp" alt="Zeiterfassung einer Woche in zoho-terminal mit Projekten, Aufgaben, Tagen und Summen" loading="lazy"></a>
+      <figcaption>Die Zeiterfassung (<code>5.4</code>) in der Demo. Gelbe Stunden sind noch nicht gebucht.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section id="new">
+  <h2>Neu in Version 0.12.0</h2>
+  <ul class="news">
+    <li>Buchstaben für Datumsangaben nach dem Vorbild von QuickBooks: <code>m</code> und <code>e</code> für den ersten und letzten Tag des Monats, <code>j</code> und <code>r</code> für die des Jahres. <code>+</code> und <code>-</code> gehen einen Tag weiter oder zurück.</li>
+    <li>Ein Beleg aus der Maske wird gleich nach der Buchung angehängt und braucht keine zweite Bestätigung.</li>
+    <li>Mehrere Bankumsätze lassen sich mit einer Vorschau lösen, ausschließen oder wieder öffnen.</li>
+    <li>Eine versehentlich als gesendet markierte Rechnung kann wieder Entwurf werden.</li>
+    <li>Die Vorschau fragt nach, bevor eine Rechnung oder ein Angebot mit Datum in der Zukunft als gesendet markiert wird.</li>
+    <li>F10 im Buchungsprotokoll kopiert die Schritte einer Buchung in die Zwischenablage.</li>
+  </ul>
+  <p><a href="https://github.com/lkasdorf/zoho-books-terminal/blob/main/CHANGELOG.md" hreflang="en">Alle Änderungen je Version</a> (englisch)</p>
+</section>
+
+<section id="install">
+  <h2>Installieren und die eigenen Bücher öffnen</h2>
+  <div class="pair">
+    <div>
+      <h3>Installieren</h3>
+      <p class="command"><code>uv tool install zoho-terminal</code></p>
+      <p><a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a> bringt ein passendes Python mit. Mit einem eigenen Python ab 3.11 geht auch <code>pipx install zoho-terminal</code>.</p>
+    </div>
+    <div>
+      <h3>Verbinden</h3>
+      <p class="command"><code>zoho-terminal setup</code></p>
+      <p>Das Einrichten dauert ein paar Minuten. Es führt durch die Region, einen eigenen kostenlosen API-Zugang in der API Console von Zoho und die Wahl der Firma.</p>
+    </div>
+  </div>
+  <p>Auf einem neuen Rechner ist jede Firma gesperrt, bis sie dort zum Lesen oder auch zum Schreiben freigegeben wird. Die <a href="https://github.com/lkasdorf/zoho-books-terminal/blob/main/README.de.md#mit-dem-eigenen-zoho-books-verbinden">Anleitung auf GitHub</a> erklärt jeden Schritt.</p>
+</section>
+
+<section id="faq">
+  <h2>Fragen</h2>
+  <div class="faq">
+    <div>
+      <h3>Ist das ein offizielles Programm von Zoho?</h3>
+      <p>Nein. Es ist ein privates Projekt, das die offizielle API von Zoho nutzt. Zoho prüft und unterstützt es nicht.</p>
+    </div>
+    <div>
+      <h3>Was kostet es?</h3>
+      <p>Nichts. Das Programm ist Open Source unter der MIT-Lizenz, und den API-Zugang gibt Zoho kostenlos. Nötig ist ein Konto bei Zoho Books.</p>
+    </div>
+    <div>
+      <h3>Wo landet mein Zugang?</h3>
+      <p>Im Passwortspeicher des Rechners oder auf Wunsch in Proton Pass. Verschickt wird er nur an Zoho. Gibt es keinen Passwortspeicher, fragt das Programm, bevor es den Zugang unverschlüsselt in eine Datei legt.</p>
+    </div>
+    <div>
+      <h3>Ist es am echten Zoho erprobt?</h3>
+      <p>Ja, auf zoho.com: Gelesen wird dort täglich, und die meisten Arten von Buchungen sind dort schon gelaufen. Die Einrichtung bietet auch zoho.eu, zoho.in, zoho.com.au, zoho.jp, zohocloud.ca, zoho.sa und zoho.uk an, von dort gibt es noch keine Rückmeldung. Was noch nicht erprobt ist, steht in der <a href="https://github.com/lkasdorf/zoho-books-terminal/blob/main/README.de.md#grenzen-dieses-stands">Anleitung</a>.</p>
+    </div>
+    <div>
+      <h3>Was bleibt in Zoho selbst?</h3>
+      <p>Unter anderem Vorschüsse und Reisen in Zoho Expense, Anlagen, Steuersätze und Lagerartikel. Das Programm zeigt sie an, ändert sie aber nicht. Alles steht in der <a href="https://github.com/lkasdorf/zoho-books-terminal/blob/main/README.de.md#was-geht-und-was-nicht">Tabelle in der Anleitung</a>.</p>
+    </div>
+    <div>
+      <h3>Lässt es sich aus einem Skript aufrufen?</h3>
+      <p>Nein. Es ist ein Programm für Menschen an der Tastatur, kein Befehlszeilenwerkzeug (CLI) für Skripte.</p>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <p class="keys">
+    <a href="../" hreflang="en" lang="en"><b>F2</b> English</a>
+    <a href="https://github.com/lkasdorf/zoho-books-terminal">GitHub</a>
+    <a href="https://pypi.org/project/zoho-terminal/">PyPI</a>
+    <a href="https://github.com/lkasdorf/zoho-books-terminal/releases">Releases</a>
+    <a href="https://github.com/lkasdorf/zoho-books-terminal/issues">Problem melden</a>
+  </p>
+  <p>Zoho, Zoho Books und Zoho Expense sind Marken der Zoho Corporation. zoho-terminal gehört nicht zu Zoho. Vorbild für die Bedienung ist <a href="https://github.com/mgielissen/odoo-terminal">odoo-terminal</a>. Das Programm kommt ohne jede Gewähr. Alle Namen und Zahlen in den Bildern sind erfunden.</p>
+  <p>Diese Seite setzt keine Cookies und lädt nichts von anderen Servern.</p>
+</footer>
+</body>
+</html>

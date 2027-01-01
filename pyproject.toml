@@ -31,9 +31,10 @@ classifiers = [
 dependencies = ["textual>=8.2,<9", "requests>=2.32", "openpyxl>=3.1", "keyring>=25"]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "pytest-asyncio>=1.0", "pytest-xdist>=3.6", "ruff>=0.6"]
+dev = ["pytest>=8", "pytest-asyncio>=1.0", "pytest-xdist>=3.6", "ruff>=0.6", "pillow>=11"]
 
 [project.urls]
+Homepage = "https://lkasdorf.github.io/zoho-books-terminal/"
 Repository = "https://github.com/lkasdorf/zoho-books-terminal"
 Issues = "https://github.com/lkasdorf/zoho-books-terminal/issues"
 Changelog = "https://github.com/lkasdorf/zoho-books-terminal/blob/main/CHANGELOG.md"
