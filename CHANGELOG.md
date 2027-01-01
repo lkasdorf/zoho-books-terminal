@@ -21,6 +21,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Fixed
 
+- Reconcile (3.8): if all bookings of an account are dated in the future, the program no longer says that it is reconciled up to today, but names the day from which it can be reconciled.
 - Items (5.2) can be changed and copied again. Zoho names a group for every item, and the program took each of them for a variant of an item group.
 - Projects (5.1): a new task stopped at the preview with "answer without 'tasks'". The program now looks for a task of the same name in the project itself.
 - A new project (5.1) had nobody working on it in Zoho, so Zoho refused hours on it ("This staff is not associated with this project"). The chosen person is now put on the project.

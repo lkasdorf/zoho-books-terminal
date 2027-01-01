@@ -1863,6 +1863,9 @@ ENGLISH: dict[str, str] = {
         "Next period from {}   Opening balance {} {}   {} not reconciled yet"
     ),
     "Das Konto ist bis heute abgestimmt": "The account is reconciled up to today",
+    "Die erste Buchung ist auf den {} datiert, abstimmen lässt sich erst ab diesem Tag": (
+        "The first booking is dated {}, reconciling is possible from that day on"
+    ),
     "Anfangssaldo": "Opening balance",
     "Endsaldo": "Closing balance",
     "Anfangssaldo {}": "Opening balance {}",
