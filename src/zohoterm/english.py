@@ -2052,11 +2052,12 @@ ENGLISH: dict[str, str] = {
         "Zoho deletes all depreciation of this asset, that of earlier years too. Profit and balance sheet of those "
         "years change."
     ),
-    "Was aus der Buchung des Verkaufs oder der Ausbuchung wird, ist nicht dokumentiert. Bitte danach im Kontoblatt "
-    "(6.5) nachsehen.": (
-        "What becomes of the booking of the sale or the write-off is not documented. Please check the account "
-        "ledger (6.5) afterwards."
+    "Auch die Buchung des Verkaufs löscht Zoho. Die Rechnung bleibt und steht weiter auf dem Anlagekonto. "
+    "Soll sie weg, ist sie danach selbst zu stornieren oder zu löschen.": (
+        "Zoho also deletes the booking of the sale. The invoice stays and is still on the asset account. If it "
+        "has to go, void or delete it afterwards."
     ),
+    "Auch die Buchung der Ausbuchung löscht Zoho.": "Zoho also deletes the booking of the write-off.",
     "Zurück geht es nur über Stornieren, und dabei löscht Zoho alle Abschreibungen der Anlage.": (
         "The only way back is to cancel the asset, and then Zoho deletes all of its depreciation."
     ),

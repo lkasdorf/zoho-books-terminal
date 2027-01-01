@@ -193,6 +193,7 @@ def test_english_formats(tmp_path):
     assert values.show_date("2026-06-05T10:00") == "2026-06-05"
     assert (values.show("PARTIALLY_PAID", "status"), values.show(-1, "days")) == ("partially paid", "1 day ago")
     assert values.show("write_off", "status") == "written off"
+    assert values.show("fixed_asset_sale", "booking") == "Sale"
     assert values.parse_date("-1", date(2026, 6, 15)) == values.parse_date("yesterday", date(2026, 6, 15))
     assert values.parse_date("05/06/2026") == date(2026, 6, 5)  # the day comes first in both languages
     with pytest.raises(values.InputError, match="can mean two things"):

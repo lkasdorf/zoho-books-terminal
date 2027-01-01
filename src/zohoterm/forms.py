@@ -5132,13 +5132,15 @@ def _asset_notes(wanted: str, asset: dict) -> list[str]:
             "dieser Jahre ändern sich."
         )
     ]
-    if asset.get("status") not in IN_USE:
+    if asset.get("status") == "sold":
         notes.append(
             t(
-                "Was aus der Buchung des Verkaufs oder der Ausbuchung wird, ist nicht dokumentiert. Bitte danach im "
-                "Kontoblatt (6.5) nachsehen."
+                "Auch die Buchung des Verkaufs löscht Zoho. Die Rechnung bleibt und steht weiter auf dem Anlagekonto. "
+                "Soll sie weg, ist sie danach selbst zu stornieren oder zu löschen."
             )
         )
+    elif asset.get("status") == "write_off":
+        notes.append(t("Auch die Buchung der Ausbuchung löscht Zoho."))
     return notes
 
 

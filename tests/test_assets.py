@@ -451,11 +451,20 @@ def test_cancelled_it_was_never_written_down(writer, zoho):
     done(writer, changed(writer, ASSETS, asset(writer, number), total_life="48"))
 
 
-def test_a_sale_that_is_cancelled_gets_a_word(writer):
+def test_cancelled_after_it_was_written_off(writer, zoho):
     done(writer, gone(writer))
     made = moved(writer, "F1", "cancel")
-    assert "ist nicht dokumentiert" in made.notes[1] and "Kontoblatt (6.5)" in made.notes[1]
-    done(writer, made)
+    assert made.notes[1] == "Auch die Buchung der Ausbuchung löscht Zoho."
+    assert done(writer, made).record["status"] == "cancelled" and not booked(zoho)
+
+
+def test_cancelled_after_it_was_sold(writer, zoho):
+    number = invoice(writer)
+    done(writer, sale(writer))
+    made = moved(writer, "F1", "cancel")
+    assert "Auch die Buchung des Verkaufs löscht Zoho. Die Rechnung bleibt" in made.notes[1]
+    assert done(writer, made).record["status"] == "cancelled" and not booked(zoho)
+    assert booked(zoho, number)
 
 
 # --- types ---

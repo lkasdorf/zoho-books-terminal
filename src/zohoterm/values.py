@@ -296,6 +296,7 @@ BOOKING = {
     "creditnote": "Gutschrift",
     "write_off": "Ausbuchung",
     "fixed_asset_depreciation": "Abschreibung",
+    "fixed_asset_sale": "Anlagenverkauf",
     # seen in a picture only, cut off after "write"
     "fixed_asset_writeoff": "Ausbuchung",
     "fixed_asset_write_off": "Ausbuchung",

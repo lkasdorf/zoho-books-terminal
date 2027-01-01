@@ -339,7 +339,7 @@ Once hours are recorded on a project, its customer stays and it can only be made
 - **Start depreciation (F9):** Zoho then depreciates the asset by itself. If its first day is in the past, Zoho books everything up to today at once, also in earlier years. The preview says so.
 - **Sell (F9):** the sale needs an invoice with a line on the asset account that is no longer a draft. Enter it in 1.1 first. The program looks for such invoices, and you choose the line and the account for the gain or loss. The preview works out both. Zoho takes the date of the invoice as the day of the sale and does not let you change that invoice afterwards.
 - **Write off (F9):** for an asset that is lost or worthless. You enter day, account and reason. Zoho removes depreciation after that day and books the remaining value as an expense.
-- **Cancel (F9):** the only way back. Zoho deletes all depreciation of the asset, also that of earlier years. After that the asset can become a draft again or be deleted.
+- **Cancel (F9):** the only way back. Zoho deletes all depreciation of the asset, also that of earlier years, and the booking of a sale or a write-off. The invoice of a sale stays. After that the asset can become a draft again or be deleted.
 
 The view of an asset shows its history and the future depreciation by year. Zoho offers no way to book a single depreciation by hand from outside, to choose the number of an asset or to enter one that is not depreciated. This is left to Zoho itself, and so is its register of fixed assets. Zoho has fixed assets from the Premium plan on, and a new company has to switch them on first in the settings of Zoho, under “General”.
 
