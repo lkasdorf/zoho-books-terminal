@@ -28,6 +28,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 - An edit that changes nothing is no longer booked. The form says so instead of opening the preview.
 - The preview of a new document without terms says that Zoho puts in its default terms, if there are any.
+- When several statement lines are unmatched at once, the table says `delete` or `keep` for each booking. Before, the result still read “will be deleted”.
 - The list and the view of the chart of accounts show the type of an account in words instead of Zoho's own names such as `other_current_asset`.
 - The guided setup asks for the short word of a company and for the word that confirms bookings separately. Enter takes the short word for both.
 - A new document no longer takes over a tax rate that is inactive in Zoho, for example from a copy. The form says so and F4 shows the active ones.

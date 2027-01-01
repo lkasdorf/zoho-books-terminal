@@ -1109,8 +1109,9 @@ ENGLISH: dict[str, str] = {
     "Zwei markierte Zeilen gehören zusammen, bitte nur eine davon markieren: {}": (
         "Two of the marked rows belong together, please mark only one of them: {}"
     ),
-    "wird gelöscht": "will be deleted",
-    "bleibt stehen": "stays",
+    "Buchung dazu": "Its booking",
+    "löschen": "delete",
+    "behalten": "keep",
     "Zoho löscht dabei die Buchungen, die aus einem Bankumsatz entstanden sind, ohne Weg zurück: {}.": (
         "Zoho deletes the bookings that were made from a statement line, and there is no way back: {}."
     ),
