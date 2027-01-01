@@ -252,7 +252,7 @@ Wurde eine Rechnung versehentlich als versendet markiert, machen „Stornieren�
 - **Erstattung zurücknehmen:** F9 an einem erstatteten Bericht fragt nach dem Grund, den Zoho verlangt, und löscht diese Buchung. Der Bericht ist danach wieder genehmigt.
 - **Löschen:** Der Code `4` löscht nur den Bericht, seine Auslagen bleiben.
 
-Auf Auslagen aus anderen Tagen als denen des Berichts weist die Vorschau hin, abgelehnt werden sie nicht. Einige dieser Schritte dokumentiert Zoho nur für Entwürfe. Bei einem zurückgeholten oder zurückgewiesenen Bericht sagt die Vorschau deshalb, wo Zoho ablehnen kann. Das gilt auch, wenn du einen zurückgewiesenen Bericht genehmigst oder einen genehmigten zurückweist. Berichte mit verrechnetem Vorschuss, Teilerstattungen und das Zurückweisen einzelner Auslagen bleiben in Zoho selbst.
+Auf Auslagen aus anderen Tagen als denen des Berichts weist die Vorschau hin, abgelehnt werden sie nicht. Einige dieser Schritte dokumentiert Zoho nur für Entwürfe. Bei einem zurückgeholten oder zurückgewiesenen Bericht sagt die Vorschau deshalb, wo Zoho ablehnen kann. Berichte mit verrechnetem Vorschuss, Teilerstattungen und das Zurückweisen einzelner Auslagen bleiben in Zoho selbst.
 
 Eine neue Eingangsrechnung beginnt mit den Zeilen der letzten Rechnung des Lieferanten. Nur die Preise sind einzutragen, die Zeile über den Positionen nennt die Vorlage. Die Fälligkeit kommt aus dem Zahlungsziel.
 

@@ -103,17 +103,17 @@ def test_a_report_is_sent_back_with_a_reason(writer, zoho):
     assert (made.request.path, made.request.body) == ("expensereports/R3/reject", {"comments": "Der Beleg M-2 fehlt"})
     assert dict(made.preview)["Grund"] == "Der Beleg M-2 fehlt"
     assert done(writer, made)["status"] == "rejected"
-    assert zoho.of("muster").mails[-1]["to"] == "max@terminal.example"
+    sent = zoho.of("muster").mails[-1]
+    assert (sent["to"], sent["comments"]) == ("max@terminal.example", "Der Beleg M-2 fehlt")
     with pytest.raises(InputError, match="Grund fehlt"):
         reports.reject_plan({**report(writer), "status": "submitted"}, {}, writer.masters, writer.company)
 
 
-@pytest.mark.parametrize("make, status", [(approve, "rejected"), (reject, "approved")])
-def test_a_decision_can_be_turned_round_but_zoho_may_refuse(writer, zoho, make, status):
-    stored(zoho, WAITING)["status"] = status
-    made = make(writer)
-    assert "Dokumentiert ist dieser Schritt nur für: eingereicht" in made.notes[0]
-    assert book(writer, made).status == REFUSED and stored(zoho, WAITING)["status"] == status
+def test_a_decision_can_be_turned_round(writer):
+    for make, status in ((approve, "approved"), (reject, "rejected"), (approve, "approved")):
+        made = make(writer)
+        assert not any("Zoho kann ablehnen" in note for note in made.notes)
+        assert done(writer, made)["status"] == status
 
 
 def test_nothing_to_decide(writer):

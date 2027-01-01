@@ -252,7 +252,7 @@ If an invoice was marked as sent by mistake, “Void” and then “Undo void, b
 - **Undo the reimbursement:** F9 on a reimbursed report asks for the reason, which Zoho insists on, and deletes this booking. The report is then approved again.
 - **Delete:** code `4` removes only the report, its expenses stay.
 
-Expenses from other days than those of the report are pointed out but not refused. Zoho documents some of these steps only for drafts, so for a report that was recalled or rejected the preview says when Zoho may refuse. The same goes for approving a rejected report and for rejecting an approved one. Reports with an advance applied, partial reimbursements and rejecting single expenses are left to Zoho itself.
+Expenses from other days than those of the report are pointed out but not refused. Zoho documents some of these steps only for drafts, so for a report that was recalled or rejected the preview says when Zoho may refuse. Reports with an advance applied, partial reimbursements and rejecting single expenses are left to Zoho itself.
 
 A new bill starts with the lines of the vendor's last bill. You only enter the prices, and the line above the items names the source. The due date comes from the payment terms.
 
