@@ -697,8 +697,8 @@ VOID_HOURS_NOTE = (
 )
 VOID_ORDER_NOTE = "Die Bestellung zu dieser Rechnung gilt in Zoho auch nach dem Stornieren als berechnet."
 ORDER_NOTE = (
-    "Diese Rechnung gehört zu einer Bestellung. Ob die danach wieder offen ist, ist nicht dokumentiert: bitte dort "
-    "nachsehen."
+    "Diese Rechnung gehört zu einer Bestellung. Zoho führt die Bestellung wieder als offen, sobald keine Rechnung dazu "
+    "mehr da ist."
 )
 CREDIT_FORMS = {"invoices": "creditnote", "bills": "vendorcredit"}  # what takes back a document of this module
 PAYMENTS = {"vendorpayment": ("bill", "vendor"), "customerpayment": ("invoice", "customer")}  # settles what of whom

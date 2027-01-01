@@ -859,10 +859,9 @@ ENGLISH: dict[str, str] = {
     ),
     "Der Rest von Bestellung {} bleibt offen.": "The rest of purchase order {} stays open.",
     "Die Positionen weichen von Bestellung {} über {} ab": "The lines differ from purchase order {} for {}",
-    "Diese Rechnung gehört zu einer Bestellung. Ob die danach wieder offen ist, ist nicht dokumentiert: bitte dort "
-    "nachsehen.": (
-        "This bill belongs to a purchase order. Whether that is open again afterwards is not documented: please look "
-        "there."
+    "Diese Rechnung gehört zu einer Bestellung. Zoho führt die Bestellung wieder als offen, sobald keine Rechnung dazu "
+    "mehr da ist.": (
+        "This bill belongs to a purchase order. Zoho lists the order as open again as soon as no bill for it is left."
     ),
     "Die Bestellung zu dieser Rechnung gilt in Zoho auch nach dem Stornieren als berechnet.": (
         "In Zoho the purchase order of this bill counts as billed even after the bill is voided."

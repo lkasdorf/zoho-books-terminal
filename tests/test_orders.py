@@ -404,7 +404,7 @@ def test_the_bill_keeps_its_order_when_it_changes_and_frees_it_when_it_goes(writ
     again = done(writer, made)
     assert again["purchaseorder_ids"] == new["purchaseorder_ids"] and order(writer, zoho)["status"] == "billed"
     away = delete_plan(BILLS, again, writer.company)
-    assert "Diese Rechnung gehört zu einer Bestellung." in away.notes[-1]
+    assert "Diese Rechnung gehört zu einer Bestellung." in away.notes[-1] and "wieder als offen" in away.notes[-1]
     assert book(writer, away).gone and order(writer, zoho)["status"] == "open"
 
 
