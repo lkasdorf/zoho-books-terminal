@@ -330,7 +330,7 @@ def test_an_advance_comes_out_of_the_report_again(writer, zoho):
     assert made.request.body == {"advance_payment_ids": "V1"}
     record = done(writer, made)
     assert [r["advance_payment_id"] for r in record["advance_payments"]] == ["V4"]
-    assert advance(writer)["advance_status"] == "unapplied"
+    assert advance(writer)["advance_status"] == "unreported"
 
 
 def test_a_refusal_hidden_in_a_success_is_found(writer, zoho):
@@ -445,7 +445,7 @@ async def test_code_v_sets_an_advance_off_from_both_sides(writing, june):  # noq
     await confirm(ui, "muster doppelt")  # the same has been booked before, and taken back
     at(ui, "VOR-1")
     await ui.keys("enter")
-    assert "verrechnet" in ui.shown("#head") and any("ER-00002" in cells for cells in ui.rows("#section-0"))
+    assert "im Bericht" in ui.shown("#head") and any("ER-00002" in cells for cells in ui.rows("#section-0"))
     await ui.keys("f9")
     assert "back" not in {key for key, _ in ui.screen.actions}
     await choose(ui, "Vom Bericht lösen")

@@ -2678,7 +2678,7 @@ class Books:
         }
         return {
             "status": "draft" if self.approves_advances else "approved",
-            "advance_status": "unapplied",
+            "advance_status": "unreported",
             "reference_number": "",
             "notes": "",
             "trip_id": "",
@@ -2760,7 +2760,7 @@ class Books:
         }
         if action not in need:
             raise Refusal(404, 5, "Invalid URL Passed")
-        if status not in need[action] or record.get("advance_status") == "applied":
+        if status not in need[action] or record.get("advance_status") == "reported":
             raise Refusal(400, 3033, f"This {what} is {status}.")
         if action == "submit":
             given = json.loads(body["JSONString"]) if trip and form and "JSONString" in body else params
@@ -2793,7 +2793,7 @@ class Books:
     @staticmethod
     def never_asked(record: dict) -> bool:
         """An advance that Zoho approved at once, as nobody has to. It can still be changed until it is in a report."""
-        free = record["status"] == "approved" and record.get("advance_status") == "unapplied"
+        free = record["status"] == "approved" and record.get("advance_status") == "unreported"
         return free and not record["approver_id"]
 
     def advances_in(self, report: dict) -> list[dict]:
@@ -2817,7 +2817,7 @@ class Books:
     def _take_out(self, report_id: str, numbers: tuple[str, ...] = ()) -> None:
         for row in self.table("expense", "advancepayments").values():
             if row.get("report_id") == report_id and (not numbers or row["advance_payment_id"] in numbers):
-                row.update(report_id="", advance_status="unapplied", last_modified_time=self._stamp())
+                row.update(report_id="", advance_status="unreported", last_modified_time=self._stamp())
 
     def move_advances(self, report: dict, action: str, body: dict, form: bool) -> list[dict]:
         """Advances into a report or out of it. What goes wrong is only said in a list beside the success."""
@@ -2831,11 +2831,11 @@ class Books:
         for number in numbers:
             row = self.record("expense", "advancepayments", number)
             fits = row["status"] == "approved" and row["currency_code"] == report["currency_code"]
-            free = row["advance_status"] == "unapplied" if action == "advance" else row.get("report_id")
+            free = row["advance_status"] == "unreported" if action == "advance" else row.get("report_id")
             if report["status"] not in IN_HAND or not fits or not free or row["user_name"] != report["submitter_name"]:
                 wrong.append({"advance_payment_id": number, "message": "The advance cannot be used for this report."})
             elif action == "advance":
-                row.update(report_id=report["report_id"], advance_status="applied", last_modified_time=self._stamp())
+                row.update(report_id=report["report_id"], advance_status="reported", last_modified_time=self._stamp())
             else:
                 self._take_out(report["report_id"], (number,))
         report["last_modified_time"] = self._stamp()
@@ -3946,6 +3946,8 @@ class _Handler(BaseHTTPRequestHandler):
     def _some_advances(books: Books, rows: list[dict], params: dict) -> list[dict]:
         """The list of advances takes its status in two ways, and has one of its own for what became of them."""
         wanted = params.get("status") or params.get("filter_by", "").removeprefix("Status.").lower()
+        # The real Zoho is asked for one word and answers with the other.
+        wanted = {"unapplied": "unreported", "applied": "reported"}.get(wanted, wanted)
         if wanted not in ("", "all"):
             rows = [r for r in rows if wanted in (r["status"], r["advance_status"])]
         if params.get("type") == "myapproval":

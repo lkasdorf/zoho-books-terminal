@@ -1063,7 +1063,7 @@ def _advance(
         "exchange_rate": 1.0,
         "account_id": "",
         "account_name": "",
-        "advance_status": "unapplied",
+        "advance_status": "unreported",
         **dict(zip(("trip_id", "trip_number", "trip_name"), trip, strict=True)),
     }
 

@@ -262,6 +262,7 @@ STATUS = {
     "sold": "verkauft",
     "fully_depreciated": "abgeschrieben",
     "unreported": "ohne Bericht",
+    "reported": "im Bericht",
     "pending": "offen",
     "deleted": "gelöscht",
 }
