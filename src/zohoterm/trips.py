@@ -45,7 +45,9 @@ def about_trip(trip: dict) -> tuple[tuple[str, str], ...]:
     """What the head of the trip says, and its parts as a number."""
     shown = [(c.title, show(dig(trip, c.key), c.kind)) for c in TRIPS.head if not c.key.startswith("budget")]
     budget = trip.get("budget") or {}
-    worth = f"{show_amount(budget.get('amount'))} {budget.get('currency_code') or ''}".strip()
+    worth = (
+        f"{show_amount(budget['amount'])} {budget.get('currency_code') or ''}".strip() if budget.get("amount") else ""
+    )
     legs = len(trip.get("itineraries") or [])
     rows = (*shown, (t("Budget"), worth), (t("Abschnitte"), str(legs)))
     return tuple((name, text) for name, text in rows if text)
