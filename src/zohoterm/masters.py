@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 
 from .api import ApiError, ZohoClient
 from .i18n import t
-from .values import InputError, show, show_amount, show_date, to_decimal, unpaid
+from .values import InputError, show, show_amount, show_date, show_percent, to_decimal, unpaid
 
 # accounts money can come from or go to
 BANK_TYPES = ("bank", "cash", "credit_card", "payment_clearing")  # what Zoho lists under its bank accounts
@@ -63,6 +63,10 @@ def own_name(label) -> str | None:
     """Which of OWN_FIELDS a custom field is. The first fits, so none of them is ever two at once."""
     words = set(label_words(label))
     return next((name for name in OWN_FIELDS if words.issuperset(name.split("_"))), None)
+
+
+def tax_active(tax: dict) -> bool:
+    return str(tax.get("status") or "active").lower() == "active"
 
 
 def report_label(report: dict) -> str:
@@ -208,10 +212,13 @@ class Masters:
         return hits[0]
 
     def _load_taxes(self) -> list[Choice]:
+        return [c for c in self.choices("all_taxes") if tax_active(c.data)]
+
+    def _load_all_taxes(self) -> list[Choice]:
+        """With those that are put by: documents from before still name them, and their rate counts there."""
         return [
-            Choice(str(r["tax_id"]), f"{r.get('tax_name')} ({show_amount(r.get('tax_percentage'), 0)} %)", r)
+            Choice(str(r["tax_id"]), f"{r.get('tax_name')} ({show_percent(r.get('tax_percentage'))} %)", r)
             for r in self._rows("settings/taxes", "taxes")
-            if r.get("status", "Active").lower() == "active"
         ]
 
     def _load_ze_taxes(self) -> list[Choice]:

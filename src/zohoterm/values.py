@@ -207,6 +207,12 @@ def show_rate(value) -> str:
     return _notation(f"{whole}.{frac.ljust(2, '0')}")
 
 
+def show_percent(value) -> str:
+    """18 or 7.5, without the zeros of an amount."""
+    number = to_decimal(value)
+    return str(value or "") if number is None else _notation(f"{number.normalize():,f}")
+
+
 # --- everything else ----------------------------------------------------------
 
 STATUS = {
@@ -326,6 +332,8 @@ ACCOUNT_TYPE = {
     "payment_clearing": "Zahlungsverrechnung",
     "other_liability": "Sonstige Verbindlichkeit",
 }
+# a compound tax is worked out on the price with the other taxes already on it
+TAX = {"tax": "einfach", "compound_tax": "zusammengesetzt"}
 WORDS = {
     "account": ACCOUNT_TYPE,
     "booking": BOOKING,
@@ -334,6 +342,7 @@ WORDS = {
     "budget": BUDGET,
     "product": PRODUCT,
     "item_use": {**ITEM_USE, "inventory": "Lagerartikel"},
+    "tax": {**TAX, "tax_group": "Steuergruppe"},
 }
 
 

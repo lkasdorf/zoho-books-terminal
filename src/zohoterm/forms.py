@@ -12,10 +12,20 @@ from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
 
-from .api import Request, Upload
+from .api import Request, Upload, ZohoClient
 from .config import Company
 from .i18n import Text, seconds, t
-from .masters import OPEN_REPORTS, OWN_FIELDS, SOURCE_TYPES, Choice, Masters, expense_label, own_name, report_label
+from .masters import (
+    OPEN_REPORTS,
+    OWN_FIELDS,
+    SOURCE_TYPES,
+    Choice,
+    Masters,
+    expense_label,
+    own_name,
+    report_label,
+    tax_active,
+)
 from .modules import MODULES, OPENED, SOURCES, Module, StatusAction
 from .months import Month, move, strays
 from .taccounts import of_lines
@@ -26,6 +36,7 @@ from .values import (
     CYCLE,
     ITEM_USE,
     PRODUCT,
+    TAX,
     InputError,
     clean_path,
     dated_ahead,
@@ -40,11 +51,24 @@ from .values import (
     show,
     show_amount,
     show_date,
+    show_percent,
     show_rate,
     to_decimal,
     unpaid,
 )
-from .writes import Plan, Receipt, Search, Source, Taken, Target, booked_record, same_text
+from .writes import (
+    Plan,
+    Receipt,
+    Search,
+    Source,
+    Taken,
+    Target,
+    Trace,
+    Traced,
+    booked_record,
+    differences,
+    same_text,
+)
 
 ZERO = Decimal(0)
 
@@ -234,6 +258,29 @@ TASK = (
     FormField("budget_hours", "Budget in Stunden", "number", only=("budget_type", "hours_per_task")),
     FormField("billable", "Abrechenbar", "choice", True, choices=YES_NO, default="yes"),
     FormField("description", "Text"),
+)
+
+TAX_RATE = (
+    FormField("tax_name", "Name", required=True),
+    FormField("tax_percentage", "Prozent", "number", True, hint="zum Beispiel 18 oder 7,5"),
+    FormField(
+        "tax_type",
+        "Art",
+        "choice",
+        True,
+        choices=tuple(TAX.items()),
+        default="tax",
+        hint="zusammengesetzt: kommt auf den Preis samt den anderen Steuern",
+    ),
+)
+# Zoho asks the same before it changes a rate that is in use
+TAX_MOVES = FormField(
+    "moves",
+    "Umstellen",
+    "choice",
+    True,
+    choices=(("no", "nichts"), ("yes", "Entwürfe und Wiederkehrendes")),
+    hint="was den geänderten Steuersatz mit übernimmt",
 )
 
 FORMS: dict[str, FormSpec] = {
@@ -615,6 +662,8 @@ FORMS: dict[str, FormSpec] = {
         FormSpec("project", "Projekt", "projects", (*PROJECT[:-1], *FIRST_PERSON, PROJECT[-1]), TASK, "Aufgaben"),
         # a change leaves tasks and people alone, F9 has steps of their own for them
         FormSpec("project_head", "Projekt", "projects", PROJECT),
+        FormSpec("tax", "Steuersatz", "taxes", TAX_RATE),
+        FormSpec("tax_change", "Steuersatz", "taxes", (*TAX_RATE, TAX_MOVES)),
     )
 }
 
@@ -897,7 +946,16 @@ def form_for(module: Module, record: dict, copy: bool = False) -> FormSpec:
         return form if copy else FORMS["project_head"]
     if module.key == "recurringexpenses" and len(record.get("line_items") or []) > 1:
         raise InputError(t("Diese Ausgabe hat mehrere Zeilen, bitte in Zoho selbst bearbeiten"))
+    if module.key == "taxes":
+        single(record)
+        return form if copy else FORMS["tax_change"]
     return form
+
+
+def single(tax: dict) -> None:
+    """Refuse a group of taxes: Zoho keeps those in a place of their own."""
+    if (tax.get("tax_type") or "tax") not in TAX:
+        raise InputError(t("Hier gehen nur einzelne Steuersätze. Steuergruppen bitte in Zoho selbst bearbeiten"))
 
 
 VARIANT = ("attribute_name1", "attribute_option_name1", "has_variant")
@@ -1008,6 +1066,9 @@ def load(form: FormSpec, record: dict, masters: Masters, copy: bool = False) -> 
                 name = record.get(f"{spec.key}_name") or ""
                 values[spec.key] = look(spec.lookup, record.get(f"{spec.key}_id"), name)
         values["kind"], values["payment_mode"] = record.get("transaction_type"), record.get("payment_mode") or None
+    elif form.module == "taxes":
+        percent = to_decimal(record.get("tax_percentage"))
+        values.update(tax_percentage=percent, tax_type=record.get("tax_type") or "tax", moves="no")
     elif form.key == "item":
         values.update(
             product_type=record.get("product_type"),
@@ -1019,7 +1080,7 @@ def load(form: FormSpec, record: dict, masters: Masters, copy: bool = False) -> 
                 "accounts", record.get("purchase_account_id"), record.get("purchase_account_name") or ""
             ),
             vendor=look("vendors", record.get("vendor_id"), record.get("vendor_name") or ""),
-            tax=look("taxes", record.get("tax_id"), record.get("tax_name") or ""),
+            tax=look("all_taxes", record.get("tax_id"), record.get("tax_name") or ""),
         )
     elif form.key == "account":
         values["account_type"] = record.get("account_type")
@@ -1045,7 +1106,7 @@ def load(form: FormSpec, record: dict, masters: Masters, copy: bool = False) -> 
             {
                 "category": look("categories", r.get("category_id"), r.get("category_name") or ""),
                 "amount": to_decimal(r.get("amount")),
-                "tax": look("ze_taxes", r.get("tax_id"), r.get("tax_name") or ""),
+                "tax": look("all_taxes", r.get("tax_id"), r.get("tax_name") or ""),
                 "description": r.get("description") or "",
                 "_line": r,
             }
@@ -1068,14 +1129,14 @@ def load(form: FormSpec, record: dict, masters: Masters, copy: bool = False) -> 
         if form.key == "recurringexpense":  # one account in the head, a line of its own only repeats it
             row = {**(record.get("line_item") or {}), **{k: v for k, v in record.items() if v not in (None, "")}}
             values["account"] = look("accounts", row.get("account_id"), row.get("account_name") or "")
-            values["tax"] = look("taxes", row.get("tax_id"), row.get("tax_name") or "")
+            values["tax"] = look("all_taxes", row.get("tax_id"), row.get("tax_name") or "")
         if "recurrence_frequency" in record:
             values["recurrence_frequency"] = str(record["recurrence_frequency"] or "").lower()
         in_lines = {f.key for f in form.lines}
         for r in rows if in_lines else ():
             line = {
                 "account": look("accounts", r.get("account_id"), r.get("account_name") or ""),
-                "tax": look("taxes", r.get("tax_id"), r.get("tax_name") or ""),
+                "tax": look("all_taxes", r.get("tax_id"), r.get("tax_name") or ""),
                 "name": r.get("name") or "",
                 "item": look("items", r.get("item_id"), r.get("name") or "") if "item" in in_lines else None,
                 **(
@@ -1114,6 +1175,7 @@ def load(form: FormSpec, record: dict, masters: Masters, copy: bool = False) -> 
             "sku",
             "account_name",
             "account_code",
+            "tax_name",
         )
         for key in (*numbers, *OWN_FIELDS):
             values.pop(key, None)
@@ -1469,6 +1531,15 @@ def need(form: FormSpec, values: dict, lines: list[dict], free: tuple[str, ...] 
                 raise InputError(t("Zeile {}: {} fehlt", number, spec.label))
 
 
+def in_force(values: dict, lines: list[dict]) -> None:
+    """Refuse a tax rate that Zoho has put by. What is copied or filled in from the last document may still name it."""
+    for number, row in enumerate((values, *lines)):
+        tax = row.get("tax")
+        if isinstance(tax, Choice) and not tax_active(tax.data):
+            text = t("Der Steuersatz {} ist in Zoho nicht mehr aktiv, F4 zeigt die anderen", tax.label)
+            raise InputError(t("Zeile {}: {}", number, text) if number else text)
+
+
 def _num(value: Decimal) -> int | float:
     """A JSON number. Amounts of money stay exact in a float up to 15 digits."""
     if len(value.normalize().as_tuple().digits) > 15:
@@ -1677,6 +1748,7 @@ class _Draft:
     taken: Taken | None = None
     then: Callable[[dict], Plan] | None = None
     beside: Callable[[], str] | None = None
+    trace: Trace | None = None
 
 
 def status_in(*good: str, kind: str = "status") -> Callable[[object], str]:
@@ -3518,6 +3590,98 @@ def _account(form: FormSpec, values: dict, lines: list[dict], masters: Masters, 
     )
 
 
+# what only Zoho itself shows of a tax rate; a change sends it back
+TAX_KEPT = (
+    "tax_factor",
+    "tax_specific_type",
+    "tax_authority_id",
+    "tax_authority_name",
+    "country_code",
+    "purchase_tax_expense_account_id",
+    "tds_payable_account_id",
+    "is_value_added",
+    "is_editable",
+)
+# everything that Zoho can move to the changed rate
+TAX_MOVED = (
+    "update_draft_invoice",
+    "update_draft_so",
+    "update_recurring_invoice",
+    "update_recurring_bills",
+    "update_recurring_expense",
+    "update_project",
+    "update_subscription",
+)
+
+
+def tax_label(tax: dict) -> str:
+    facts = (f"{show_percent(tax.get('tax_percentage'))} %", show(tax.get("status"), "status"))
+    return f"{tax.get('tax_name')} ({', '.join(filter(None, facts))})"
+
+
+def _rate_of(percent: Decimal) -> Callable[[object], str]:
+    """For the read-back: exactly this rate. Half a cent too much on every hundred would go unnoticed for long."""
+
+    def same(found) -> str:
+        if to_decimal(found) == percent:
+            return ""
+        return t("{} erwartet, {} gefunden", show_percent(percent), show_percent(found) or t("leer"))
+
+    return same
+
+
+def _tax(form: FormSpec, values: dict, lines: list[dict], masters: Masters, old: dict | None) -> _Draft:
+    name, percent, kind = " ".join(values["tax_name"].split()), values["tax_percentage"], values["tax_type"]
+    not_negative(form.fields, values)
+    if percent > 100:
+        raise InputError(t("Ein Steuersatz über 100 % ist sicher ein Tippfehler: {}", show_percent(percent)))
+    body = {**_keep(old, *TAX_KEPT), "tax_name": name, "tax_percentage": _num(percent), "tax_type": kind}
+    expect = {"tax_name": name, "tax_percentage": _rate_of(percent), "tax_type": _told(kind)}
+    notes, trace = [], None
+    if old:
+        moves = values["moves"] == "yes"
+        body |= dict.fromkeys(TAX_MOVED, moves)
+        trace = _changed_tax(str(old["tax_id"]), expect)
+        if old.get("is_editable") is False:
+            notes.append(t("Zoho nennt diesen Steuersatz nicht änderbar und lehnt die Änderung wohl ab."))
+        notes += [
+            t("Zoho kann den bisherigen Steuersatz dabei stilllegen und dafür einen neuen anlegen."),
+            t("Umgestellt werden Entwürfe von Rechnungen und Aufträgen, Wiederkehrendes, Projekte und Abos.")
+            if moves
+            else t("Entwürfe, Wiederkehrendes und Projekte behalten den bisherigen Steuersatz."),
+            t("Ob sich gebuchte Belege und Artikel mit ändern, ist nicht dokumentiert. Bitte danach nachsehen."),
+        ]
+    search = Search("settings/taxes", "taxes", {}, lambda r: same_text(r.get("tax_name"), name), tax_label)
+    return _Draft(body, expect, [], search, tuple(notes), trace=trace)
+
+
+def _changed_tax(number: str, wanted: dict) -> Trace:
+    """Zoho changes a tax rate in its place, or puts it by and makes a new one of it. The list says which."""
+    known: set[str] = set()
+
+    def rates(client: ZohoClient) -> dict[str, dict]:
+        return {str(row.get("tax_id")): row for row in client.pages("settings/taxes", "taxes")}
+
+    def ready(client: ZohoClient) -> str:
+        known.update(rates(client))
+        return ""
+
+    def look(client: ZohoClient) -> Traced:
+        mine = {key: row for key, row in rates(client).items() if key == number or key not in known}
+        was = mine.get(number)
+        fits = [key for key, row in mine.items() if tax_active(row) and not differences(wanted, row)]
+        if number in fits:
+            return Traced(True, t("Steuersatz ist geändert"), number)
+        if fits:
+            state = show(was.get("status"), "status") if was else t("nicht mehr in der Liste")
+            text = t("Zoho hat dafür einen neuen Steuersatz angelegt, der bisherige ist {}", state)
+            return Traced(True, text, fits[0])
+        there = ", ".join(map(tax_label, mine.values())) or t("nichts")
+        return Traced(False, t("Der geänderte Steuersatz steht nicht in Zoho, dort steht: {}", there))
+
+    return Trace(ready, look)
+
+
 WORKED = ("total_hours", "billed_hours", "un_billed_hours", "non_billable_hours", "log_time")
 
 
@@ -3829,6 +3993,8 @@ BUILDERS: dict[str, Callable[..., _Draft]] = {
     "account": _account,
     "project": project_draft,
     "project_head": project_draft,
+    "tax": _tax,
+    "tax_change": _tax,
 }
 
 
@@ -3855,6 +4021,8 @@ def build(
                 line.pop(spec.key, None)
     # an expense that is in no report yet may stay there
     need(form, values, lines, ("report",) if old and not old.get("report_id") else ())
+    if not old:
+        in_force(values, lines)
     receipt = _receipt(module, values["receipt"], company) if values.get("receipt") else None
     draft = BUILDERS[form.key](form, values, lines, masters, old)
     preview = preview_of(form, {k: v for k, v in values.items() if k != "receipt"}, draft.extra)
@@ -3881,7 +4049,7 @@ def build(
         )
     record_id = str(old[module.id_field])
     was, was_lines = load(form, old, masters)
-    changed = what_changed(form, was, values, ("receipt",))
+    changed = what_changed(form, was, values, ("receipt", "moves"))
     if receipt and not changed and lines == was_lines:
         return receipt.plan(old)
     return Plan(
@@ -3903,6 +4071,7 @@ def build(
         receipt=receipt,
         entries=entries,
         beside=draft.beside,
+        trace=draft.trace,
     )
 
 
@@ -3952,6 +4121,9 @@ def delete_plan(module: Module, record: dict, company: Company) -> Plan:
     if module.key == "chartofaccounts":
         notes.append(t("Ist auf dem Konto schon gebucht, lehnt Zoho das Löschen ab. Dann hilft Stilllegen."))
         notes += _zohos_own(record)
+    if module.key == "taxes":
+        single(record)
+        notes.append(t("Steht der Steuersatz schon auf einem Beleg, lehnt Zoho das Löschen ab."))
     if module.key == "projects":
         if has_hours(record):
             raise InputError(
