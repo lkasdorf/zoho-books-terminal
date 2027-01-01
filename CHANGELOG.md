@@ -8,12 +8,15 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Added
 
+- Chart of accounts (4.2): accounts can be entered, edited, copied and deleted, and F9 makes them inactive or activates them again. The preview says what Zoho does not allow for accounts with transactions and for those it has created itself.
+- Currencies (4.5): the view of a currency lists its exchange rates. F6 enters a new one, F9 changes or deletes one. The preview warns if a rate is more than 10 % off the one before it.
 - Settings (8.8): the word that confirms bookings can be chosen for each company, for example `GO`. Without a choice it is the short word of the company, as before. `DELETE`, `DUPLICATE` and `SEND` are still added, and `zoho-terminal release` still asks for the short word. If you choose a word of your own, the preview names the company in front of it.
 - The header of the main menu shows the version of the program and the Zoho user the login belongs to, as far as the window has room.
 - A website in English and German: <https://lkasdorf.github.io/zoho-books-terminal/>. It is built from `site/` with every change to `main`.
 
 ### Changed
 
+- The list and the view of the chart of accounts show the type of an account in words instead of Zoho's own names such as `other_current_asset`.
 - The guided setup asks for the short word of a company and for the word that confirms bookings separately. Enter takes the short word for both.
 
 ## [0.12.0] - 2027-01-01

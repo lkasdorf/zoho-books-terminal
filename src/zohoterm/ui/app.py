@@ -41,6 +41,7 @@ from .help import HELP
 from .hours import bill_hours
 from .lists import SORT, ListScreen, RecordScreen, SearchScreen, Sortable, export
 from .logo import Logo
+from .rates import enter_rate
 from .settings import SettingsScreen
 from .statement import TASKS, choose_account
 from .week import WeekScreen
@@ -391,7 +392,9 @@ class MenuScreen(Desk, BaseScreen):
         kind, _, name = entry.what.partition(":")
         if kind == "list":
             module = LISTS[name]
-            if new and not module.form:
+            if new and name == "currencies":  # they come from Zoho, what is entered here is their rate
+                enter_rate(self)
+            elif new and not module.form:
                 self.say(t("{} lassen sich hier nicht erfassen", module.title), "error")
             elif new:
                 self.app.push_screen(form_screen(module.form))

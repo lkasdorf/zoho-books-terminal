@@ -46,6 +46,10 @@ It copies what is known about the real one:
   stand in a list below it, as the tasks do as well, and only that of the people names rates and budgets
 - a project needs a name, a customer, a way of billing and somebody who works on it
 - what Zoho would put on a bill for an order stands below bills/editpage, and the bill names the order and its lines
+- the record of a single account comes without "chart_of_account" around it, a changed or a new one with it; accounts
+  have no status but is_active, and one that is booked on can neither be deleted nor become another kind
+- the record of a single currency lacks its rate and the day of it; the rates stand in a list below it, a new one is
+  answered without its number, and a changed or deleted one with a message only
 What Zoho does with a credit that is already set off when it is deleted or voided is a guess, and so are
 the choice of bookings it suggests for a line and what it says when they do not add up. The same goes for a
 booking that has a line behind it and is changed: here the line stays with it. That a credit with a refund
@@ -70,6 +74,9 @@ For orders to vendors it is a guess that a mail opens a draft and how that mail 
 says "partially_billed", offers only the rest and can still be billed, that a draft cannot, that no more can be billed
 than was ordered, that an order is open again once its bill is gone, and that one with a bill cannot be deleted.
 The same goes for the list of items: that it names what an item costs and the account for that is not documented.
+For accounts it is a guess that a name and a code are taken only once, that one with accounts below it cannot be
+deleted, and what Zoho says when it refuses. For rates it is a guess that a day takes only one of them, that the
+base currency takes none, and that the list of currencies names the newest one that is not in the future.
 Faults can be switched on for the tests, see Fault.
 """
 
@@ -143,6 +150,9 @@ NUMBERS = {
     "write_off": "invoice_id",  # a guess, as Zoho does not document how the ledger shows it
 }
 BANKS = ("bank", "cash", "credit_card")
+EARNED, SPENT = ("income", "other_income"), ("expense", "cost_of_goods_sold", "other_expense")
+OWNED = (*BANKS, "accounts_receivable", "other_current_asset", "fixed_asset", "other_asset")
+OWED = ("accounts_payable", "other_current_liability", "long_term_liability")
 # where the records behind the movements of a bank account are
 BEHIND = {
     "expense": "expenses",
@@ -307,6 +317,7 @@ class Books:
         self.today = today
         self.next_id = 5000
         self.next_entry = 0  # what a payment has given to one bill or invoice
+        self.next_rate = 0
         self.clock = 0
         self.files: dict[tuple[str, str], list[tuple[str, bytes]]] = {}
         self.mails: list[dict] = []
@@ -351,6 +362,10 @@ class Books:
                         self.files[(path, record[ids[(product, path)]])] = [
                             (d["file_name"], PDF) for d in record["documents"]
                         ]
+        self.rates: dict[str, list[dict]] = {}  # by currency
+        for currency in self.table("books", "settings/currencies").values():
+            for row in data.exchange_rates(today, currency):
+                self.exchange_rate(currency, row)
         self.lines: dict[str, dict] = {}  # what the banks report
         self.booked: dict[tuple[str, str], str] = {}  # account and movement to the line behind it
         self.statements: list[dict] = []  # as they were imported, the last one at the end
@@ -766,6 +781,9 @@ class Books:
             raise Refusal(400, 2006, "Items which are a part of other transactions cannot be deleted.")
         if path == "projects" and self.worked("project_id", record_id):
             raise Refusal(400, 15004, "Time entries are recorded for this project. It cannot be deleted.")
+        if path == "chartofaccounts":
+            if record["is_system_account"] or self.is_booked_on(record_id) or self._accounts_below(record_id):
+                raise Refusal(400, 11004, "Accounts associated in any transaction/products could not be deleted.")
         if path == "expensereports":
             if record["status"] not in ("draft", "rejected"):
                 raise Refusal(400, 3011, f"This report is {record['status']}. It cannot be deleted.")
@@ -797,6 +815,11 @@ class Books:
         record = self.record("books", path, record_id)
         if path in OFFSETS and action == "void":
             self._must_be_whole(path, record)
+        if path == "chartofaccounts":
+            if record["is_system_account"]:
+                raise Refusal(400, 11010, "Default accounts cannot be marked as inactive.")
+            record.update(is_active=action == "active", last_modified_time=self._stamp())
+            return
         if path in RECURRING:
             if record["status"] != {"stop": "active", "resume": "stopped"}[action]:
                 raise Refusal(400, 1003, f"This one is {record['status']}.")
@@ -1240,10 +1263,11 @@ class Books:
             HOURS: self._hours,
             "items": self._item,
             "projects": self._project,
+            "chartofaccounts": self._account,
         }.get(path)
         if maker is None:
             raise Refusal(400, 5, "Invalid URL Passed")
-        if path in (HOURS, "items", "projects"):
+        if path in (HOURS, "items", "projects", "chartofaccounts"):
             return maker(body, old)
         currency = body.get("currency_id") or f"C-{self.base}"
         self._known("settings/currencies", currency, "Currency")
@@ -1731,6 +1755,80 @@ class Books:
             "attribute_option_name1": "",
             "has_variant": False,
         }
+
+    def _account(self, body: dict, old: dict | None) -> dict:
+        self._must(body, "account_name", "account_type")
+        self._short(body, account_code=50)
+        kind, old = body["account_type"], old or {}
+        if kind not in (*OWNED, *OWED, "equity", *EARNED, *SPENT):
+            raise Refusal(400, 4, "Invalid value passed for account_type")
+        for key in ("account_name", "account_code"):
+            self._only("chartofaccounts", key, body.get(key), old or None)
+        number = old.get("account_id", "")
+        if old and kind != old["account_type"] and (old["is_system_account"] or self.is_booked_on(number)):
+            raise Refusal(400, 11003, "The type of an account with transactions cannot be changed.")
+        parent, currency = body.get("parent_account_id") or "", body.get("currency_id") or f"C-{self.base}"
+        self._known("chartofaccounts", parent, "Account")
+        self._known("settings/currencies", currency, "Currency")
+        if parent and (kind in ("bank", "credit_card") or parent == number):
+            raise Refusal(400, 4, "Invalid value passed for parent_account_id")
+        return {
+            "account_name": body["account_name"],
+            "account_type": kind,
+            "account_code": body.get("account_code") or "",
+            "description": body.get("description") or "",
+            "currency_id": currency,
+            "currency_code": self._name("settings/currencies", currency, "currency_code"),
+            "parent_account_id": parent,
+            "is_active": old.get("is_active", True),
+            "is_system_account": old.get("is_system_account", False),
+            "can_show_in_ze": bool(body.get("can_show_in_ze")),
+        }
+
+    def is_booked_on(self, account_id: str) -> bool:
+        """Whether anything was booked on this account or is sold or bought on it."""
+        items = self.table("books", "items").values()
+        return any(p["account_id"] == account_id for p in self.postings()) or any(
+            account_id in (item.get("account_id"), item.get("purchase_account_id")) for item in items
+        )
+
+    def _accounts_below(self, account_id: str) -> bool:
+        return any(a.get("parent_account_id") == account_id for a in self.table("books", "chartofaccounts").values())
+
+    def exchange_rate(self, currency: dict, body: dict, old: dict | None = None) -> dict:
+        """A new rate of a currency, or one that is changed."""
+        self._must(body, "effective_date", "rate")
+        rows = self.rates.setdefault(currency["currency_id"], [])
+        if currency["is_base_currency"]:
+            raise Refusal(400, 4, "Exchange rates cannot be added to the base currency.")
+        if not re.fullmatch(r"\d{4}-\d\d-\d\d", str(body["effective_date"])):
+            raise Refusal(400, 4, "Invalid value passed for effective_date")
+        if _num(body["rate"]) <= 0:
+            raise Refusal(400, 4, "Invalid value passed for rate")
+        if any(row is not old and row["effective_date"] == body["effective_date"] for row in rows):
+            raise Refusal(400, 1001, "An exchange rate already exists for this date.")
+        self.next_rate += 1
+        made = {
+            "exchange_rate_id": (old or {}).get("exchange_rate_id") or f"R{self.next_rate}",
+            "currency_id": currency["currency_id"],
+            "currency_code": currency["currency_code"],
+            "effective_date": body["effective_date"],
+            "rate": _num(body["rate"]),
+        }
+        if old:
+            rows.remove(old)
+        rows.append(made)
+        self._rate_of_today(currency)
+        return made
+
+    def drop_rate(self, currency: dict, rate: dict) -> None:
+        self.rates[currency["currency_id"]].remove(rate)
+        self._rate_of_today(currency)
+
+    def _rate_of_today(self, currency: dict) -> None:
+        known = [r for r in self.rates[currency["currency_id"]] if r["effective_date"] <= self.today.isoformat()]
+        last = max(known, key=lambda r: r["effective_date"], default={"rate": 1.0, "effective_date": ""})
+        currency.update(exchange_rate=last["rate"], effective_date=last["effective_date"])
 
     def people(self, project: dict) -> list[dict]:
         """Who works on a project, with their rates and hours."""
@@ -2317,8 +2415,8 @@ class Books:
         if name == "profitandloss":
             sums = self._balances(start, end)
             income, cost = (
-                self._section("Erlöse", sums, ("income",), -1),
-                self._section("Aufwand", sums, ("expense",), 1),
+                self._section("Erlöse", sums, EARNED, -1),
+                self._section("Aufwand", sums, SPENT, 1),
             )
             total = round(income["total"] - cost["total"], 2)
             return {
@@ -2329,9 +2427,11 @@ class Books:
             }
         sums = self._balances("", end)
         if name == "balancesheet":
-            result = {"name": "Laufendes Ergebnis", "total": round(-sum(v for k, v in sums.items() if k[1] in "24"), 2)}
-            assets = self._section("Vermögen", sums, (*money, "accounts_receivable", "fixed_asset"), 1)
-            debts = self._section("Schulden", sums, ("accounts_payable", "other_current_liability"), -1)
+            kinds = {k: a["account_type"] for k, a in self.table("books", "chartofaccounts").items()}
+            left = -sum(v for k, v in sums.items() if kinds[k] in (*EARNED, *SPENT))
+            result = {"name": "Laufendes Ergebnis", "total": round(left, 2)}
+            assets = self._section("Vermögen", sums, OWNED, 1)
+            debts = self._section("Schulden", sums, OWED, -1)
             equity = self._section("Eigenkapital", sums, ("equity",), -1, [result])
             return {
                 "balance_sheet": [
@@ -2652,6 +2752,8 @@ class _Handler(BaseHTTPRequestHandler):
         if self.command == "GET" and not action:
             if params.get("accept") == "pdf":
                 return 200, PDF, f"{record.get(module.name_field)}.pdf"
+            if module.path == "chartofaccounts":
+                return 200, {**ok, **self._detail(books, module, record)}, ""
             return 200, {**ok, module.wrapper: self._detail(books, module, record)}, ""
         if self.command == "PUT" and not action:
             self._own_number(module, params, body or {}, record)
@@ -2692,6 +2794,8 @@ class _Handler(BaseHTTPRequestHandler):
                 return 200, {**ok, "data": [books.credit_draft(record)]}, ""
             books.send_credit(record, body or {})
             return 200, {**ok, "message": "Your credit note has been sent."}, ""
+        if module.path == "settings/currencies" and action.split("/")[0] == "exchangerates":
+            return self._rates(books, record, action.partition("/")[2], params, body or {}, ok)
         if module.path == "projects" and action.split("/")[0] in ("tasks", "users"):
             return self._below_project(books, record, action.split("/"), params, body or {}, ok)
         if module.path in OFFSETS and action.split("/")[0] == OFFSETS[module.path].doc + "s":
@@ -2855,6 +2959,27 @@ class _Handler(BaseHTTPRequestHandler):
             return 200, {**ok, "message": "The project task has been deleted successfully."}, ""
         return 200, {**ok, "task": shown(task)}, ""
 
+    def _rates(self, books: Books, currency: dict, rate_id: str, params: dict, body: dict, ok: dict) -> tuple:
+        """The exchange rates below a currency."""
+        rows = books.rates.get(currency["currency_id"]) or []
+        if not rate_id and self.command == "GET":
+            rows = [r for r in rows if r["effective_date"] >= params.get("from_date", "")]
+            rows = sorted(rows, key=lambda r: r["effective_date"], reverse=params.get("sort_order") == "D")
+            return 200, {**ok, **self._page(rows, "exchange_rates", params)}, ""
+        if not rate_id and self.command == "POST":
+            books.exchange_rate(currency, body)
+            return 201, {**ok, "message": "The exchange rate has been added.", "exchange_rate": 1}, ""
+        rate = next((r for r in rows if r["exchange_rate_id"] == rate_id), None)
+        if rate is None:
+            raise Refusal(404, 1002, "Resource does not exist.")
+        if self.command == "PUT":
+            books.exchange_rate(currency, body, rate)
+            return 200, {**ok, "message": "The exchange rate has been updated."}, ""
+        if self.command == "DELETE":
+            books.drop_rate(currency, rate)
+            return 200, {**ok, "message": "Exchange rate successfully deleted"}, ""
+        raise Refusal(405, 5, "Method not allowed")
+
     @staticmethod
     def _own_number(module, params: dict, body: dict, old: dict | None) -> None:
         """Zoho counts some documents by itself here, so a number of one's own has to be announced."""
@@ -2934,6 +3059,13 @@ class _Handler(BaseHTTPRequestHandler):
             return _spelled(named, record["line_items"][0]) if module.path == "recurringexpenses" else named
         if module.path == "items":
             return {k: v for k, v in record.items() if k not in ("last_modified_time", "documents")}
+        if module.path == "settings/currencies":
+            return {k: v for k, v in record.items() if k not in ("exchange_rate", "effective_date")}
+        if module.path == "chartofaccounts":
+            number = record["account_id"]
+            named = {k: v for k, v in record.items() if k != "documents"}
+            said = {"is_involved_in_transaction": books.is_booked_on(number)}
+            return {**named, **said, "closing_balance": books._balances("", "9").get(number, 0.0)}
         if module.path == "projects":
             named = {k: v for k, v in record.items() if k not in ("last_modified_time", "documents")}
             tasks = [{**row, **books.worked("task_id", row["task_id"])} for row in record.get("tasks") or []]
@@ -3014,6 +3146,9 @@ class _Handler(BaseHTTPRequestHandler):
                 rows = [{k: v for k, v in r.items() if k != name} for r in rows]
         if module.path == "contacts":
             rows = [self._detail(books, module, r) for r in rows]
+        if module.path == "chartofaccounts":
+            names = {r["account_id"]: r["account_name"] for r in rows}
+            rows = [{**r, "parent_account_name": names.get(r.get("parent_account_id"), "")} for r in rows]
         for key in ("contact_type", "vendor_id", "customer_id", "report_id", "status"):
             if params.get(key) and (module.path, key) != ("vendorcredits", "vendor_id"):
                 rows = [r for r in rows if str(r.get(key)) == params[key]]
