@@ -976,7 +976,7 @@ class Books:
     def open_lines(self, order: dict, path: str = "purchaseorders", but: str = "") -> list[tuple[dict, float]]:
         """The lines of an order, each with what no bill or invoice has taken of it. The one named `but` is left out.
 
-        A void one does: the real Zoho leaves the order to a vendor as billed. Of the other orders nobody knows.
+        A void one counts as well, for orders to vendors as for those from customers: so it is at the real Zoho.
         """
         taken: dict[str, float] = {}
         made = FOLLOWED[path]

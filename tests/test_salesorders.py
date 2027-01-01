@@ -476,10 +476,14 @@ def test_the_invoice_keeps_its_order_when_it_changes_and_frees_it_when_it_goes(w
     again = done(writer, made)
     assert again["salesorders"] == new["salesorders"] and order(writer, zoho)["status"] == "invoiced"
     void = next(a for a in INVOICES.actions if a.key == "void")
-    for away in (delete_plan(INVOICES, again, writer.company), status_plan(INVOICES, void, again, writer.company)):
-        assert "Diese Rechnung gehört zu einem Auftrag." in away.notes[-1]
-    assert book(writer, delete_plan(INVOICES, again, writer.company)).gone
-    assert order(writer, zoho)["status"] == "open"
+    away = status_plan(INVOICES, void, again, writer.company)
+    assert "auch nach dem Stornieren als abgerechnet" in away.notes[-1]
+    # a voided invoice still counts on the order, as at the real Zoho
+    again = done(writer, away)
+    assert order(writer, zoho)["status"] == "invoiced"
+    away = delete_plan(INVOICES, again, writer.company)
+    assert "danach wieder offen" in away.notes[-1]
+    assert book(writer, away).gone and order(writer, zoho)["status"] == "open"
 
 
 def test_a_copy_of_the_invoice_leaves_the_order_alone(writer, zoho):

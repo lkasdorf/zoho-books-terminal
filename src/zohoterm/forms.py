@@ -893,9 +893,10 @@ ORDER_NOTE = (
     "Diese Rechnung gehört zu einer Bestellung. Zoho führt die Bestellung wieder als offen, sobald keine Rechnung dazu "
     "mehr da ist."
 )
-SOLD_NOTE = (
-    "Diese Rechnung gehört zu einem Auftrag. Ob Zoho ihn danach wieder als offen führt, ist nicht dokumentiert. "
-    "Bitte in der Liste der Aufträge nachsehen."
+SOLD_NOTE = "Diese Rechnung gehört zu einem Auftrag. Ihre Mengen sind dort danach wieder offen."
+VOID_SOLD_NOTE = (
+    "Diese Rechnung gehört zu einem Auftrag. Zoho zählt ihre Mengen dort auch nach dem Stornieren als abgerechnet, "
+    "frei werden sie erst mit dem Löschen der Rechnung."
 )
 CREDIT_FORMS = {"invoices": "creditnote", "bills": "vendorcredit"}  # what takes back a document of this module
 PAYMENTS = {"vendorpayment": ("bill", "vendor"), "customerpayment": ("invoice", "customer")}  # settles what of whom
@@ -5139,7 +5140,7 @@ def status_plan(module: Module, action: StatusAction, record: dict, company: Com
     if wanted == "void" and _bills_hours(module, record):
         notes.append(t(VOID_HOURS_NOTE))
     if wanted == "void" and module.key == "invoices" and _comes_from_order(record):
-        notes.append(t(SOLD_NOTE))
+        notes.append(t(VOID_SOLD_NOTE))
     if wanted == "void" and module.key == "bills" and record.get("purchaseorder_ids"):
         notes.append(t(VOID_ORDER_NOTE))
     return Plan(

@@ -866,10 +866,13 @@ ENGLISH: dict[str, str] = {
     "Der Rest von Auftrag {} bleibt offen.": "The rest of sales order {} stays open.",
     "Die Positionen weichen von Auftrag {} über {} ab": "The lines differ from sales order {} for {}",
     "Nicht übernommen, weil vielleicht schon abgerechnet: {}": "Not taken over, as it may be invoiced already: {}",
-    "Diese Rechnung gehört zu einem Auftrag. Ob Zoho ihn danach wieder als offen führt, ist nicht dokumentiert. Bitte "
-    "in der Liste der Aufträge nachsehen.": (
-        "This invoice belongs to a sales order. Whether Zoho lists the order as open again afterwards is not "
-        "documented. Please look in the list of sales orders."
+    "Diese Rechnung gehört zu einem Auftrag. Ihre Mengen sind dort danach wieder offen.": (
+        "This invoice belongs to a sales order. Its quantities are open there again afterwards."
+    ),
+    "Diese Rechnung gehört zu einem Auftrag. Zoho zählt ihre Mengen dort auch nach dem Stornieren als abgerechnet, "
+    "frei werden sie erst mit dem Löschen der Rechnung.": (
+        "This invoice belongs to a sales order. Zoho keeps counting its quantities there as invoiced after voiding, "
+        "only deleting the invoice frees them."
     ),
     # orders to vendors and the bills for them
     "Bestellung {}": "Purchase order {}",
