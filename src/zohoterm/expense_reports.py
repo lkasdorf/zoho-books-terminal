@@ -61,6 +61,12 @@ REJECT = FormSpec(
     "ze_reports",
     (FormField("comments", "Grund", required=True, hint="steht am Bericht, für die Person, die ihn eingereicht hat"),),
 )
+CANCEL = FormSpec(  # Zoho insists on the reason, although its documentation shows a request without any
+    "cancel_reimbursement",
+    "Erstattung zurücknehmen",
+    "ze_reports",
+    (FormField("comments", "Grund", required=True, hint="Zoho verlangt ihn"),),
+)
 REIMBURSE = FormSpec(
     "reimburse_report",
     "Auslagen erstatten",
@@ -476,11 +482,15 @@ def _paid(day: date, amount: Decimal) -> Callable[[object], str]:
     return noted
 
 
-def cancel_plan(report: dict, company: Company) -> Plan:
-    """Take a recorded reimbursement back. The report is then approved again, as it was before."""
+def to_cancel(report: dict) -> None:
     if report.get("status") != "reimbursed":
         raise InputError(t("Der Bericht ist {}, nicht erstattet", show(report.get("status"), "status")))
 
+
+def cancel_plan(report: dict, values: dict, company: Company) -> Plan:
+    """Take a recorded reimbursement back. The report is then approved again, as it was before."""
+    to_cancel(report)
+    need(CANCEL, values, [])
     noted = _rows(report.get("reimbursements"))
 
     def none(found) -> str:
@@ -490,9 +500,13 @@ def cancel_plan(report: dict, company: Company) -> Plan:
         report,
         t("Expense-Bericht: Erstattung zurücknehmen"),
         "reimburse/cancel",
-        {},
+        {"comments": values["comments"]},
         company,
-        preview=(*_contents(report), *((t("Erstattet"), paid_text(row)) for row in noted)),
+        preview=(
+            *_contents(report),
+            *((t("Erstattet"), paid_text(row)) for row in noted),
+            *preview_of(CANCEL, values, []),
+        ),
         expect={"status": status_in("approved"), "reimbursements": none},
         notes=(
             t("Der Bericht ist danach wieder genehmigt und lässt sich neu erstatten."),

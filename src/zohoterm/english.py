@@ -1499,6 +1499,8 @@ ENGLISH: dict[str, str] = {
     "Expense-Bericht zurückweisen": "Reject expense report",
     "Grund": "Reason",
     "steht am Bericht, für die Person, die ihn eingereicht hat": "shown on the report, for its submitter",
+    "Zoho verlangt ihn": "Zoho insists on it",
+    "{}: Erstattung zurücknehmen": "{}: undo the reimbursement",
     "Von mir zu genehmigen": "Waiting for my approval",
     "Der Bericht ist {}. Das geht nur, solange er eingereicht ist": "The report is {}. This works only while it is "
     "submitted",

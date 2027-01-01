@@ -19,11 +19,13 @@ from textual.widgets import DataTable, Input, Label, Static
 from .. import clipboard
 from ..expense_reports import (
     ADD,
+    CANCEL,
     REIMBURSE,
     REJECT,
     SUBMIT,
     about,
     add_plan,
+    cancel_plan,
     in_period,
     mine,
     own,
@@ -960,6 +962,23 @@ class RejectScreen(FormScreen):
 
     def make_plan(self, values: dict, lines: list[dict]) -> Plan:
         return reject_plan(self.report, values, self.session.masters, self.session.company)
+
+
+class CancelScreen(FormScreen):
+    """Why a recorded reimbursement is taken back."""
+
+    def __init__(self, report: dict):
+        super().__init__(CANCEL)
+        self.report = report
+
+    def headline(self) -> str:
+        return t("{}: Erstattung zurücknehmen", show(self.report.get("report_name")))
+
+    def body(self) -> list:
+        return [about_report(self.report), *super().body()]
+
+    def make_plan(self, values: dict, lines: list[dict]) -> Plan:
+        return cancel_plan(self.report, values, self.session.company)
 
 
 class ReimburseScreen(FormScreen):
