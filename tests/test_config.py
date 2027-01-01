@@ -115,6 +115,38 @@ def test_a_logo_counts_from_the_file_and_locks_nothing(companies, tmp_path):
     assert Path(load_settings(save_settings(settings)).companies["muster"].logo) == logo
 
 
+def test_a_word_of_ones_own_is_kept_and_locks_nothing(companies, tmp_path):
+    save_settings(Settings({"muster": "schreiben"}, companies=companies))
+    path, muster, beispiel = config.save_word("GO", "muster"), companies["muster"], companies["beispiel"]
+    settings = load_settings()
+    assert (settings.word(muster), settings.word(beispiel)) == ("GO", "BEISPIEL") and settings.words == {"muster": "GO"}
+    assert settings.level("muster") == "schreiben" and settings.companies == companies
+    source = tmp_path / "firmen.toml"
+    source.write_text(path.read_text(encoding="utf-8").replace('muster = "GO"', 'beispiel = "JA"'), encoding="utf-8")
+    merged, locked = set_up(source)
+    assert merged.words == {"muster": "GO", "beispiel": "JA"} and locked == []
+    for usual in ("", "MUSTER"):
+        config.save_word("GO", "muster")
+        config.save_word(usual, "muster")
+        assert load_settings().words == {} and "bestaetigung" not in path.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    "text, message",
+    [
+        ('[bestaetigung]\nmuster = "go"', "bestaetigung.muster: 2 bis 20"),
+        ("[bestaetigung]\nmuster = 5", "bestaetigung.muster: 2 bis 20"),
+        ('[bestaetigung]\nmuster = "G O"', "bestaetigung.muster: 2 bis 20"),
+        ('[bestaetigung]\nmustre = "GO"', "bestaetigung: .*mustre"),
+    ],
+)
+def test_a_wrong_word_to_confirm_is_explained(companies, text, message):
+    path = config.settings_file()
+    path.write_text(path.read_text(encoding="utf-8") + text, encoding="utf-8")
+    with pytest.raises(ConfigError, match=message):
+        load_settings()
+
+
 def test_the_template_is_valid():
     template = Path(__file__).parent.parent / "firmen.beispiel.toml"
     settings, _ = set_up(template)

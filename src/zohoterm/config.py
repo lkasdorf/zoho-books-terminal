@@ -45,7 +45,7 @@ class ConfigError(RuntimeError):
 class Company:
     key: str
     name: str
-    word: str  # typed to confirm a booking
+    word: str  # typed to release the company, and to confirm a booking unless another word is chosen
     org_id: str
     currency: str
     vault: str  # Proton Pass vault and item, empty with a login of this computer
@@ -97,9 +97,20 @@ class Settings:
     view: str = ""  # empty: the same, then it is ROOMY
     receipt_dir: str = ""  # empty: the search for a receipt starts where the last one came from
     receipt_dirs: dict[str, str] = field(default_factory=dict)  # of single companies, before the one for all
+    words: dict[str, str] = field(default_factory=dict)  # chosen to confirm bookings, before the one of the company
 
     def level(self, company: str) -> str:
         return self.access.get(company, LOCKED)
+
+    def word(self, company: Company) -> str:
+        """What is typed to confirm a booking of this company."""
+        return self.words.get(company.key) or company.word
+
+    def set_word(self, word: str, company: str) -> None:
+        """An empty word takes the choice back, and so does the word of the company itself."""
+        known = self.companies.get(company)
+        chosen = {**self.words, company: "" if known and word == known.word else word}
+        self.words = {name: text for name, text in chosen.items() if text}
 
     def receipts(self, company: str) -> str:
         """The folder in which the search for a receipt starts, empty if nobody has chosen one."""
@@ -140,6 +151,10 @@ PLACE = {"tresor": "vault", "eintrag": "item"}  # only for Proton Pass
 RESERVED = ("freigabe", "einrichten", "release", "setup")
 
 
+def valid_word(word: str) -> bool:
+    return bool(re.fullmatch(r"[A-Z0-9]{2,20}", word))
+
+
 def _company(key: str, raw) -> Company:
     where = f"firmen.{key}"
     if not re.fullmatch(r"[a-z0-9_-]+", key) or key in RESERVED:
@@ -158,8 +173,8 @@ def _company(key: str, raw) -> Company:
         if not isinstance(value, str) or not value.strip() or not value.isprintable():
             raise ConfigError(t("{}.{} fehlt oder ist kein Text", where, german))
         found[name] = value.strip()
-    if not re.fullmatch(r"[A-Z0-9]{2,20}", found["word"]):
-        raise ConfigError(t("{}.kuerzel: 2 bis 20 Großbuchstaben oder Ziffern", where))
+    if not valid_word(found["word"]):
+        raise ConfigError(t("{}: 2 bis 20 Großbuchstaben oder Ziffern", f"{where}.kuerzel"))
     if not found["org_id"].isdigit():
         raise ConfigError(t("{}.organisation: nur Ziffern", where))
     if not re.fullmatch(r"[A-Z]{3}", found["currency"]):
@@ -192,17 +207,27 @@ def _read(path: Path) -> dict:
         raise ConfigError(t("Einstellungen nicht lesbar: {}: {}", path, exc)) from exc
 
 
+def _by_company(raw: dict, name: str, companies: dict[str, Company]) -> dict:
+    """A section with one entry for each company that has a choice of its own."""
+    found = raw.get(name) or {}
+    if not isinstance(found, dict):
+        raise ConfigError(t("{} ist kein Abschnitt", name))
+    if unknown := set(found) - set(companies):
+        raise ConfigError(t("{}: Diese Firma ist nicht eingerichtet: {}", name, ", ".join(sorted(unknown))))
+    return found
+
+
 def _parse(raw: dict) -> Settings:
     folders, token = raw.get("ordner") or {}, raw.get("token") or {}
     if (language := raw.get("sprache", "")) not in ("", *LANGUAGES):
         raise ConfigError(t("sprache: möglich sind {}", ", ".join(LANGUAGES)))
     if (view := raw.get("ansicht", "")) not in ("", *VIEWS):
         raise ConfigError(t("ansicht: möglich sind {}", ", ".join(VIEWS)))
-    companies, receipts = _companies(raw.get("firmen") or {}), raw.get("belegordner") or {}
-    if not isinstance(receipts, dict):
-        raise ConfigError(t("belegordner ist kein Abschnitt"))
-    if unknown := set(receipts) - set(companies):
-        raise ConfigError(t("belegordner: Diese Firma ist nicht eingerichtet: {}", ", ".join(sorted(unknown))))
+    companies = _companies(raw.get("firmen") or {})
+    receipts, words = (_by_company(raw, name, companies) for name in ("belegordner", "bestaetigung"))
+    for key, word in words.items():
+        if word and not (isinstance(word, str) and valid_word(word)):
+            raise ConfigError(t("{}: 2 bis 20 Großbuchstaben oder Ziffern", f"bestaetigung.{key}"))
     return Settings(
         {},
         str(folders.get("export") or ""),
@@ -213,6 +238,7 @@ def _parse(raw: dict) -> Settings:
         view,
         str(folders.get("belege") or ""),
         {key: str(folder) for key, folder in receipts.items() if folder},
+        {key: word for key, word in words.items() if word},
     )
 
 
@@ -254,6 +280,7 @@ def set_up(source: Path) -> tuple[Settings, list[str]]:
     merged.view = new.view or old.view
     merged.receipt_dir = new.receipt_dir or old.receipt_dir
     merged.receipt_dirs = {**old.receipt_dirs, **new.receipt_dirs}
+    merged.words = {**old.words, **new.words}
     return merged, locked
 
 
@@ -301,8 +328,9 @@ def save_settings(settings: Settings, path: Path | None = None) -> Path:
         lines += ["", f"[firmen.{key}]", *(f"{name} = {quoted(value)}" for name, value in _raw(company).items())]
     lines += ["", "[ordner]", f"export = {quoted(settings.export_dir)}", f"protokoll = {quoted(settings.log_dir)}"]
     lines += [f"belege = {quoted(settings.receipt_dir)}"]
-    if own := [key for key in settings.companies if settings.receipt_dirs.get(key)]:
-        lines += ["", "[belegordner]", *(f"{key} = {quoted(settings.receipt_dirs[key])}" for key in own)]
+    for name, chosen in (("belegordner", settings.receipt_dirs), ("bestaetigung", settings.words)):
+        if own := [key for key in settings.companies if chosen.get(key)]:
+            lines += ["", f"[{name}]", *(f"{key} = {quoted(chosen[key])}" for key in own)]
     lines += ["", "[token]", f"cache = {quoted(settings.token_cache)}", ""]
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join(lines), encoding="utf-8")
@@ -328,4 +356,11 @@ def save_receipts(folder: str, company: str = "") -> Path:
     """The same for the folder of the receipts, of one company or for all."""
     settings = load_settings()
     settings.set_receipts(folder, company)
+    return save_settings(settings)
+
+
+def save_word(word: str, company: str) -> Path:
+    """The same for the word that confirms the bookings of a company."""
+    settings = load_settings()
+    settings.set_word(word, company)
     return save_settings(settings)

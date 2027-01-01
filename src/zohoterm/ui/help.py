@@ -22,7 +22,8 @@ HELP = {
   Buchstaben in Klammern gehen mit Strg, falls das Terminal eine F-Taste selbst braucht.
   F2 in der Firmenauswahl oder im Menü stellt die Sprache um, ebenso 8.6.
   F4 im Menü oder 8.7 wechselt die Ansicht des Menüs, wenn das Fenster groß genug ist.
-  8.8 zeigt die Einstellungen, auch den Ordner, in dem die Auswahl für Belege beginnt.
+  8.8 zeigt die Einstellungen, auch den Ordner, in dem die Auswahl für Belege beginnt, und das
+  Wort, das Buchungen bestätigt.
   8.3 zeigt das Buchungsprotokoll. Enter öffnet die Schritte einer Buchung, F10 (C) kopiert sie.
 
 [b]Codes vor den Zeilen[/b]
@@ -68,8 +69,8 @@ HELP = {
 [b]Buchen[/b]
   Das Programm startet im Lesemodus. 8.2 schaltet den Schreibmodus ein, wenn die Firma auf diesem
   Rechner zum Schreiben freigegeben ist. Vor jeder Buchung kommt eine Vorschau mit Suche nach
-  Dubletten. Gebucht wird erst, wenn das Firmenkürzel eingetippt ist. Danach liest das Programm
-  den Datensatz zurück und vergleicht ihn. Es sendet nie ein zweites Mal.
+  Dubletten. Gebucht wird erst, wenn das Kürzel der Firma oder dein Wort aus 8.8 eingetippt ist.
+  Danach liest das Programm den Datensatz zurück und vergleicht ihn. Es sendet nie ein zweites Mal.
   Steht als Ergebnis UNKLAR, zuerst in Zoho nachsehen und nicht noch einmal buchen.""",
     "en": """\
 [b]Menu[/b]
@@ -92,7 +93,8 @@ HELP = {
   Letters in brackets work with Ctrl, in case the terminal keeps an F key to itself.
   F2 on the company screen or in the menu changes the language, and so does 8.6.
   F4 in the menu or 8.7 switches the view of the menu if the window is large enough.
-  8.8 shows the settings, also the folder in which the list of files for receipts starts.
+  8.8 shows the settings, also the folder in which the list of files for receipts starts, and the
+  word that confirms bookings.
   8.3 shows the booking log. Enter opens the steps of a booking, F10 (C) copies them.
 
 [b]Codes in front of the rows[/b]
@@ -138,7 +140,7 @@ HELP = {
 [b]Booking[/b]
   The program starts in read mode. 8.2 turns on write mode if the company is released for writing
   on this computer. Every booking is shown in a preview first, with a search for duplicates.
-  Nothing is booked until the short name of the company is typed in. Then the program reads the
-  record back and compares it. It never sends a second time.
+  Nothing is booked until the short word of the company, or your own word from 8.8, is typed in.
+  Then the program reads the record back and compares it. It never sends a second time.
   If the result says UNCLEAR, look in Zoho first and do not book again.""",
 }

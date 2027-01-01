@@ -14,7 +14,7 @@ import pytest
 from textual.widgets import DataTable, Input, Label, OptionList, Static
 from textual.widgets._footer import FooterKey
 
-from test_ui import LISTS, Driver, cash
+from test_ui import LISTS, Driver, cash, fetched
 from test_writes import bill, book, record_of
 from zohoterm import __main__ as cli
 from zohoterm import (
@@ -410,14 +410,14 @@ async def test_the_actions_of_an_invoice_in_english(english):
 async def test_the_switch_is_kept(english, companies, zoho, way):
     ui = english
     assert "Change" in await cash(ui)  # the chart loads on its own, on a slow machine after the menu
-    asked = len(zoho.seen)
+    asked = fetched(zoho)
     assert "1 Sales" in str(ui.screen.query(".group").first(Static).content)
     await (ui.keys("f2") if way == "f2" else ui.go("8.6"))
     assert i18n.language() == "de" and load_settings().language == "de"
     assert "1 Verkauf" in str(ui.screen.query(".group").first(Static).content) and "Hauptmenü" in ui.top()
     assert "Zurück" not in str(ui.app.screen_stack) and "Veränderung" in ui.shown("#cash")
     assert "English" in [w.description for w in ui.screen.query(FooterKey).results(FooterKey)]
-    assert len(zoho.seen) == asked  # the chart is painted again, not fetched again
+    assert fetched(zoho) == asked  # the chart is painted again, not fetched again
     await ui.go("2.1")
     assert "Eingangsrechnungen" in ui.top() and "Lieferant" in [
         str(c.label) for c in ui.screen.query_one(DataTable).columns.values()

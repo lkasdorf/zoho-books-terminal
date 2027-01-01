@@ -250,6 +250,9 @@ def test_delete_keeps_the_record_in_the_log(writer):
     plan = delete_plan(MODULES["expenses"], record, writer.company)
     review = writer.gate.review(plan)
     assert review.word == "MUSTER LÖSCHEN"
+    writer.settings.set_word("GO", "muster")
+    assert writer.gate.review(plan).word == "GO LÖSCHEN"
+    writer.settings.set_word("", "muster")
     with pytest.raises(GateError):
         writer.gate.execute(plan, review, "MUSTER")
     outcome = writer.gate.execute(plan, review, "muster loeschen")

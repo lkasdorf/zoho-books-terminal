@@ -46,7 +46,9 @@ Der Befehl führt durch alle Schritte und sagt jeweils, was einzugeben ist:
 1. **Region:** die Endung der Adresse, unter der Zoho Books im Browser läuft, zum Beispiel `zoho.eu`.
 2. **API-Zugang anlegen:** in der [API Console von Zoho](https://api-console.zoho.com) einen „Self Client“ erstellen. Unter „Client Secret“ stehen Client ID und Client Secret, beides kommt ins Terminal.
 3. **Code erzeugen:** im selben Self Client unter „Generate Code“ den Scope einfügen, den das Programm nennt, und den Code ins Terminal kopieren. Der Scope lautet `ZohoBooks.fullaccess.all`, mit Zoho Expense zusätzlich `ZohoExpense.fullaccess.ALL`. Der Code gilt nur wenige Minuten.
-4. **Firma wählen:** Name, Organisationsnummer und Währung holt das Programm selbst. Das Kürzel, zum Beispiel `MUSTER`, wird später zum Bestätigen jeder Buchung eingetippt.
+4. **Firma wählen:** Name, Organisationsnummer und Währung holt das Programm selbst. Danach fragt es nach zwei Wörtern:
+   - **Kürzel:** steht für die Firma beim Start und bei der Freigabe. Das Programm schlägt das erste Wort des Firmennamens vor, zum Beispiel `MUSTER`.
+   - **Wort zum Bestätigen von Buchungen:** wird bei jeder Buchung eingetippt. Enter übernimmt das Kürzel, es kann aber auch ein anderes sein, zum Beispiel `GO`. Später lässt es sich in den Einstellungen (8.8) ändern.
 5. **Lesen freigeben:** das Kürzel einmal eintippen. Danach öffnet `zoho-terminal` die eigenen Bücher.
 
 Der Zugang landet im Passwortspeicher des Rechners: Anmeldeinformationsverwaltung unter Windows, Secret Service (GNOME-Schlüsselbund, KWallet) unter Linux. Gibt es keinen, etwa in WSL oder auf einem Server, fragt das Programm, ob es ihn unverschlüsselt in eine Datei legen darf, die nur der eigene Benutzer lesen kann. Verschickt wird er nur an Zoho.
@@ -151,8 +153,11 @@ Der Menüpunkt 8.8 zeigt die Einstellungen des Programms. Die Nummer oder Enter 
 | Ordner für Exporte | hier landen Exporte, gespeicherte Belege, PDF und Bilder aus der Zwischenablage |
 | Sprache | Englisch oder Deutsch, wie F2 im Hauptmenü |
 | Ansicht des Hauptmenüs | welche der beiden Ansichten ein großes Fenster zeigt, wie F4 im Hauptmenü |
+| Bestätigungswort | das Wort, das Buchungen bestätigt, eines je Firma, zum Beispiel `GO`. Ohne Wahl ist es das Kürzel der Firma |
 
-Bei einem Ordner öffnet Enter die Ordner der Liste, und F2 nimmt den geöffneten. Auch ein Pfad lässt sich eintippen oder einfügen. Entf nimmt die Wahl zurück: Belege beginnen dann wieder im zuletzt benutzten Ordner, Exporte gehen in die Downloads. Der Bildschirm nennt auch die Einstellungsdatei, den Ordner des Buchungsprotokolls und die Freigaben. Diese ändern sich nur in `config.toml` und mit `zoho-terminal freigabe`. In der Vorführung wird die Wahl eines Ordners nicht gespeichert.
+Bei einem Ordner öffnet Enter die Ordner der Liste, und F2 nimmt den geöffneten. Auch ein Pfad lässt sich eintippen oder einfügen. Entf nimmt die Wahl zurück: Belege beginnen dann wieder im zuletzt benutzten Ordner, Exporte gehen in die Downloads. Bei einem Wort gilt nach Entf oder mit einem leeren Feld wieder das Kürzel. Der Bildschirm nennt auch die Einstellungsdatei, den Ordner des Buchungsprotokolls und die Freigaben. Diese ändern sich nur in `config.toml` und mit `zoho-terminal freigabe`. In der Vorführung wird die Wahl eines Ordners oder Wortes nicht gespeichert.
+
+Das Kürzel schützt davor, in der falschen Firma zu buchen. Wählst du für mehrere Firmen dasselbe Wort, weist das Programm darauf hin, und die Vorschau nennt vor dem Wort die Firma. `LÖSCHEN`, `DOPPELT` und `SENDEN` kommen weiter zu deinem Wort dazu, und die Freigabe in der Konsole fragt weiter nach dem Kürzel.
 
 ## Was geht und was nicht
 
@@ -359,7 +364,7 @@ Unbeaufsichtigte Läufe sind nicht vorgesehen.
 
 1. Das Programm startet immer im Lesemodus. `8.2` schaltet den Schreibmodus ein, die Kopfzeile wird rot. Er endet mit dem Wechsel der Firma und mit dem Programm.
 2. Vor jeder Buchung kommt eine Vorschau. Dabei sucht das Programm in Zoho und im eigenen Protokoll nach Dubletten.
-3. Gebucht wird erst, wenn das Firmenkürzel eingetippt ist, zum Beispiel `MUSTER`. Jede Buchung braucht ihre eigene Bestätigung, nur die Zeiterfassung hat eine für alle Einträge ihrer Vorschau. Bei einer möglichen Dublette lautet das Wort `MUSTER DOPPELT`, beim Löschen `MUSTER LÖSCHEN`, bei einer Mail `MUSTER SENDEN`.
+3. Gebucht wird erst, wenn das Kürzel der Firma eingetippt ist, zum Beispiel `MUSTER`, oder das Wort, das du in den Einstellungen (8.8) gewählt hast. Jede Buchung braucht ihre eigene Bestätigung, nur die Zeiterfassung hat eine für alle Einträge ihrer Vorschau. Bei einer möglichen Dublette lautet das Wort `MUSTER DOPPELT`, beim Löschen `MUSTER LÖSCHEN`, bei einer Mail `MUSTER SENDEN`.
 4. Der Aufruf geht genau einmal hinaus und wird nie wiederholt.
 5. Danach liest das Programm den Datensatz zurück und nennt jede Abweichung.
 
@@ -369,7 +374,7 @@ Unbeaufsichtigte Läufe sind nicht vorgesehen.
 | abgelehnt | Zoho hat verneint oder es ging nichts hinaus, die Bücher sind unverändert |
 | **unklar** | gesendet, aber ohne lesbare Antwort. **Erst in Zoho nachsehen, nicht noch einmal buchen** |
 
-In Zoho erscheint jede Buchung unter dem Benutzer, dem der API-Zugang gehört. Wer am Rechner saß, steht nur im Protokoll dieses Programms.
+In Zoho erscheint jede Buchung unter dem Benutzer, dem der API-Zugang gehört. Die Kopfzeile des Hauptmenüs nennt ihn, neben der Version des Programms. Wer am Rechner saß, steht nur im Protokoll dieses Programms.
 
 `8.3` zeigt das Protokoll. Enter auf einer Buchung öffnet ihre Schritte: was gesendet wurde, den Datensatz davor und was Zoho geantwortet hat. F10 oder Strg+C kopiert sie in die Zwischenablage, oder nur den mit der Maus markierten Teil. Das Terminal muss das zulassen, das Windows-Terminal tut es.
 
@@ -377,12 +382,12 @@ In Zoho erscheint jede Buchung unter dem Benutzer, dem der API-Zugang gehört. W
 
 | Was | Windows | Linux |
 |---|---|---|
-| Firmen, Freigaben, Sprache, Ansicht und Ordner | `%APPDATA%\zoho-terminal\config.toml` | `~/.config/zoho-terminal/config.toml` |
+| Firmen, Freigaben, Sprache, Ansicht, Ordner und Bestätigungswörter | `%APPDATA%\zoho-terminal\config.toml` | `~/.config/zoho-terminal/config.toml` |
 | Zugang, nur ohne Passwortspeicher | `%APPDATA%\zoho-terminal\zugang.json` | `~/.config/zoho-terminal/zugang.json` |
 | Buchungsprotokoll | `%LOCALAPPDATA%\zoho-terminal\protokoll` | `~/.local/state/zoho-terminal/protokoll` |
 | Export, gespeicherte Belege, Bilder aus der Zwischenablage | `Downloads` | `~/Downloads` |
 
-Den Ordner für Exporte ändern die Einstellungen (8.8). In `config.toml` steht er als `export` unter `[ordner]`, neben `belege` für die Belege aller Firmen und `protokoll` für das Protokoll. Ordner für die Belege einzelner Firmen stehen unter `[belegordner]`. Das Protokoll enthält Buchungsdaten, aber nie Token oder Zugangsdaten.
+Den Ordner für Exporte ändern die Einstellungen (8.8). In `config.toml` steht er als `export` unter `[ordner]`, neben `belege` für die Belege aller Firmen und `protokoll` für das Protokoll. Ordner für die Belege einzelner Firmen stehen unter `[belegordner]`, Wörter zum Bestätigen von Buchungen unter `[bestaetigung]`. Das Protokoll enthält Buchungsdaten, aber nie Token oder Zugangsdaten.
 
 Das Zugriffstoken liegt in `%LOCALAPPDATA%\zoho-terminal\zoho_token.json` oder `~/.local/share/zoho-terminal/zoho_token.json`. Benutzen noch andere Programme denselben API-Zugang, können sie sich die Datei teilen (`[token]`, `cache`). So bleiben alle zusammen unter der Grenze von Zoho für Token-Anfragen.
 

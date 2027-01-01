@@ -13,7 +13,17 @@ from getpass import getpass
 
 import requests
 
-from .config import OWN, REGIONS, RESERVED, Company, Settings, add_companies, load_settings, save_settings
+from .config import (
+    OWN,
+    REGIONS,
+    RESERVED,
+    Company,
+    Settings,
+    add_companies,
+    load_settings,
+    save_settings,
+    valid_word,
+)
 from .i18n import t
 from .secrets import Credentials, keep_in_file, keep_in_store
 
@@ -156,11 +166,21 @@ def _word(org: dict, known: Settings, taken: set[str]) -> str:
     old = next((c for c in known.companies.values() if c.org_id == str(org["organization_id"])), None)
     offer = old.word if old and old.word not in taken else suggest(str(org.get("name") or ""), taken)
     while True:
-        word = input(t("Kürzel für {}, zum Bestätigen von Buchungen [{}]: ", org.get("name"), offer)).strip().upper()
+        word = input(t("Kürzel für {}, für Start und Freigabe [{}]: ", org.get("name"), offer)).strip().upper()
         word = word or offer
-        if re.fullmatch(r"[A-Z0-9]{2,20}", word) and word not in taken and word.lower() not in RESERVED:
+        if valid_word(word) and word not in taken and word.lower() not in RESERVED:
             return word
         print(t("2 bis 20 Buchstaben oder Ziffern, und kein Kürzel zweimal."))
+
+
+def _confirming(company: Company, known: Settings) -> str:
+    """What is typed to confirm a booking, the short word if nothing else is chosen."""
+    offer = known.word(company)
+    while True:
+        word = input(t("Wort zum Bestätigen von Buchungen [{}]: ", offer)).strip().upper() or offer
+        if valid_word(word):
+            return word
+        print(t("2 bis 20 Buchstaben oder Ziffern."))
 
 
 def _login(region: str, products: tuple[str, ...]) -> tuple[Credentials, list[dict]]:
@@ -217,7 +237,7 @@ def run() -> list[str]:
     numbers = {str(o["organization_id"]) for o in chosen}
     others = [c for c in known.companies.values() if c.org_id not in numbers]
     taken = {c.word for c in others} | {c.key.upper() for c in others}  # the word becomes the key
-    new = {}
+    new, words = {}, {}
     for org in chosen:
         word = _word(org, known, taken)
         taken.add(word)
@@ -226,7 +246,10 @@ def run() -> list[str]:
         )
         company = build(org, word, region, with_expense, known)
         new[company.key] = company
+        words[company.key] = _confirming(company, known)
     settings, _ = add_companies(known, new)  # checks all details before anything is written
+    for key, word in words.items():
+        settings.set_word(word, key)
     if not all(_keep(company, creds) for company in new.values()):
         print(t("Nichts eingerichtet."))
         return []

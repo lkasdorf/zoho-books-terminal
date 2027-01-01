@@ -83,7 +83,7 @@ def open_company(key: str, settings: Settings) -> Session:
     return Session(
         company,
         client,
-        Gate(client, BookingLog(settings.log_path), lambda: level),
+        Gate(client, BookingLog(settings.log_path), lambda: level, lambda: settings.word(company)),
         Masters(client),
         settings,
         level=level,
@@ -117,16 +117,16 @@ class DemoWorld:
     def open(self, key: str, level: str = WRITE) -> Session:
         from .demo.server import COMPANIES, CREDENTIALS
 
-        company, url = COMPANIES[key], self.server.url
+        company, url, settings = COMPANIES[key], self.server.url, self.settings
         tokens = TokenSource(CREDENTIALS[key], self.folder / "token.json", url)
         client = ZohoClient(company, tokens, url, pause=0)
-        self.settings.access[key] = level
+        settings.access[key] = level
         return Session(
             company,
             client,
-            Gate(client, BookingLog(self.settings.log_path), lambda: level),
+            Gate(client, BookingLog(settings.log_path), lambda: level, lambda: settings.word(company)),
             Masters(client),
-            self.settings,
+            settings,
             demo=True,
             level=level,
         )

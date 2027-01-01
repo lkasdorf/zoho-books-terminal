@@ -32,7 +32,7 @@ from ..values import InputError, parse_date, show_date
 from ..work import PARTS
 from ..writes import GateError
 from .bank import MatchScreen, choose_way
-from .base import BaseScreen, count, fill_table, key, width_of
+from .base import EXPECTED, BaseScreen, count, fill_table, key, width_of
 from .booking import form_screen
 from .cashchart import HEIGHT, WIDTH, CashChart
 from .desk import Desk, Layout, lay_out
@@ -189,6 +189,7 @@ class MenuScreen(Desk, BaseScreen):
 
     TITLE = "Hauptmenü"
     connected = False
+    user = ""  # whose login this is
     BINDINGS = [
         *key("f12", "back", "Firma", "escape"),
         *key("f2", "app.language", "English"),
@@ -225,6 +226,27 @@ class MenuScreen(Desk, BaseScreen):
         self.write_groups()
         self.query_one("#command").focus()
         self.connect()
+
+    def extras(self) -> tuple[str, str]:
+        return __version__, self.user
+
+    def ask_user(self) -> None:
+        """Whose login this is. It needs no answer: some logins may not read the users."""
+        masters = self.session.masters
+
+        def found(name: str) -> None:
+            self.user = name
+            self.refresh_top()
+
+        def run() -> None:
+            try:
+                name = masters.owner()
+            except EXPECTED:
+                return
+            if self.is_attached and self.app.is_running:  # the company may have been left meanwhile
+                self.app.call_from_thread(found, name)
+
+        self.run_worker(run, thread=True)
 
     def prompt(self) -> str:
         return t("Auswahl oder Suchwort ===>")
@@ -296,6 +318,8 @@ class MenuScreen(Desk, BaseScreen):
         def ready(_) -> None:
             self.connected, self.trouble = True, ""
             self.greet()
+            if not self.user:
+                self.ask_user()
             if self.chart.display:
                 self.chart.load()
             if self.layout_:
