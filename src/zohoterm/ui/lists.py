@@ -62,6 +62,7 @@ from ..mail import CREDIT_MAIL, MAIL, REMINDER, fetch_draft, no_reminder
 from ..masters import OPEN_REPORTS, Choice, expense_label, report_label
 from ..modules import GLOBAL_SEARCH, IN_USE, LISTS, MODULES, Column, Module, label_of, module_of, parts_of
 from ..months import Month, spoken
+from ..rates import with_rates
 from ..session import Listing, Query, load_next, load_page, load_record, load_rest
 from ..tables import Table, falls, from_list, from_records
 from ..taccounts import of_record
@@ -101,6 +102,7 @@ from .booking import (
 from .dialogs import MenuDialog, QueryDialog
 from .hours import bill_hours
 from .projects import add_task, change_people, change_task, delete_task
+from .rates import add_rate, change_rate, delete_rate
 
 SOON = 7  # days
 SUMMED = ("total", "amount", "balance", "total|amount", "in", "out")
@@ -120,8 +122,18 @@ CODES = {
     "V": "Verrechnen",
     "Z": "Zuordnen",
 }
-PROJECT_STEPS = {"task": add_task, "task2": change_task, "task4": delete_task, "people": change_people}
-ASSET_STEPS = {"sell": sell, "writeoff": write_off}
+STEPS = {  # of a project, a currency or an asset
+    "task": add_task,
+    "task2": change_task,
+    "task4": delete_task,
+    "people": change_people,
+    "rate": add_rate,
+    "rate2": change_rate,
+    "rate4": delete_rate,
+    "sell": sell,
+    "writeoff": write_off,
+}
+NEW_BELOW = {"projects": "Neue Aufgabe", "currencies": "Neuer Kurs"}  # what F6 adds to a record
 ACCOUNTS = {"vendors": "vendoraccount", "customers": "customeraccount"}
 
 
@@ -748,6 +760,8 @@ class RecordActions:
             out.append(("people", t("Mitarbeiter und Sätze")))
         if module.key == "fixedassets" and row.get("status") in IN_USE:
             out += [("sell", t("Verkaufen")), ("writeoff", t("Ausbuchen"))]
+        if module.key == "currencies" and not row.get("is_base_currency"):
+            out += [("rate", t("Neuer Kurs")), ("rate2", t("Kurs ändern")), ("rate4", t("Kurs löschen"))]
         out += [(a.key, a.title) for a in module.actions if a.fits(row)]
         if module.key in ("bills", "invoices") and unpaid(row):
             out.append(("pay", t("Zahlung erfassen")))
@@ -833,10 +847,8 @@ class RecordActions:
                 self.app.open_account(code, row, after)
             elif code == "line":
                 self.app.open_line(row, after, new=True)
-            elif code in PROJECT_STEPS:
-                PROJECT_STEPS[code](self, row, after)
-            elif code in ASSET_STEPS:
-                ASSET_STEPS[code](self, row, after)
+            elif code in STEPS:
+                STEPS[code](self, row, after)
             elif code == "hours":
                 bill_hours(self, after, **{module.id_field: str(row[module.id_field])})
             elif code in ("exclude", "restore", "release"):
@@ -1294,6 +1306,9 @@ class ListScreen(Sortable, RecordActions, BaseScreen):
         elif self.module.key == "banklines":
             if (row := self.current()) is not None and is_open(row):
                 self.app.open_line(row, self.after_one, new=True)
+        elif self.module.key == "currencies":
+            if (row := self.current()) is not None:
+                add_rate(self, row, self.after_one)
         elif self.module.form:
             self.app.push_screen(form_screen(self.module.form), self.after_one)
         else:
@@ -1423,6 +1438,15 @@ class RecordScreen(RecordActions, BaseScreen):
                     return record, t("Die Mitarbeiter ließen sich nicht laden: {}", exc)
             if module.key == "fixedassets":
                 return with_course(record, session.client)
+            if module.key == "currencies":
+                try:
+                    return with_rates(session.client, record), ""
+                except ApiError as exc:
+                    return record, t("Die Kurse ließen sich nicht laden: {}", exc)
+            if module.key == "chartofaccounts":  # only the list names it, and it may have changed since then
+                name = record.get("parent_account_name") or ""
+                above = session.masters.by_id("accounts", record.get("parent_account_id"), name)
+                return {**record, "parent_account_name": above.label if above else ""}, ""
             if not refunded(module, record) or (shown := REFUNDS[module.key].shown) in record:
                 return record, ""
             try:  # a credit note does not name them
@@ -1477,14 +1501,15 @@ class RecordScreen(RecordActions, BaseScreen):
             self.say(t("{} lassen sich hier nicht ändern", self.module.title), "warn")
 
     def check_action(self, action: str, parameters: tuple) -> bool | None:
-        return action != "new" or self.module.key in ("ze_reports", "projects")
+        return action != "new" or self.module.key in ("ze_reports", *NEW_BELOW)
 
     @property
     def active_bindings(self) -> dict:
         """F6 adds what this record is made of."""
         keys = super().active_bindings
-        if self.module.key == "projects" and "f6" in keys:
-            keys["f6"] = keys["f6"]._replace(binding=replace(keys["f6"].binding, description=t("Neue Aufgabe")))
+        if self.module.key in NEW_BELOW and "f6" in keys:
+            name = t(NEW_BELOW[self.module.key])
+            keys["f6"] = keys["f6"]._replace(binding=replace(keys["f6"].binding, description=name))
         return keys
 
     def action_new(self) -> None:
@@ -1492,6 +1517,8 @@ class RecordScreen(RecordActions, BaseScreen):
             self.say(t("Bitte warten, es läuft noch eine Abfrage"), "warn")
         elif self.module.key == "projects":
             add_task(self, self.row, self.after)
+        elif self.module.key == "currencies":
+            add_rate(self, self.row, self.after)
         else:
             self.enter_expense({**self.row, **self.record}, self.after)
 

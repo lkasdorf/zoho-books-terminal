@@ -17,7 +17,7 @@ from .bank import BOOKED, CENT, OPEN, ZERO, is_open, rows_with, signed
 from .config import Company
 from .i18n import t
 from .values import InputError, is_linked, show, show_amount, show_date, to_decimal
-from .writes import Plan, Target, Trace, Traced
+from .writes import Plan, Target, Trace, Traced, booked_record
 
 BACK = timedelta(days=400)  # how long a booking may have waited for the bank
 DAY = timedelta(days=1)
@@ -27,6 +27,7 @@ PAYMENTS = {
     "vendor_payment": ("vendorpayments", "vendorpayment", "bills", "bill_payment_id"),
 }
 DIRECT = ("accounts_payable", "accounts_receivable")
+ACCOUNT = Target("chartofaccounts/{id}", "chart_of_account", "account_id")
 
 
 def is_reconciled(row: dict) -> bool:
@@ -168,7 +169,7 @@ def numbers_of(client: ZohoClient, rows: list[dict]) -> list[str]:
 
     def direct(account_id: str) -> bool:
         if account_id not in kinds:
-            record = client.get(f"chartofaccounts/{account_id}").get("chart_of_account") or {}
+            record = booked_record(client.get(f"chartofaccounts/{account_id}"), ACCOUNT)
             kinds[account_id] = str(record.get("account_type") or "")
         return kinds[account_id] in ("", *DIRECT)
 

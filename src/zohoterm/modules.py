@@ -33,12 +33,17 @@ class StatusAction:
     title: str = Text()
     path: str               # behind {path}/{id}/
     result: dict            # what the read-back must show
-    when: tuple[str, ...]   # offered for these statuses
+    when: tuple             # offered for these statuses
     note: str = Text("")    # a warning in the preview
     never: str = ""         # not offered if this field of the record is true
 
+    @property
+    def says(self) -> str:
+        """The field that tells what a record is. Accounts have no status, only is_active."""
+        return next(iter(self.result))
+
     def fits(self, record: dict) -> bool:
-        return record.get("status") in self.when and not (self.never and record.get(self.never))
+        return record.get(self.says) in self.when and not (self.never and record.get(self.never))
 
 
 @dataclass(frozen=True)
@@ -415,19 +420,29 @@ MODULES: dict[str, Module] = {m.key: m for m in (
            order=("journal_date", "D"), form="journal", attachment="attachment", deletable=True),
     Module("chartofaccounts", "Kontenplan", "Konto", "chartofaccounts", "chartofaccounts", "chart_of_account", "account_id",
            "account_name",
-           (_c("account_code", "Code", 8), _c("account_name", "Konto", 42), _c("account_type", "Art", 24),
+           (_c("account_code", "Code", 8), _c("account_name", "Konto", 42), _c("account_type", "Art", 33, "account"),
             _c("parent_account_name", "Übergeordnet", 28), _c("currency_code", "Whg", 4), _c("is_active", "Aktiv", 6)),
+           head=(_c("account_name", "Name", 0), _c("account_code", "Code", 0), _c("account_type", "Art", 0, "account"),
+                 _c("parent_account_name", "Übergeordnet", 0), _c("currency_code", "Währung", 0), _c("is_active", "Aktiv", 0),
+                 _c("closing_balance", "Saldo", 0, "amount"), _c("is_involved_in_transaction", "Schon bebucht", 0),
+                 _c("is_system_account", "Konto von Zoho", 0), _c("description", "Beschreibung", 0)),
            filters=tuple((n, {"filter_by": f"AccountType.{v}"}) for n, v in (
                ("Alle", "All"), ("Aktiv", "Active"), ("Inaktiv", "Inactive"), ("Vermögen", "Asset"),
                ("Verbindlichkeiten", "Liability"), ("Eigenkapital", "Equity"), ("Ertrag", "Income"), ("Aufwand", "Expense"))),
-           sorts=(("account_name", "Name"), ("account_code", "Code"), ("account_type", "Art")), order=("account_name", "A")),
+           sorts=(("account_name", "Name"), ("account_code", "Code"), ("account_type", "Art")), order=("account_name", "A"),
+           form="account", deletable=True,
+           actions=(StatusAction("active", "Aktivieren", "active", {"is_active": True}, (False,)),
+                    StatusAction("inactive", "Stilllegen", "inactive", {"is_active": False}, (True,),
+                                 "Die Buchungen auf dem Konto bleiben. In den Masken steht es danach nicht mehr zur Auswahl."))),
     Module("taxes", "Steuersätze", "Steuersatz", "settings/taxes", "taxes", "tax", "tax_id", "tax_name",
            (_c("tax_name", "Name", 30), _c("tax_percentage", "Prozent", 10, "rate"), _c("tax_type", "Art", 16, "tax"),
             _c("status", "Status", 10, "status")), search="", form="tax", deletable=True),
     Module("currencies", "Währungen", "Währung", "settings/currencies", "currencies", "currency", "currency_id",
            "currency_code",
            (_c("currency_code", "Code", 6), _c("currency_name", "Name", 34), _c("exchange_rate", "Kurs", 16, "rate"),
-            _c("effective_date", "Gültig ab", 10, "date"), _c("is_base_currency", "Basis", 6)), search=""),
+            _c("effective_date", "Gültig ab", 10, "date"), _c("is_base_currency", "Basis", 6)),
+           sections=(Section("rates", "Kurse", (_c("effective_date", "Gültig ab", 12, "date"), _c("rate", "Kurs", 18, "rate"))),),
+           search=""),
     Module("fixedassets", "Anlagen", "Anlage", "fixedassets", "fixedassets", "fixed_asset", "fixed_asset_id", "asset_name",
            (_c("asset_number", "Nummer", 12), _c("asset_name", "Anlage", 34), _c("fixed_asset_type_name", "Art", 22),
             _c("asset_purchase_date", "Gekauft", 10, "date"), _c("status", "Status", 14, "status"),

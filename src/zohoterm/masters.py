@@ -36,7 +36,13 @@ SOURCE_TYPES = {
 # what the documentation allows for the depreciation of an asset, and where its sale can leave a gain or a loss
 COST_TYPES = ("expense", "other_expense")
 RESULT_TYPES = ("other_income", "income", "other_expense", "expense")
-SHORT_LISTS = ("source_accounts", "asset_accounts", "cost_accounts", "result_accounts")  # a help, Zoho decides
+SHORT_LISTS = (
+    "source_accounts",
+    "parent_accounts",
+    "asset_accounts",
+    "cost_accounts",
+    "result_accounts",
+)  # a help, Zoho decides
 
 # reports of Zoho Expense that are still, or again, in the hands of the person
 OPEN_REPORTS = ("draft", "recalled", "rejected")
@@ -119,6 +125,9 @@ class Masters:
         if kind == "source_accounts":
             rows, types = self.choices("sales_accounts"), SOURCE_TYPES.get((values or {}).get("kind"), ())
             return [c for c in rows if c.data.get("account_type") in types] or rows
+        if kind == "parent_accounts":
+            own = (values or {}).get("account_type")
+            return [c for c in self.choices("accounts") if c.data.get("account_type") == own]
         if kind == "bought_items":  # an item that does not say what it is for stays in
             return [c for c in self.choices("items") if c.data.get("item_type") != "sales"]
         with self._lock:

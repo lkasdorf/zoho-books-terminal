@@ -116,6 +116,11 @@ LABELS = {
     "tasks": "Aufgaben",
     "users": "Mitarbeiter im Projekt",
     "task_name": "Name",
+    "account_name": "Name",
+    "account_code": "Code",
+    "account_type": "Art",
+    "parent_account_id": "Übergeordnet",
+    "is_active": "Aktiv",
     "tax_name": "Name",
     "tax_percentage": "Prozent",
     "tax_type": "Art",
@@ -373,7 +378,8 @@ def booked_record(body: dict | None, target: Target) -> dict:
             node = node[0]
         if isinstance(node, dict):
             return node
-    return {}
+    # a single account is documented without the key around it
+    return body if body and target.id_field in body else {}
 
 
 class Gate:
