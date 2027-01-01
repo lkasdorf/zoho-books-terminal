@@ -45,7 +45,7 @@ from ..statements import (
 from ..tables import from_records
 from ..values import InputError, clean_path, parse_amount, parse_date, show_amount, show_date
 from ..writes import REFUSED, Outcome, Plan
-from .base import BaseScreen, Dialog, Jobs, count, key
+from .base import BaseScreen, DateInput, Dialog, Jobs, count, key
 from .booking import PreviewScreen
 from .dialogs import ChoiceDialog, FileDialog
 from .lists import SORT, Marking, Sortable, export
@@ -455,8 +455,9 @@ class BalanceDialog(Dialog):
             for name, text, value in rows:
                 with Horizontal(classes="row"):
                     yield Label(text, classes="label")
+                    field = Input if name == "closing" else DateInput
                     # the last reconciliation decides where this one begins
-                    yield Input(value, id=name, compact=True, disabled=name == "start" and bool(self.books.last))
+                    yield field(value, id=name, compact=True, disabled=name == "start" and bool(self.books.last))
             yield Static(id="worth")
             yield Static(classes="hint")
 

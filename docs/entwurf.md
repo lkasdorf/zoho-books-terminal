@@ -58,6 +58,8 @@ Der deutsche Text steht im Code und ist zugleich der Schlüssel für den englisc
 
 Übersetzt wird nur, was jemand liest. Anfragen an Zoho, die Einstellungsdatei sowie Schritte und Ergebnisse im Protokoll sind in beiden Sprachen gleich, damit alte Einträge lesbar bleiben und die Suche nach Dubletten sie findet. Beträge und Daten kommen immer aus `show_amount` und `show_date`. `tests/test_i18n.py` prüft, dass kein englischer Text fehlt und kein Bildschirm deutsche Reste zeigt.
 
+Die Buchstaben für Tage hängen an der Sprache. Im Englischen sind es die von QuickBooks, dort ist `h` das Monatsende, im Deutschen bleibt es heute. Im Code steht deshalb für heute `today`, nie ein Buchstabe, sonst begänne jede englische Maske mit dem Monatsende. `y` nimmt das Deutsche nicht an, denn dort hieß es gestern und im Englischen ist es der 1. Januar: Eine Meldung ist besser als ein falscher Tag. `+` und `-` wirken im Feld sofort (`DateInput` in `ui/base.py`). Ist das Vorzeichen das erste Zeichen im Feld und folgt eine Ziffer, war es der Anfang von `+7`, und gezählt wird ab heute.
+
 ## Schutz der Bücher
 
 1. **Freigabe je Rechner und Firma.** Voreinstellung `gesperrt`: ohne Freigabe wird weder der Zugang gelesen noch Zoho gefragt. Stufen `gesperrt`, `lesen`, `schreiben`, gesetzt mit `zoho-terminal freigabe`. `zoho-terminal einrichten` trägt Firmen ein und sperrt eine Firma wieder, wenn sich ihre Angaben ändern. Mit einer Datei gibt es nie eine frei. Die geführte Einrichtung fragt am Ende nach dem Lesen, auch dort zählt nur das eingetippte Kürzel.

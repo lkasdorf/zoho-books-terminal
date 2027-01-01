@@ -62,7 +62,7 @@ from ..modules import MODULES, Module
 from ..taccounts import of_lines
 from ..values import InputError, clean_path, show, show_amount, show_date, to_decimal
 from ..writes import BOOKED, REFUSED, Batch, Outcome, Plan, Review
-from .base import BaseScreen, Dialog, TAccounts, key
+from .base import BaseScreen, DateInput, Dialog, TAccounts, key
 from .dialogs import ChoiceDialog, FileDialog, LongTextDialog, ReceiptDialog
 
 LOOKUPS = {
@@ -101,7 +101,7 @@ def one_line(text: str) -> str:
     return BREAK.join(text.splitlines())
 
 
-class FieldInput(Input):
+class FieldInput(DateInput):
     """The input of one form field."""
 
     class Left(Message):
@@ -113,7 +113,7 @@ class FieldInput(Input):
         usual = {"date": t("TT.MM.JJJJ, h, +7, 2512"), "lookup": t("F4 Auswahl"), "choice": t("F4 Auswahl")}
         hint = spec.hint or (t("F4 für mehrere Zeilen") if spec.long else usual.get(spec.kind, ""))
         super().__init__(value, placeholder=hint, id=f"f-{spec.key}", compact=True, select_on_focus=True)
-        self.spec = spec
+        self.spec, self.dated = spec, spec.kind == "date"
 
     def on_focus(self) -> None:
         # one key press must not wipe out a text of several lines

@@ -28,7 +28,7 @@ from ..i18n import t
 from ..masters import Choice
 from ..times import clock
 from ..values import InputError, parse_date, show_amount, show_date
-from .base import Dialog, Jobs, count, key
+from .base import DateInput, Dialog, Jobs, count, key
 from .booking import FormScreen
 from .dialogs import ChoiceDialog
 
@@ -49,7 +49,7 @@ class HoursDialog(Dialog):
             for name, text, value in (("start", t("Von"), days[0]), ("end", t("Bis"), days[-1])):
                 with Horizontal(classes="row"):
                     yield Label(text, classes="label")
-                    yield Input(show_date(value), id=name, compact=True, placeholder=t("TT.MM.JJJJ, h, -30, 0106"))
+                    yield DateInput(show_date(value), id=name, compact=True, placeholder=t("TT.MM.JJJJ, h, -30, 0106"))
             with Horizontal(classes="row"):
                 yield Label(t("Zeilen"), classes="label")
                 yield Select(

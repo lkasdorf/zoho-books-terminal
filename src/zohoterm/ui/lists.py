@@ -327,7 +327,7 @@ class RecordActions:
             return
         values: dict = {"report": Choice(str(report["report_id"]), report_label(report), report)}
         first, last = (str(report.get(key) or "")[:10] for key in ("start_date", "end_date"))
-        if not first <= parse_date("h").isoformat() <= (last or "9999"):
+        if not first <= parse_date("today").isoformat() <= (last or "9999"):
             values["date"] = None  # today would be refused, and any other day only a guess
         self.app.push_screen(form_screen("ze_expense", values), after)
 

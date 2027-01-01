@@ -19,7 +19,6 @@ from .forms import (
     FormSpec,
     hold,
     in_hand,
-    month_end,
     need,
     outside,
     picked,
@@ -32,7 +31,7 @@ from .forms import (
 from .i18n import t
 from .masters import Choice, Masters, expense_label
 from .modules import MODULES
-from .values import InputError, show, show_amount, show_date, show_rate, to_decimal
+from .values import InputError, month_end, show, show_amount, show_date, show_rate, to_decimal
 from .writes import Plan, Search
 
 REPORTS = MODULES["ze_reports"]
@@ -72,7 +71,7 @@ REIMBURSE = FormSpec(
     "Auslagen erstatten",
     "ze_reports",
     (
-        FormField("date", "Datum", "date", True, default="h"),
+        FormField("date", "Datum", "date", True, default="today"),
         FormField("account", "Bezahlt über", "lookup", True, "money"),
         FormField("exchange_rate", "Kurs", "rate", True, hint="Basiswährung je Einheit", only=("foreign", True)),
         FormField("reference_number", "Referenz"),

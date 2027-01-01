@@ -13,7 +13,8 @@ from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Vertical
 from textual.screen import ModalScreen, Screen
-from textual.widgets import DataTable, Footer, Static
+from textual.widgets import DataTable, Footer, Input, Static
+from textual.widgets.input import Selection
 
 from .. import i18n
 from ..api import ApiError
@@ -25,7 +26,7 @@ from ..secrets import SecretsError
 from ..tables import Table
 from ..taccounts import Entry, draw
 from ..token import TokenError
-from ..values import NUMBERS, InputError, show_date
+from ..values import NUMBERS, InputError, next_day, show_date
 from ..writes import GateError
 
 EXPECTED = (
@@ -48,6 +49,32 @@ def key(name: str, action: str, text: str, other: str = "") -> list[Binding]:
     if other:
         out.append(Binding(other, action, text, show=False, priority=True))
     return out
+
+
+class DateInput(Input):
+    """An input for a day. As in QuickBooks, + and - move the day that stands there by one."""
+
+    dated = True
+    so_far = ""  # the characters typed since the cursor came here
+
+    def on_key(self, event) -> None:
+        typed = event.character or ""
+        if not self.dated or not typed:
+            return
+        before, self.so_far = self.so_far, self.so_far + typed
+        whole = set(self.selection) == {0, len(self.value)}
+        if typed in "+-" and (whole or self.selection.is_empty) and (text := next_day(self.value, typed)):
+            self.value, self.selection = text, Selection(0, len(text))
+        elif typed.isdecimal() and whole and before in ("+", "-"):
+            self.value = before + typed  # the sign was the beginning of +7, which counts from today
+            self.cursor_position = len(self.value)
+        else:
+            return
+        event.stop()
+        event.prevent_default()
+
+    def on_blur(self) -> None:
+        self.so_far = ""
 
 
 class TAccounts(Static):

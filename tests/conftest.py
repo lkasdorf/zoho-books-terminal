@@ -7,11 +7,12 @@ import keyring
 import pytest
 from keyring.backend import KeyringBackend
 
-from zohoterm import clipboard
+from zohoterm import clipboard, values
 from zohoterm.config import Company, Settings, save_settings
 from zohoterm.demo.server import FakeZoho
 from zohoterm.i18n import use
 from zohoterm.session import DemoWorld
+from zohoterm.ui import app
 
 TODAY = date(2026, 6, 15)
 COMPANIES = {
@@ -88,6 +89,20 @@ def world(tmp_path):
 @pytest.fixture
 def zoho(world):
     return world.server
+
+
+@pytest.fixture
+def june(monkeypatch, zoho):
+    """What is typed and the periods of the reports count from the day of the server, in whatever year this runs."""
+
+    class Day(date):
+        @classmethod
+        def today(cls):
+            return cls(TODAY.year, TODAY.month, TODAY.day)
+
+    for module in (values, app):
+        monkeypatch.setattr(module, "date", Day)
+    return zoho
 
 
 @pytest.fixture

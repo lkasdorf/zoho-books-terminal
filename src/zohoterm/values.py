@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import calendar
 import os
 import re
 from datetime import date, timedelta
@@ -20,17 +21,33 @@ class InputError(ValueError):
 # --- dates --------------------------------------------------------------------
 
 
+def month_end(day: date) -> date:
+    return day.replace(day=calendar.monthrange(day.year, day.month)[1])
+
+
+def named_days(today: date) -> dict[str, date]:
+    """The days that have a letter or a word. The English letters are those of QuickBooks: MontH, YeaR.
+
+    A letter may name another day in the other language, as h does. Code that means today says "today".
+    """
+    yesterday, tomorrow = today - timedelta(days=1), today + timedelta(days=1)
+    month, year = (today.replace(day=1), month_end(today)), (date(today.year, 1, 1), date(today.year, 12, 31))
+    both = {"t": today, "today": today, "heute": today, "+": tomorrow}
+    both |= dict.fromkeys(("g", "gestern", "yesterday", "-"), yesterday)
+    if language() == "en":
+        return both | dict(zip("mhyr", month + year, strict=True))
+    return both | {"h": today} | dict(zip("mejr", month + year, strict=True))
+
+
 def parse_date(text: str, today: date | None = None) -> date:
-    """Short forms: h or t (today), g or y (yesterday), +7, -3, 25, 2512, 25.12., 25.12.26, 25/12/26, ISO.
+    """Short forms: the letters of named_days, +7, -3, 25, 2512, 25.12., 25.12.26, 25/12/26, ISO.
 
     The day always comes before the month, in both languages.
     """
     today = today or date.today()
     raw = text.strip().lower()
-    if raw in ("h", "t", "heute", "today"):
-        return today
-    if raw in ("g", "y", "gestern", "yesterday"):
-        return today - timedelta(days=1)
+    if day := named_days(today).get(raw):
+        return day
     if re.fullmatch(r"[+-]\d{1,4}", raw):
         return today + timedelta(days=int(raw))
     try:
@@ -47,6 +64,16 @@ def parse_date(text: str, today: date | None = None) -> date:
     except ValueError as exc:
         raise InputError(t("Kein gültiges Datum: {}", text)) from exc
     raise InputError(t("Kein gültiges Datum: {}", text))
+
+
+def next_day(text: str, sign: str) -> str:
+    """What stands in a field for a day after + or - was pressed there; empty if the key is only a character."""
+    if sign == "-" and re.fullmatch(r"\d{4}", text.strip()):
+        return ""  # 2012- is the beginning of 2012-12-25, not the day before December 20
+    try:
+        return show_date((parse_date(text) + timedelta(days=1 if sign == "+" else -1)).isoformat())
+    except (InputError, OverflowError):
+        return ""
 
 
 def show_date(value) -> str:
