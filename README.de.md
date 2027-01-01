@@ -391,7 +391,7 @@ Das Hauptmenü zeigt den Bestand von Bank und Kasse an jedem Monatsende der letz
 **Großes Fenster:** Ab etwa 180 mal 47 Zeichen zeigt das Hauptmenü auch, was zu erledigen ist: überfällige Rechnungen und Eingangsrechnungen, Eingangsrechnungen der nächsten 14 Tage, offene Bankumsätze und fehlende Belege, jeweils mit Anzahl, Summe je Währung und ältestem Datum. Ein Klick öffnet die Liste mit diesen Zeilen. Es gibt zwei Ansichten, F4 oder der Menüpunkt 8.7 wechselt zwischen ihnen:
 
 - Die erste hat das Menü in zwei Spalten, eine Tabelle mit allen Zahlen, die Fälligkeiten und die Grafik, in einem breiten Fenster auch die offenen Bankumsätze. Ist das Fenster sehr hoch, trennt eine Leerzeile die Menüpunkte.
-- Die zweite hat das Menü in einer schmalen Spalte, die Zahlen in großen Ziffern, zwei oder drei Listen und die Grafik. Sie braucht etwa 200 mal 80 Zeichen. Ist das Fenster dafür zu klein, erscheint die erste.
+- Die zweite hat das Menü in einer schmalen Spalte, die Zahlen in großen Ziffern, zwei oder drei Listen und die Grafik. Sie braucht etwa 200 mal 81 Zeichen. Ist das Fenster dafür zu klein, erscheint die erste.
 
 Die Wahl wird gespeichert (`ansicht = "menue"` oder `"uebersicht"` in `config.toml`). Eine kleinere Schrift im Terminal, meist mit Strg und Minus, schafft Platz für mehr, eine größere macht das Menü besser lesbar. Die Zahlen kosten bei jedem Öffnen weitere Zoho-Abrufe, mit den Büchern der Vorführung 8, bei vielen Bankkonten oder Belegen mehr. Nach einer Buchung werden sie neu geladen.
 
