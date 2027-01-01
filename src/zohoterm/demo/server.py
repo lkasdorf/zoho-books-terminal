@@ -900,7 +900,9 @@ class Books:
         if path == "fixedassettypes" and any(
             asset["fixed_asset_type_id"] == record_id for asset in self.table("books", "fixedassets").values()
         ):
-            raise Refusal(400, 120011, "Fixed assets are recorded for this type. It cannot be deleted.")
+            raise Refusal(
+                400, 100020, "This fixed asset type cannot be deleted as it has been associated with fixed assets."
+            )
         if path == "items" and self._sells(record_id):
             raise Refusal(400, 2006, "Items which are a part of other transactions cannot be deleted.")
         if path == TAXES and self._taxed(record_id):
