@@ -116,6 +116,9 @@ LABELS = {
     "tasks": "Aufgaben",
     "users": "Mitarbeiter im Projekt",
     "task_name": "Name",
+    "tax_name": "Name",
+    "tax_percentage": "Prozent",
+    "tax_type": "Art",
 }
 
 
@@ -635,7 +638,9 @@ class Gate:
                 break
             time.sleep(self.client.pause * seconds)
             traced = plan.trace.look(self.client)
-        outcome.check, outcome.gone = traced.text, traced.done
+        # a record that was changed in its place is still where it was opened
+        stays = bool(plan.record_id) and traced.record_id == plan.record_id
+        outcome.check, outcome.gone = traced.text, traced.done and not stays
         if not traced.done:
             if outcome.status == BOOKED:
                 outcome.differences, outcome.check = [traced.text], t("weicht ab")

@@ -1807,6 +1807,51 @@ ENGLISH: dict[str, str] = {
     "ein Lagerartikel": "an inventory item",
     "ein Kombiartikel": "a composite item",
     "eine Variante einer Artikelgruppe": "a variant of an item group",
+    # tax rates
+    "einfach": "simple",
+    "zusammengesetzt": "compound",
+    "Steuergruppe": "Tax group",
+    "zum Beispiel 18 oder 7,5": "for example 18 or 7.5",
+    "zusammengesetzt: kommt auf den Preis samt den anderen Steuern": (
+        "compound: added to the price with the other taxes already on it"
+    ),
+    "Umstellen": "Also change",
+    "Entwürfe und Wiederkehrendes": "Drafts and recurring ones",
+    "was den geänderten Steuersatz mit übernimmt": "what takes over the changed tax rate",
+    "Hier gehen nur einzelne Steuersätze. Steuergruppen bitte in Zoho selbst bearbeiten": (
+        "Only single tax rates work here. Please edit tax groups in Zoho itself"
+    ),
+    "Ein Steuersatz über 100 % ist sicher ein Tippfehler: {}": "A tax rate above 100 % must be a typing error: {}",
+    "Der Steuersatz {} ist in Zoho nicht mehr aktiv, F4 zeigt die anderen": (
+        "The tax rate {} is no longer active in Zoho, F4 shows the others"
+    ),
+    "Zeile {}: {}": "Line {}: {}",
+    "Zoho nennt diesen Steuersatz nicht änderbar und lehnt die Änderung wohl ab.": (
+        "Zoho says that this tax rate cannot be changed, so it will probably refuse."
+    ),
+    "Zoho kann den bisherigen Steuersatz dabei stilllegen und dafür einen neuen anlegen.": (
+        "Zoho may make the present tax rate inactive and create a new one in its place."
+    ),
+    "Umgestellt werden Entwürfe von Rechnungen und Aufträgen, Wiederkehrendes, Projekte und Abos.": (
+        "Drafts of invoices and sales orders, recurring ones, projects and subscriptions are changed as well."
+    ),
+    "Entwürfe, Wiederkehrendes und Projekte behalten den bisherigen Steuersatz.": (
+        "Drafts, recurring ones and projects keep the present tax rate."
+    ),
+    "Ob sich gebuchte Belege und Artikel mit ändern, ist nicht dokumentiert. Bitte danach nachsehen.": (
+        "Whether booked documents and items change as well is not documented. Please check them afterwards."
+    ),
+    "Steuersatz ist geändert": "Tax rate is changed",
+    "nicht mehr in der Liste": "no longer in the list",
+    "Zoho hat dafür einen neuen Steuersatz angelegt, der bisherige ist {}": (
+        "Zoho has created a new tax rate for it, the one before is {}"
+    ),
+    "Der geänderte Steuersatz steht nicht in Zoho, dort steht: {}": (
+        "The changed tax rate is not in Zoho, which has: {}"
+    ),
+    "Steht der Steuersatz schon auf einem Beleg, lehnt Zoho das Löschen ab.": (
+        "If the tax rate is already on a document, Zoho refuses to delete it."
+    ),
     # statements and reconciling
     "Kontoauszug einlesen": "Import statement",
     "Konto abstimmen": "Reconcile account",
