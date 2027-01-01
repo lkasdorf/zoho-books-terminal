@@ -48,6 +48,7 @@ from zohoterm.forms import (
     VOID_HOURS_NOTE,
     VOID_ORDER_NOTE,
     delete_plan,
+    read_field,
 )
 from zohoterm.hours import WAYS
 from zohoterm.mail import LETTERS
@@ -187,7 +188,7 @@ def test_english_formats(tmp_path):
     assert values.show_amount(Decimal("-1234567.5")) == "-1,234,567.50"
     assert values.show_date("2026-06-05T10:00") == "2026-06-05"
     assert (values.show("PARTIALLY_PAID", "status"), values.show(-1, "days")) == ("partially paid", "1 day ago")
-    assert values.parse_date("y", date(2026, 6, 15)) == values.parse_date("yesterday", date(2026, 6, 15))
+    assert values.parse_date("-1", date(2026, 6, 15)) == values.parse_date("yesterday", date(2026, 6, 15))
     assert values.parse_date("05/06/2026") == date(2026, 6, 5)  # the day comes first in both languages
     with pytest.raises(values.InputError, match="can mean two things"):
         values.parse_number("1,234")
@@ -196,6 +197,35 @@ def test_english_formats(tmp_path):
     )
     text = save(table, tmp_path, "muster", "csv").read_text(encoding="utf-8-sig").splitlines()
     assert text[0] == "Date,Amount" and "," in text[1] and "1.5" in text[1] and ";" not in text[1]
+
+
+DAY = date(2028, 2, 15)  # in a leap year
+SAME = {"t": DAY, "today": DAY, "heute": DAY, "g": date(2028, 2, 14), "+": date(2028, 2, 16), "-": date(2028, 2, 14)}
+FIRST, LAST, NEW_YEAR, NEW_YEARS_EVE = date(2028, 2, 1), date(2028, 2, 29), date(2028, 1, 1), date(2028, 12, 31)
+
+
+@pytest.mark.parametrize(
+    "language, own, refused",
+    [
+        ("en", {"m": FIRST, "h": LAST, "y": NEW_YEAR, "r": NEW_YEARS_EVE, "H": LAST}, "ej"),
+        ("de", {"m": FIRST, "e": LAST, "j": NEW_YEAR, "r": NEW_YEARS_EVE, "h": DAY}, "y"),
+    ],
+)
+def test_letters_for_days(language, own, refused):
+    i18n.use(language)
+    for text, wanted in {**SAME, **own}.items():
+        assert values.parse_date(text, DAY) == wanted, text
+    for text in refused:  # it means another day in the other language
+        with pytest.raises(values.InputError):
+            values.parse_date(text, DAY)
+
+
+@pytest.mark.parametrize("language", i18n.LANGUAGES)
+def test_forms_start_with_today(language):
+    """What the code fills in must not depend on what a letter means in the language of the moment."""
+    i18n.use(language)
+    days = [f for form in FORMS.values() for f in (*form.fields, *form.lines) if f.kind == "date" and f.default]
+    assert len(days) > 10 and {read_field(f, f.default, None) for f in days} == {date.today()}
 
 
 # --- the setting ---

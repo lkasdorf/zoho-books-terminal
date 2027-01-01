@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Added
 
+- Letters for dates as in QuickBooks: `m` and `h` for the first and the last day of the month, `y` and `r` for those of the year. In the German interface they are `m` and `e`, `j` and `r`.
+- `+` and `-` in a date field move the day that stands there by one. `+7` and `-3` still count from today, and in an empty field `+` alone is tomorrow and `-` alone is yesterday.
 - Booking log (8.3): F10 or Ctrl+C copies the steps of a booking to the clipboard, or only the part marked with the mouse.
 - Several statement lines at once: mark bookings with `X` in 3.2, and F9 unmatches them with one preview and one confirmation. The same works for excluding lines and opening them again in 3.6. Each one is sent and read back on its own, and the first that does not go through cleanly stops the rest.
 - Trial balance (6.3): F6 also shows the active accounts without a balance, which Zoho leaves out, and F6 again hides them. The export contains what is on the screen.
@@ -16,6 +18,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Changed
 
+- **`h` and `y` name other days in the English interface:** `h` was today and is now the last day of the month, `y` was yesterday and is now January 1. Use `t` for today and `-1` for yesterday. In the German interface `h` stays today and `g` yesterday, and `y` is no longer accepted there.
 - A receipt chosen in a form is attached right after the booking and needs no second preview and confirmation. The preview of the booking names the file, and the result shows both steps.
 - Employee expenses (7.1): the list also shows the text of an expense and has more room for the name of its report. The view of a report shows reference and text of its expenses.
 - F11 in a preview also shows what a request carries in its address.

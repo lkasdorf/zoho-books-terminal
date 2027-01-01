@@ -5,7 +5,7 @@ from datetime import date
 import pytest
 from textual.widgets import Input
 
-from test_expense_reports import REPORTS, at, choose, confirm, done, june, report  # noqa: F401
+from test_expense_reports import REPORTS, at, choose, confirm, done, report  # noqa: F401
 from test_forms import book, fixed_day, plan  # noqa: F401, the day of the invented books
 from test_ui import ui, writing  # noqa: F401
 from zohoterm import expense_reports as reports

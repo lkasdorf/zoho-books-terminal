@@ -534,7 +534,7 @@ async def test_more_for_a_row(week):
     await week.keys("f9", "1")
     assert isinstance(week.screen, WeekScreen) and "nicht gebucht" in week.message()
     await week.keys("f9", "1")
-    await week.type("20.05.2026", "enter")
+    await week.type("21.05.2026-", "enter")  # the day before, which is invoiced
     assert "KW 21" in week.top()
     await week.type("3")
     assert "schon abgerechnet" in week.message() and cells(week, 0)[2] == "03:30"

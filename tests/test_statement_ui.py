@@ -130,7 +130,12 @@ async def test_an_account_is_reconciled_from_the_menu(writing, zoho):  # noqa: F
     await ui.keys("f6")
     assert isinstance(ui.screen, BalanceDialog) and ui.screen.query_one("#start", Input).disabled
     assert ui.screen.query_one("#end", Input).value == "31.05.2026"
+    ui.screen.query_one("#end", Input).focus()
+    await ui.type("-")
+    assert "Saldo in Zoho am 30.05.2026" in ui.shown("#worth")
+    await ui.type("+")
     assert "Saldo in Zoho am 31.05.2026: 35.028.250,00" in ui.shown("#worth")
+    ui.screen.query_one("#closing", Input).focus()
     await ui.keys("enter")
     assert isinstance(ui.screen, BalanceDialog) and "Keine Zahl" in ui.shown(".hint")
     await ui.type("35028250", "enter")
