@@ -1033,10 +1033,69 @@ def books(company: str, today: date) -> dict[str, list[dict]]:
     }
 
 
+def _asked(person: dict, status: str) -> dict:
+    """What an advance and a trip have in common: whose it is, and who decides."""
+    decided = status != "draft"
+    return {
+        "user_id": person["user_id"],
+        "user_name": person["name"],
+        "user_email": person["email"],
+        "status": status,
+        "approver_id": "U1" if decided else "",
+        "approver_name": "Demo Nutzer" if decided else "",
+        "last_modified_time": STAMP,
+    }
+
+
+def _advance(
+    number: str, person: dict, day: date, reference: str, note: str, amount: float, status: str, trip: tuple[str, ...]
+) -> dict:
+    """One advance. None names an account, so that the books of the demo stay as they are."""
+    return {
+        "advance_payment_id": number,
+        **_asked(person, status),
+        "date": day.isoformat(),
+        "reference_number": reference,
+        "notes": note,
+        "amount": amount,
+        "currency_id": "C-TZS",
+        "currency_code": "TZS",
+        "exchange_rate": 1.0,
+        "account_id": "",
+        "account_name": "",
+        "advance_status": "unapplied",
+        **dict(zip(("trip_id", "trip_number", "trip_name"), trip, strict=True)),
+    }
+
+
+def _trip(number: str, person: dict, name: str, status: str, purpose: str, legs: list[tuple[str, dict]]) -> dict:
+    abroad = number == "TR2"
+    days = [day for _, leg in legs for key, day in leg.items() if key.endswith("_date")]
+    budget = {"amount": 1200000.0 if abroad else 350000.0, "currency_id": "C-TZS", "currency_code": "TZS"}
+    return {
+        "trip_id": number,
+        "trip_number": f"TRIP-{int(number[2:]):05}",
+        "trip_name": name,
+        **_asked(person, status),
+        "travel_type": "international" if abroad else "domestic",
+        "destination_country_code": "KE" if abroad else "",
+        "is_visa_required": False,
+        "business_purpose": purpose,
+        "start_date": min(days),
+        "end_date": max(days),
+        "budget": {**budget, "exchange_rate": 1.0},
+        "itineraries": [
+            {"itinerary_id": f"{number}-{i}", "travel_mode": mode, mode: leg, "description": ""}
+            for i, (mode, leg) in enumerate(legs, 1)
+        ],
+    }
+
+
 def expense(today: date) -> dict[str, list[dict]]:
     """Zoho Expense: one reimbursed report, an own draft for the running month, and two expenses in no report.
 
-    Two reports of colleagues come with it: one waits for approval, the other one for its money.
+    Two reports of colleagues come with it: one waits for approval, the other one for its money. An advance is free to
+    be set off against the draft, and of advances and trips one of a colleague waits for approval.
     """
     first = today.replace(day=1)
     before = first - timedelta(days=1)
@@ -1183,33 +1242,48 @@ def expense(today: date) -> dict[str, list[dict]]:
             1,
         )
     ]
+    # number, person, day, reference, note, amount, status, trip
+    advances = (
+        ("V1", users[0], before, "VOR-1", "Reisevorschuss", 30000.0, "approved", ("TR1", "TRIP-00001", "Kundenbesuch")),
+        ("V2", users[0], first, "VOR-2", "Messe, Anzahlung Stand", 150000.0, "draft", ("", "", "")),
+        ("V3", users[2], first, "VOR-3", "Fahrten zu Kunden", 80000.0, "submitted", ("", "", "")),
+    )
+    nights = {"check_in_date": before.replace(day=5).isoformat(), "check_out_date": before.replace(day=8).isoformat()}
+    there = {"departure_city": "Dar es Salaam", "departure_date": nights["check_in_date"], "arrival_city": "Dodoma"}
+    fair = {"departure_date": next_month.isoformat()}
+    stand = {"pick_up_location": "Dodoma", "pick_up_date": next_month.isoformat()}
+    trips = (
+        (
+            "TR1",
+            users[0],
+            "Kundenbesuch",
+            "approved",
+            "Gespräche vor Ort",
+            [("bus", there), ("hotel", {**nights, "city": "Dodoma"})],
+        ),
+        (
+            "TR2",
+            users[0],
+            "Messe in Nairobi",
+            "draft",
+            "Stand und Vorträge",
+            [("flight", {**fair, "departure_airport_code": "DAR", "arrival_airport_code": "NBO"})],
+        ),
+        (
+            "TR3",
+            users[2],
+            "Montage in Dodoma",
+            "submitted",
+            "Aufbau beim Kunden",
+            [("car", {**stand, "drop_off_location": "Dodoma", "drop_off_date": next_month.replace(day=3).isoformat()})],
+        ),
+    )
     return {
         "users": users,
         "expensereports": reports,
         "merchants": merchants,
         "expensecategories": categories,
         "expenses": expenses,
-        "advancepayments": [
-            {
-                "advance_payment_id": "V1",
-                "date": before.isoformat(),
-                "user_name": "Demo Nutzer",
-                "reference_number": "VOR-1",
-                "notes": "Reisevorschuss",
-                "status": "open",
-                "currency_code": "TZS",
-                "amount": 200000.0,
-                "balance": 80000.0,
-            }
-        ],
-        "trips": [
-            {
-                "trip_id": "TR1",
-                "trip_number": "TRIP-1",
-                "trip_name": "Kundenbesuch",
-                "status": "approved",
-                "start_date": before.replace(day=5).isoformat(),
-                "end_date": before.replace(day=8).isoformat(),
-            }
-        ],
+        "advancepayments": [_advance(*row) for row in advances],
+        "trips": [_trip(*row) for row in trips],
     }

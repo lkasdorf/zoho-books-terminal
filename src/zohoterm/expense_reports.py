@@ -30,7 +30,7 @@ from .forms import (
 )
 from .i18n import t
 from .masters import Choice, Masters, expense_label
-from .modules import MODULES
+from .modules import MODULES, Module
 from .values import InputError, month_end, show, show_amount, show_date, show_rate, to_decimal
 from .writes import Plan, Search
 
@@ -132,15 +132,26 @@ def _table(rows: list[dict]) -> tuple[tuple[str, ...], ...]:
     )
 
 
-def _plan(report: dict, action: str, path: str, body: dict, company: Company, form: bool = False, **more) -> Plan:
-    number = str(report["report_id"])
+def step(
+    record: dict,
+    action: str,
+    path: str,
+    body: dict | None,
+    company: Company,
+    form: bool = False,
+    module: Module = REPORTS,
+    params: dict | None = None,
+    **more,
+) -> Plan:
+    """The plan for one of the requests below a report, an advance or a trip."""
+    number = str(record[module.id_field])
     return Plan(
         company.key,
         action,
-        Request("POST", f"{REPORTS.path}/{number}/{path}", REPORTS.product, body=body, form=form),
-        target=target_of(REPORTS),
+        Request("POST", f"{module.path}/{number}/{path}", module.product, params or {}, body, form=form),
+        target=target_of(module),
         record_id=number,
-        before=report,
+        before=record,
         **more,
     )
 
@@ -157,7 +168,7 @@ def add_plan(report: dict, lines: list[dict], company: Company) -> Plan:
         raise InputError(t("Zoho nimmt höchstens {} Auslagen auf einmal", MOST))
     numbers = [str(row["expense_id"]) for row in rows]
     days = [str(report.get(key) or "")[:10] for key in ("start_date", "end_date")]
-    return _plan(
+    return step(
         report,
         t("Auslagen in den Bericht legen"),
         "addexpenses",
@@ -180,7 +191,7 @@ def remove_plan(report: dict, expense: dict, company: Company) -> Plan:
     """Take one expense back out. It stays in Zoho and can go into another report."""
     doubt, number = in_hand(report, "draft", "recalled"), str(expense["expense_id"])
     rest = [row for row in rows_of(report) if str(row["expense_id"]) != number]
-    return _plan(
+    return step(
         report,
         t("Auslage aus dem Bericht nehmen"),
         "removeexpenses",
@@ -220,7 +231,7 @@ def _violations(report: dict, client: ZohoClient) -> list[str]:
     return notes
 
 
-def _approved_by(approver: Choice) -> Callable[[object], str]:
+def approved_by(approver: Choice) -> Callable[[object], str]:
     """For the read-back. A report that has just been submitted need not name the person yet."""
 
     def same(found) -> str:
@@ -244,7 +255,7 @@ def submit_plan(report: dict, values: dict, client: ZohoClient, company: Company
         notes.append(t("Wer den Bericht genehmigt, bestimmt Zoho nach seinen Einstellungen."))
     notes.append(t("Zoho benachrichtigt die Person, die genehmigt."))
     notes.append(t("Bericht und Auslagen sind danach gesperrt, bis er zurückgeholt oder zurückgewiesen wird."))
-    return _plan(
+    return step(
         report,
         t("Expense-Bericht einreichen"),
         "submit",
@@ -259,7 +270,7 @@ def submit_plan(report: dict, values: dict, client: ZohoClient, company: Company
         table=_table(rows),
         expect={
             "status": status_in("submitted", "approved"),  # a company without approvals can approve it at once
-            **({"approver_id": _approved_by(approver)} if approver else {}),
+            **({"approver_id": approved_by(approver)} if approver else {}),
         },
         notes=tuple(notes),
     )
@@ -274,8 +285,8 @@ def _to_decide(report: dict, other: str) -> None:
         raise InputError(t("Der Bericht ist {}. Das geht nur, solange er eingereicht ist", show(status, "status")))
 
 
-def _who_decides(report: dict, masters: Masters) -> list[str]:
-    """A word if the person who is signed in is not the one Zoho waits for, or has handed this report in."""
+def who_decides(report: dict, masters: Masters, word: str = "") -> list[str]:
+    """A word if the person who is signed in is not the one Zoho waits for, or has handed this record in."""
     me = next((user for user in masters.choices("expense_users") if user.data.get("is_current_user")), None)
     if me is None:
         return []
@@ -283,9 +294,9 @@ def _who_decides(report: dict, masters: Masters) -> list[str]:
     if approver and approver != me.id:
         name = report.get("approver_name") or approver
         notes.append(t("Vorgesehen ist {}, angemeldet ist {}. Zoho kann ablehnen.", name, me.label))
-    mail = str(report.get("submitter_email") or "").casefold()
+    mail = str(report.get("submitter_email") or report.get("user_email") or "").casefold()
     if str(report.get("submitted_by") or "") == me.id or (mail and mail == str(me.data.get("email") or "").casefold()):
-        notes.append(t("Das ist ein eigener Bericht. Ob Zoho das zulässt, ist nicht dokumentiert."))
+        notes.append(word or t("Das ist ein eigener Bericht. Ob Zoho das zulässt, ist nicht dokumentiert."))
     return notes
 
 
@@ -297,13 +308,24 @@ def _without_receipt(rows: list[dict]) -> list[str]:
 
 def _contents(report: dict) -> tuple[tuple[str, str], ...]:
     """Whose report it is and what it comes to."""
-    back = f"{show_amount(report.get('reimbursable_total'))} {report.get('currency_code') or ''}".strip()
+    code = report.get("currency_code") or ""
+    back = f"{show_amount(report.get('reimbursable_total'))} {code}".strip()
     return (
         *about(report),
         (t("Von wem"), str(report.get("submitter_name") or "")),
         (t("Auslagen"), worth(rows_of(report))),
         (t("Zu erstatten"), back),
+        *([(t("Verrechneter Vorschuss"), f"{show_amount(had)} {code}".strip())] if (had := advanced(report)) else []),
     )
+
+
+def advanced(report: dict) -> Decimal:
+    """What of this report is paid by advances."""
+    rows = _rows(report.get("advance_payments"))
+    used = [to_decimal(row.get("applied_amount")) for row in rows]
+    if rows and None not in used:  # the excess of an advance stays with the person
+        return sum(used, ZERO)
+    return to_decimal(report.get("advance_total")) or sum((to_decimal(r.get("amount")) or ZERO for r in rows), ZERO)
 
 
 def approve_plan(report: dict, masters: Masters, company: Company) -> Plan:
@@ -311,7 +333,7 @@ def approve_plan(report: dict, masters: Masters, company: Company) -> Plan:
     _to_decide(report, "rejected")
     rows = rows_of(report)
     days = [str(report.get(key) or "")[:10] for key in ("start_date", "end_date")]
-    notes = _who_decides(report, masters)
+    notes = who_decides(report, masters)
     if report.get("policy_violated") is True:
         notes.append(t("Laut Zoho verstößt der Bericht gegen die Richtlinie der Firma."))
     notes += [*_without_receipt(rows), *outside(rows, *days)]
@@ -322,7 +344,7 @@ def approve_plan(report: dict, masters: Masters, company: Company) -> Plan:
         notes.append(t("Danach geht der Bericht weiter an {}.", report.get("next_approver_name") or following))
         expect = {"status": status_in("submitted", "approved"), "approver_id": following}
     notes.append(t("Zoho benachrichtigt die Person, die den Bericht eingereicht hat."))
-    return _plan(
+    return step(
         report,
         t("Expense-Bericht genehmigen"),
         "approve",
@@ -339,7 +361,7 @@ def reject_plan(report: dict, values: dict, masters: Masters, company: Company) 
     """Send a report back, with the reason. An approval can be withdrawn that way too."""
     _to_decide(report, "approved")
     need(REJECT, values, [])
-    return _plan(
+    return step(
         report,
         t("Expense-Bericht zurückweisen"),
         "reject",
@@ -350,7 +372,7 @@ def reject_plan(report: dict, values: dict, masters: Masters, company: Company) 
         table=_table(rows_of(report)),
         expect={"status": status_in("rejected")},
         notes=(
-            *_who_decides(report, masters),
+            *who_decides(report, masters),
             t("Der Bericht geht zurück an die Person, die ihn eingereicht hat. Zoho benachrichtigt sie."),
         ),
     )
@@ -367,11 +389,18 @@ def to_pay(report: dict) -> Decimal:
         )
     if report.get("reimbursements"):
         raise InputError(t("An diesem Bericht steht schon eine Erstattung. Bitte in Zoho selbst nachsehen"))
-    if report.get("advance_payments") or (to_decimal(report.get("advance_total")) or ZERO) > 0:
-        raise InputError(
-            t("Mit diesem Bericht ist ein Vorschuss verrechnet. Wie viel noch zu zahlen ist, bitte in Zoho klären")
-        )
     amount = to_decimal(report.get("reimbursable_total")) or ZERO
+    if report.get("advance_payments") or advanced(report) > 0:
+        amount = to_decimal(report.get("amount_to_be_reimbursed"))
+        if amount is None:
+            raise InputError(
+                t(
+                    "Mit diesem Bericht ist ein Vorschuss verrechnet, aber Zoho nennt den Rest nicht. Bitte dort "
+                    "erstatten"
+                )
+            )
+        if amount <= 0:
+            raise InputError(t("Der verrechnete Vorschuss deckt diesen Bericht, es ist nichts mehr zu erstatten"))
     if amount <= 0:
         raise InputError(t("In diesem Bericht ist nichts zu erstatten"))
     return amount
@@ -420,6 +449,8 @@ def reimburse_plan(report: dict, values: dict, masters: Masters, company: Compan
         "notes": values.get("notes"),
     }
     notes = []
+    if advanced(report) > 0:
+        notes.append(t("Mit dem Bericht ist ein Vorschuss verrechnet. Erstattet wird nur, was Zoho als Rest nennt."))
     said = to_decimal(report.get("amount_to_be_reimbursed"))
     if said is not None and abs(said - amount) > CENT:
         notes.append(t("Zoho nennt als noch zu erstatten {} {}. Bitte vorher klären, warum.", show_amount(said), code))
@@ -430,7 +461,7 @@ def reimburse_plan(report: dict, values: dict, masters: Masters, company: Compan
             "der Bank dann in 3.6 zuordnen, nicht neu buchen."
         )
     )
-    return _plan(
+    return step(
         report,
         t("Expense-Bericht erstatten"),
         "reimburse",
@@ -440,17 +471,17 @@ def reimburse_plan(report: dict, values: dict, masters: Masters, company: Compan
         table=_table([row for row in rows_of(report) if row.get("is_reimbursable") is not False]),
         expect={"status": status_in("reimbursed"), "reimbursements": _paid(day, amount)},
         notes=tuple(notes),
-        search=_paid_already(account, day, amount),
+        search=moved_already(account, day, -amount),
     )
 
 
-def _paid_already(account: Choice, day: date, amount: Decimal) -> Search:
-    """The same amount going out of this account in these days, whatever it was booked as."""
+def moved_already(account: Choice, day: date, amount: Decimal) -> Search:
+    """The same amount on this account in these days, whatever it was booked as. What went out is negative."""
     near = timedelta(days=7)
     first, last = (day - near).isoformat(), (day + near).isoformat()
 
     def same(row: dict) -> bool:
-        return first <= str(row.get("date") or first)[:10] <= last and abs(signed(row) + amount) <= CENT
+        return first <= str(row.get("date") or first)[:10] <= last and abs(signed(row) - amount) <= CENT
 
     return Search(BANK, BANK, {"account_id": account.id, "date_start": first, "date_end": last}, same, describe)
 
@@ -493,7 +524,7 @@ def cancel_plan(report: dict, values: dict, company: Company) -> Plan:
     def none(found) -> str:
         return t("noch da: {}", "; ".join(map(paid_text, _rows(found)))) if _rows(found) else ""
 
-    return _plan(
+    return step(
         report,
         t("Expense-Bericht: Erstattung zurücknehmen"),
         "reimburse/cancel",

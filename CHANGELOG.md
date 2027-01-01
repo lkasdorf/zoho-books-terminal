@@ -20,18 +20,23 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - Fixed assets (4.3): enter, change, copy and delete them, start their depreciation, sell them with an invoice, write them off, cancel them and make a cancelled one a draft again. The preview names what Zoho books or deletes by itself. The form includes the custom fields of the company.
 - Asset types (4.6): a new list, with entering, changing, copying and deleting.
 - The view of an asset shows its history and the future depreciation by year.
+- Advances in Zoho Expense (7.5): enter, change, copy, delete, submit, recall, approve and reject them, and record that an advance has been returned. Zoho only knows the return of the whole advance.
+- Code `V` applies advances to an expense report that is not submitted, from the list of reports as well as from that of advances. F9 removes them again. Zoho does not document how an advance gets into a report, so the request is the one of Zoho's own web page.
+- Trips in Zoho Expense (7.6): enter, change, copy and delete them with their flights, hotels, cars, trains, buses and ferries, submit, recall, approve, reject, close, open again and cancel them, and enter an advance for a trip. Zoho does not document submitting, recalling and opening again, nor the parts of a new trip. These requests are also those of its web page.
 
 ### Changed
 
 - The list and the view of the chart of accounts show the type of an account in words instead of Zoho's own names such as `other_current_asset`.
 - The guided setup asks for the short word of a company and for the word that confirms bookings separately. Enter takes the short word for both.
 - A new document no longer takes over a tax rate that is inactive in Zoho, for example from a copy. The form says so and F4 shows the active ones.
+- An expense report with an advance applied can now be reimbursed here. The amount is the rest that Zoho names. Before, the program left such reports to Zoho.
 
 ### Fixed
 
 - Tax rates with decimals were shown rounded in the choices, 7.5 % as 8 %. They now appear as they are in Zoho. The program always calculated with the exact rate.
 - A document with a tax rate that is inactive in Zoho keeps its percentage when you open it here. Before, the preview calculated its total without tax.
 - The view of an asset showed only what the list already says. It now has everything Zoho keeps about it.
+- If Zoho reports a success but names errors beside it, the result is now “unclear” and shows them.
 
 ## [0.12.0] - 2027-01-01
 

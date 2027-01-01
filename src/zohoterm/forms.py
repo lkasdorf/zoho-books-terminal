@@ -21,10 +21,12 @@ from .masters import (
     SOURCE_TYPES,
     Choice,
     Masters,
+    advance_label,
     expense_label,
     own_name,
     report_label,
     tax_active,
+    trip_label,
 )
 from .modules import CANCELLED, IN_USE, MODULES, OPENED, SOURCES, Module, StatusAction
 from .months import Month, move, strays
@@ -35,14 +37,18 @@ from .values import (
     BUDGET,
     CYCLE,
     ITEM_USE,
+    LEG,
+    LEG_NAMES,
     METHOD,
     PACE,
     PRODUCT,
     SHARE,
     TAX,
+    TRAVEL,
     InputError,
     clean_path,
     dated_ahead,
+    dig,
     file_problem,
     is_linked,
     is_void,
@@ -256,6 +262,37 @@ ACCOUNT = (
     FormField("description", "Beschreibung"),
 )
 YES_NO = (("yes", "ja"), ("no", "nein"))
+# a trip of Zoho Expense and its parts. Zoho calls the same things differently for a flight, a hotel and so on
+TRIP = (
+    FormField("trip_name", "Name", required=True),
+    FormField("travel_type", "Art", "choice", True, choices=tuple(TRAVEL.items()), default="domestic"),
+    FormField(
+        "country",
+        "Zielland",
+        required=True,
+        hint="zwei Buchstaben, zum Beispiel KE",
+        only=("travel_type", "international"),
+    ),
+    FormField(
+        "visa", "Visum nötig", "choice", True, choices=YES_NO, default="no", only=("travel_type", "international")
+    ),
+    FormField("business_purpose", "Zweck"),
+    FormField("budget_amount", "Budget", "amount"),
+    FormField("currency", "Währung", "lookup", lookup="currencies", hint="des Budgets"),
+    RATE,
+)
+RIDES = ("flight", "car", "train", "bus", "ferry")
+LEGS = (
+    FormField("mode", "Art", "choice", True, choices=tuple(LEG.items())),
+    FormField("origin", "Von", required=True, hint="beim Flug der Flughafen, zum Beispiel DAR", only=("mode", *RIDES)),
+    FormField(
+        "destination", "Nach", required=True, hint="beim Flug der Flughafen, zum Beispiel NBO", only=("mode", *RIDES)
+    ),
+    FormField("place", "Ort", required=True, only=("mode", "hotel")),
+    FormField("from_day", "Beginn", "date", True),
+    FormField("to_day", "Letzter Tag", "date", True, only=("mode", "hotel", "car")),
+    FormField("description", "Text"),
+)
 TASK = (
     FormField("task_name", "Aufgabe", required=True),
     FormField("rate", "Stundensatz", "number", True, only=("billing_type", "based_on_task_hours")),
@@ -719,6 +756,26 @@ FORMS: dict[str, FormSpec] = {
         ),
         # a change leaves the expenses alone, they come and go by requests of their own
         FormSpec("ze_report_head", "Expense-Bericht", "ze_reports", REPORT),
+        FormSpec(
+            "ze_advance",
+            "Vorschuss",
+            "ze_advances",
+            (
+                FormField("date", "Datum", "date", True, default="today"),
+                FormField("employee", "Für wen", "lookup", True, "expense_users"),
+                FormField("amount", "Betrag", "amount", True),
+                CURRENCY,
+                RATE,
+                FormField(
+                    "paid_through", "Bezahlt über", "lookup", lookup="money", hint="Konto, von dem das Geld kommt"
+                ),
+                FormField("trip", "Reise", "lookup", lookup="trips"),
+                FormField("reference_number", "Referenz"),
+                FormField("notes", "Notiz"),
+                RECEIPT,
+            ),
+        ),
+        FormSpec("ze_trip", "Reise", "ze_trips", TRIP, LEGS, "Abschnitte"),
         FormSpec("item", "Artikel", "items", ITEM),
         FormSpec("account", "Konto", "chartofaccounts", ACCOUNT),
         FormSpec("project", "Projekt", "projects", (*PROJECT[:-1], *FIRST_PERSON, PROJECT[-1]), TASK, "Aufgaben"),
@@ -1012,6 +1069,8 @@ def form_for(module: Module, record: dict, copy: bool = False) -> FormSpec:
     if module.key == "ze_reports" and not copy:
         in_hand(record)
         return FORMS["ze_report_head"]
+    if module.key in ("ze_advances", "ze_trips") and not copy:
+        in_hand(record, module=module)
     if module.key == "items":
         ordinary(record)
     if module.key == "projects":
@@ -1054,12 +1113,23 @@ def ordinary(item: dict) -> None:
         raise InputError(t("Das ist {}, bitte in Zoho selbst bearbeiten", found))
 
 
-def in_hand(report: dict, *documented: str) -> tuple[str, ...]:
-    """Refuse what no longer works once a report is submitted. What Zoho documents for fewer cases gets a word."""
-    status = report.get("status")
+def in_hand(record: dict, *documented: str, module: Module | None = None) -> tuple[str, ...]:
+    """Refuse what no longer works once a report, an advance or a trip is submitted.
+
+    What Zoho documents for fewer cases gets a word.
+    """
+    status = record.get("status")
     name = show(status, "status")
     if status not in OPEN_REPORTS:
-        raise InputError(t("Der Bericht ist {}. Das geht nur, solange er nicht eingereicht ist", name))
+        raise InputError(
+            {
+                "ze_advances": t("Der Vorschuss ist {}. Das geht nur, solange er nicht eingereicht ist", name),
+                "ze_trips": t("Die Reise ist {}. Das geht nur, solange sie nicht eingereicht ist", name),
+            }.get(
+                module.key if module else "",
+                t("Der Bericht ist {}. Das geht nur, solange er nicht eingereicht ist", name),
+            )
+        )
     if status in (documented or OPEN_REPORTS):
         return ()
     words = ", ".join(show(word, "status") for word in documented)
@@ -1206,6 +1276,24 @@ def load(form: FormSpec, record: dict, masters: Masters, copy: bool = False) -> 
             }
             for r in rows
         ]
+    elif form.key == "ze_advance":
+        values["employee"] = look("expense_users", record.get("user_id"), record.get("user_name") or "")
+        values["paid_through"] = look("money", record.get("account_id"), record.get("account_name") or "")
+        if record.get("trip_id"):
+            values["trip"] = look("trips", record["trip_id"], trip_label(record))
+    elif form.key == "ze_trip":
+        budget = record.get("budget") or {}
+        values.update(
+            travel_type=record.get("travel_type"),
+            country=str(record.get("destination_country_code") or ""),
+            visa="yes" if record.get("is_visa_required") is True else "no",
+            budget_amount=to_decimal(budget.get("amount")) or None,
+            currency=_currency(budget, masters),
+        )
+        rate = to_decimal(budget.get("exchange_rate"))
+        if rate and values["currency"] and not values["currency"].data.get("is_base_currency"):
+            values["exchange_rate"] = rate
+        lines = [leg_values(row) for row in record.get("itineraries") or [] if isinstance(row, dict)]
     else:
         for party, kind in (("vendor", "vendors"), ("customer", "customers")):
             if any(f.key == party for f in form.fields):
@@ -1250,6 +1338,10 @@ def load(form: FormSpec, record: dict, masters: Masters, copy: bool = False) -> 
         if form.key in ("creditnote", "ze_expense", "recurringinvoice") and "is_inclusive_tax" not in record:
             del values["tax_mode"]  # not documented there: with tax the form asks instead of guessing
     if copy:
+        if form.key == "ze_trip":  # another trip has days of its own
+            lines = [{k: v for k, v in line.items() if k not in ("from_day", "to_day")} for line in lines]
+        if form.key == "ze_advance":
+            values.pop("trip", None)
         for line in lines:
             old = line.pop("_line", None) or {}
             if form.key in TAGGED and (kept := {k: old[k] for k in ("tags", "unit") if old.get(k)}):
@@ -1383,6 +1475,34 @@ def task_values(row: dict) -> dict:
         "rate": to_decimal(row.get("rate")),
         "budget_hours": budget_of(row.get("budget_hours")),
         "billable": "no" if row.get("is_billable") is False else "yes",
+        "description": str(row.get("description") or ""),
+        "_line": row,
+    }
+
+
+# what Zoho calls the two places and the two days of each way to travel
+_RIDE = ("departure_city", "arrival_city", "departure_date", "")
+LEG_KEYS = {
+    "flight": ("departure_airport_code", "arrival_airport_code", "departure_date", ""),
+    "hotel": ("city", "", "check_in_date", "check_out_date"),
+    "car": ("pick_up_location", "drop_off_location", "pick_up_date", "drop_off_date"),
+    "train": _RIDE,
+    "bus": _RIDE,
+    "ferry": _RIDE,
+}
+
+
+def leg_values(row: dict) -> dict:
+    """A part of a trip as it stands in the form."""
+    said = str(row.get("travel_mode") or "")
+    mode = LEG_NAMES.get(said, said)
+    if mode not in LEG_KEYS:
+        raise InputError(t("Ein Abschnitt dieser Reise ist von der Art '{}', bitte in Zoho selbst bearbeiten", said))
+    own = row.get(mode) or {}
+    first, second, start, end = (own.get(key) if key else None for key in LEG_KEYS[mode])
+    days = [date.fromisoformat(str(day)[:10]) if day else None for day in (start, end)]
+    places = {"place": first} if mode == "hotel" else {"origin": first, "destination": second}
+    return {"mode": mode, **places, "from_day": days[0], "to_day": days[1]} | {
         "description": str(row.get("description") or ""),
         "_line": row,
     }
@@ -3585,6 +3705,198 @@ def _control_field(masters: Masters, report: Choice | None) -> str:
     raise InputError(t("Feld Control Number nicht gefunden: keine der letzten Auslagen hat es"))
 
 
+# --- an advance and a trip of Zoho Expense ---
+
+
+def _ze_advance(form: FormSpec, values: dict, lines: list[dict], masters: Masters, old: dict | None) -> _Draft:
+    who, day, amount = values["employee"], values["date"], values["amount"]
+    if amount <= 0:
+        raise InputError(t("Der Betrag muss größer als null sein"))
+    currency, rate = _money(values, masters)
+    foreign, had = currency.id != masters.base_currency().id, old or {}
+    through, trip = values.get("paid_through"), values.get("trip")
+    texts = {
+        "reference_number": short(t("Referenz"), values.get("reference_number") or "", 50),
+        "notes": short(t("Notiz"), values.get("notes") or "", 255),
+    }
+    chosen = {"account_id": through.id if through else "", "trip_id": trip.id if trip else ""} | texts
+    same_money = str(had.get("currency_id") or "") == currency.id and to_decimal(had.get("exchange_rate")) == rate
+    body = {
+        **_keep(old, "customer_id", "project_id", "location_id", *(("rcy_exchange_rate",) if same_money else ())),
+        "user_id": who.id,
+        "date": day.isoformat(),
+        "amount": _num(amount),
+        "currency_id": currency.id,
+        "exchange_rate": _num(rate) if foreign else None,
+        # an empty one only where there is something to take away
+        **{key: value if value or had.get(key) else None for key, value in chosen.items()},
+    }
+    expect = {
+        "user_id": who.id,
+        "date": _on(day),
+        "amount": amount,
+        "currency_id": currency.id,
+        **({"exchange_rate": _told(rate)} if foreign else {}),
+        **{key: value if value else _told("") for key, value in chosen.items()},
+    }
+    if body.get("custom_fields"):
+        expect["custom_fields"] = _still_there(body["custom_fields"])
+    extra, notes = [], []
+    if foreign:
+        base = masters.base_currency().label
+        extra.append((t("Entspricht"), t("{} {} zum Kurs {}", show_amount(amount * rate), base, show_rate(rate))))
+    if not old:
+        notes.append(t("Eingereicht wird der Vorschuss erst mit F9 und Einreichen."))
+    if through:
+        other = through.data.get("currency_code")
+        if other and other != currency.label:
+            notes.append(
+                t(
+                    "Das Konto läuft in {}, der Vorschuss in {}. Was Zoho dann bucht, ist nicht dokumentiert.",
+                    other,
+                    currency.label,
+                )
+            )
+        notes.append(t("Das Programm überweist nichts. Es hält nur fest, dass das Geld gezahlt ist."))
+        notes.append(
+            t(
+                "Sind Expense und Books verbunden, kann der Vorschuss danach auch in Books auf diesem Konto stehen. "
+                "Den Umsatz der Bank dann in 3.6 zuordnen, nicht neu buchen."
+            )
+        )
+
+    def same(row: dict) -> bool:
+        whose = str(row.get("user_id") or who.id) == who.id and row.get("status") not in ("void", "rejected")
+        return whose and _same_amount(row, "amount", amount) and _within(row, day, 7)
+
+    module = MODULES["ze_advances"]
+    search = Search(
+        module.path, module.list_key, {"filter_by": "Status.All", "user_id": who.id}, same, advance_label, "expense"
+    )
+    return _Draft(_clean(body), expect, extra, search, tuple(notes))
+
+
+KEPT_OF_LEG = ("meal_type", "seat_type", "class", "time_preference", "car_type", "driver_type")  # not in the form
+
+
+def _leg(number: int, line: dict) -> dict:
+    """A part of a trip, in the words that Zoho has for this way to travel."""
+    mode, was, end = line["mode"], line.get("_line") or {}, line.get("to_day")
+    places = [" ".join(str(line.get(key) or "").split()) for key in ("origin", "destination")]
+    if mode == "hotel":
+        places = [" ".join(line["place"].split()), ""]
+    if mode == "flight":
+        for place in places:
+            if not re.fullmatch(r"[A-Za-z]{3}", place):
+                raise InputError(
+                    t(
+                        "Zeile {}: '{}' ist kein Flughafen. Zoho braucht drei Buchstaben, zum Beispiel DAR",
+                        number,
+                        place,
+                    )
+                )
+        places = [place.upper() for place in places]
+    if end and end < line["from_day"]:
+        raise InputError(t("Zeile {}: Das Ende liegt vor dem Beginn", number))
+    days = [line["from_day"].isoformat(), end.isoformat() if end else ""]
+    said = str(was.get("travel_mode") or "")
+    stays = LEG_NAMES.get(said, said) == mode  # as another kind of travel it is another part for Zoho
+    return {
+        **({"itinerary_id": was["itinerary_id"]} if stays and was.get("itinerary_id") else {}),
+        "travel_mode": said if stays else mode,
+        "is_personal_travel": was.get("is_personal_travel") is True,
+        "description": line.get("description") or "",
+        mode: {
+            **{k: v for k, v in (was.get(mode) or {}).items() if k in KEPT_OF_LEG and v not in (None, "")},
+            **{key: value for key, value in zip(LEG_KEYS[mode], (*places, *days), strict=True) if key},
+        },
+    }
+
+
+def _leg_text(row: dict) -> str:
+    """A part of a trip in one line, to compare it and to name it."""
+    said = str(row.get("travel_mode") or "")
+    mode = LEG_NAMES.get(said, said)
+    own = row.get(mode) or {}
+    first, second, start, end = (str(own.get(key) or "") if key else "" for key in LEG_KEYS.get(mode, ("",) * 4))
+    way = f"{first}, {second}" if second else first
+    return " ".join(part for part in (show(mode, "leg"), way, show_date(start), show_date(end)) if part)
+
+
+def _parts(legs: list[dict], new: bool) -> Callable[[object], str]:
+    """For the read-back: the trip has these parts and no others."""
+    wanted = [_leg_text(leg) for leg in legs]
+
+    def same(found) -> str:
+        have = [_leg_text(row) for row in found or [] if isinstance(row, dict)]
+        gone, more = list(wanted), []
+        for text in have:
+            gone.remove(text) if text in gone else more.append(text)
+        said = [t("es fehlt {}", "; ".join(gone))] if gone else []
+        said += [t("noch da: {}", "; ".join(more))] if more else []
+        if gone and new and not have:
+            said.append(t("bitte die Abschnitte mit Ändern an der Reise nachtragen"))
+        return ", ".join(said)
+
+    return same
+
+
+def _ze_trip(form: FormSpec, values: dict, lines: list[dict], masters: Masters, old: dict | None) -> _Draft:
+    name, had, abroad = " ".join(values["trip_name"].split()), old or {}, values["travel_type"] == "international"
+    country, purpose = (values.get("country") or "").strip().upper(), values.get("business_purpose") or ""
+    if abroad and not re.fullmatch(r"[A-Z]{2}", country):
+        raise InputError(t("Zielland: Zoho braucht zwei Buchstaben, zum Beispiel KE für Kenia"))
+    amount = values.get("budget_amount")
+    if amount is not None and amount < 0:
+        raise InputError(t("{} darf nicht negativ sein", t("Budget")))
+    legs = [_leg(number, line) for number, line in enumerate(lines, 1)]
+    body = {
+        "trip_name": name,
+        "travel_type": values["travel_type"],
+        "destination_country_code": country if abroad else None,
+        "is_visa_required": values.get("visa") == "yes" if abroad else None,
+        "business_purpose": purpose if purpose or had.get("business_purpose") else None,
+        # Zoho keeps what a change leaves out, but deletes every part of the trip that is not in this list
+        "itineraries": legs if legs or old else None,
+    }
+    expect: dict = {
+        "trip_name": name,
+        "travel_type": values["travel_type"],
+        "business_purpose": _told(purpose),
+        **({"destination_country_code": _told(country)} if abroad else {}),
+        **({"is_visa_required": values.get("visa") == "yes"} if abroad else {}),
+        "itineraries": _parts(legs, not old),
+    }
+    was = had.get("budget") or {}
+    if amount:
+        currency, rate = _money(values, masters)
+        body["budget"] = {"amount": _num(amount), "currency_id": currency.id}
+        if currency.id != masters.base_currency().id:
+            body["budget"]["exchange_rate"] = _num(rate)
+        expect["budget"] = {"amount": amount, "currency_id": currency.id}
+    else:
+        if to_decimal(was.get("amount")) and was.get("currency_id"):
+            body["budget"] = {"amount": 0, "currency_id": was["currency_id"]}
+            expect["budget"] = lambda found: _told(ZERO)((found or {}).get("amount"))
+        for key in ("budget_amount", "currency", "exchange_rate"):  # they say nothing without a budget
+            values.pop(key, None)
+    notes, stay = [], {str(leg["itinerary_id"]) for leg in legs if "itinerary_id" in leg}
+    gone = [row for row in had.get("itineraries") or [] if str(row.get("itinerary_id")) not in stay]
+    if gone:
+        notes.append(t("Zoho löscht diese Abschnitte: {}", "; ".join(map(_leg_text, gone))))
+    if not old:
+        notes.append(t("Eingereicht wird die Reise erst mit F9 und Einreichen."))
+    search = Search(
+        "trips",
+        "trips",
+        {},
+        lambda row: same_text(row.get("trip_name"), name) and row.get("status") != "cancelled",
+        lambda row: f"{trip_label(row)}, {show(row.get('status'), 'status')}",
+        "expense",
+    )
+    return _Draft(_clean(body), expect, [], search, tuple(notes))
+
+
 # --- what comes back by itself ---
 
 
@@ -4566,6 +4878,8 @@ BUILDERS: dict[str, Callable[..., _Draft]] = {
     "ze_expense": _ze_expense,
     "ze_report": _ze_report,
     "ze_report_head": _ze_report,
+    "ze_advance": _ze_advance,
+    "ze_trip": _ze_trip,
     "item": _item,
     "account": _account,
     "project": project_draft,
@@ -4659,7 +4973,7 @@ def build(
 
 
 def _headline(module: Module, record: dict) -> tuple[tuple[str, str], ...]:
-    rows = ((c.title, show(record.get(c.key), c.kind)) for c in module.head or module.columns)
+    rows = ((c.title, show(dig(record, c.key), c.kind)) for c in module.head or module.columns)
     return tuple((title, text) for title, text in rows if text)
 
 
@@ -4700,6 +5014,12 @@ def delete_plan(module: Module, record: dict, company: Company) -> Plan:
     if module.key == "ze_reports":
         notes += in_hand(record, "draft", "rejected")
         notes.append(t("Die Auslagen bleiben in Zoho und gehören danach zu keinem Bericht mehr."))
+    if module.key == "ze_advances":
+        in_hand(record, module=module)
+        if record.get("account_id"):
+            notes.append(t("Geld, das schon ausgezahlt ist, kommt dadurch nicht zurück."))
+    if module.key == "ze_trips":
+        in_hand(record, module=module)
     if module.key == "items":
         notes.append(t("Steht der Artikel schon auf einem Beleg, lehnt Zoho das Löschen ab. Dann hilft Stilllegen."))
     if module.key == "chartofaccounts":

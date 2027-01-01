@@ -12,12 +12,14 @@ from rich.text import Text
 from textual.containers import VerticalScroll
 from textual.widgets import DataTable, Static
 
+from .. import advances, trips
 from ..api import ApiError
 from ..assets import with_course
 from ..bank import exclude_plan, is_excluded, is_open, move_batch, release_batch, release_plan, restore_plan
 from ..cashflow import spans
 from ..expense_reports import (
     add_plan,
+    advanced,
     approve_plan,
     period_of,
     reimburse_values,
@@ -62,7 +64,16 @@ from ..forms import (
 )
 from ..i18n import language, t
 from ..mail import CREDIT_MAIL, MAIL, REMINDER, fetch_draft, no_reminder
-from ..masters import OPEN_REPORTS, Choice, expense_label, report_label
+from ..masters import (
+    OPEN_REPORTS,
+    TRIP_OVER,
+    Choice,
+    advance_fits,
+    advance_label,
+    expense_label,
+    report_label,
+    trip_label,
+)
 from ..modules import GLOBAL_SEARCH, IN_USE, LISTS, MODULES, Column, Module, label_of, module_of, parts_of
 from ..months import Month, spoken
 from ..rates import with_rates
@@ -72,6 +83,7 @@ from ..taccounts import of_record
 from ..values import (
     InputError,
     days_until,
+    dig,
     is_linked,
     is_void,
     owed,
@@ -98,6 +110,7 @@ from .booking import (
     ReimburseScreen,
     RejectScreen,
     SetOffScreen,
+    StepScreen,
     SubmitScreen,
     attach,
     form_screen,
@@ -138,6 +151,7 @@ STEPS = {  # of a project, a currency or an asset
     "writeoff": write_off,
 }
 NEW_BELOW = {"projects": "Neue Aufgabe", "currencies": "Neuer Kurs"}  # what F6 adds to a record
+EXPENSE_STEPS = ("submit", "approve", "reject", "back", "cancel")  # of an advance or a trip
 ACCOUNTS = {"vendors": "vendoraccount", "customers": "customeraccount"}
 
 
@@ -244,6 +258,16 @@ class RecordActions:
             after(None)
         elif code == "V" and module.key in OFFSETS and unpaid(row):
             self.set_off(module, row, after)
+        elif code == "V" and module.key == "ze_reports" and advances.can_change(row):
+            self.use_advances(row, after)
+        elif code == "V" and module.key == "ze_reports":
+            self.say(t("Einen Vorschuss nimmt nur ein Bericht auf, der nicht eingereicht ist"), "warn")
+            after(None)
+        elif code == "V" and module.key == "ze_advances" and advances.is_free(row):
+            self.use_advance(row, after)
+        elif code == "V" and module.key == "ze_advances":
+            self.say(t("Verrechnen lassen sich nur genehmigte Vorschüsse, die noch offen sind"), "warn")
+            after(None)
         elif code == "V":
             self.say(t("Verrechnen lassen sich nur offene Gutschriften"), "warn")
             after(None)
@@ -437,6 +461,154 @@ class RecordActions:
             self.app.push_screen(ReimburseScreen(*found), after)
 
         self.job(prepare, ready, t("Auswahllisten werden geladen ..."))
+
+    # --- advances and trips of Zoho Expense ---
+
+    def take_step(self, module: Module, code: str, row: dict, after: Callable) -> None:
+        """Hand an advance or a trip in, decide about it, or end it."""
+        session, source = self.session, advances if module.key == "ze_advances" else trips
+        masters, company = session.masters, session.company
+        title = show(row.get(module.name_field)) or module.single
+
+        def fetch() -> dict:
+            return load_record(session, module, row)
+
+        def make(record: dict, values: dict) -> Plan:
+            if code == "submit":
+                return source.submit_plan(record, values, company)
+            if code == "reject":
+                return source.reject_plan(record, values, masters, company)
+            if code == "back":
+                return advances.give_back_plan(record, values, company)
+            return trips.cancel_plan(record, values, company)
+
+        def prepare() -> tuple[dict, dict]:
+            record = fetch()
+            if code == "back":  # says at once why not, instead of after the form
+                advances.to_give_back(record)
+            if code == "cancel":
+                trips.to_cancel(record)
+            return record, submit_values(record, masters) if code == "submit" else {}
+
+        def ready(found: tuple[dict, dict]) -> None:
+            record, values = found
+            form = {"back": advances.GIVE_BACK, "cancel": trips.CANCEL}.get(code)
+            form = form or (source.SUBMIT if code == "submit" else source.REJECT)
+            facts = (advances.about_advance if source is advances else trips.about_trip)(record)
+            screen = StepScreen(form, f"{title}: {form.title}", facts, lambda typed, _: make(record, typed), values)
+            self.app.push_screen(screen, after)
+
+        if code == "approve":
+            self.job(
+                lambda: source.approve_plan(fetch(), masters, company),
+                lambda plan: self.app.push_screen(PreviewScreen(plan, module), after),
+            )
+        else:
+            self.job(prepare, ready, t("Auswahllisten werden geladen ..."))
+
+    def use_advances(self, row: dict, after: Callable) -> None:
+        """Set advances off against this report. The only one that fits is already filled in."""
+        session = self.session
+
+        def prepare() -> tuple[dict, list[Choice]]:
+            report = load_record(session, MODULES["ze_reports"], row)
+            return report, session.masters.choices("open_advances", {"_report": report})
+
+        def ready(found: tuple[dict, list[Choice]]) -> None:
+            report, free = found
+            if not free:
+                who, code = report.get("submitter_name") or "", report.get("currency_code") or ""
+                self.say(t("Kein offener Vorschuss von {} in {}", who, code), "warn")
+                after(None)
+                return
+            screen = StepScreen(
+                advances.APPLY,
+                t("{}: Vorschuss verrechnen", show(report.get("report_name"))),
+                advances.about_report(report),
+                lambda _, lines: advances.apply_plan(report, lines, session.company),
+                {"_report": report},
+                [{"advance": free[0]}] if len(free) == 1 else [],
+            )
+            self.app.push_screen(screen, after)
+
+        self.job(prepare, ready, t("Auswahllisten werden geladen ..."))
+
+    def use_advance(self, row: dict, after: Callable) -> None:
+        """Set this advance off against a report of the same person. It is asked which one, if there are several."""
+        session = self.session
+
+        def prepare() -> tuple[Choice, list[Choice]]:
+            advance = load_record(session, MODULES["ze_advances"], row)
+            session.masters.reload("draft_reports")  # somebody may just have created or submitted one
+            reports = [c for c in session.masters.choices("draft_reports") if advance_fits(advance, c.data)]
+            return Choice(str(advance["advance_payment_id"]), advance_label(advance), advance), reports
+
+        def ready(found: tuple[Choice, list[Choice]]) -> None:
+            advance, reports = found
+
+            def plan(number: str) -> Plan:
+                report = load_record(session, MODULES["ze_reports"], {"report_id": number})
+                return advances.apply_plan(report, [{"advance": advance}], session.company)
+
+            def chosen(number: str | None) -> None:
+                if number is None:
+                    after(None)
+                else:
+                    self.job(lambda: plan(number), self.shown(after))
+
+            if not reports:
+                who, code = advance.data.get("user_name") or "", advance.data.get("currency_code") or ""
+                self.say(t("Kein Bericht von {} in {}, der nicht eingereicht ist", who, code), "warn")
+                after(None)
+            elif len(reports) == 1:
+                chosen(reports[0].id)
+            else:
+                actions = [(c.id, c.label) for c in reports]
+                self.app.push_screen(MenuDialog(t("Mit welchem Bericht verrechnen?"), actions), chosen)
+
+        self.job(prepare, ready)
+
+    def release_advance(self, module: Module, row: dict, after: Callable) -> None:
+        """Take an advance back out of a report, from either side. If there are several, the person chooses."""
+        session = self.session
+
+        def prepare() -> tuple[dict, list[dict]]:
+            record = load_record(session, module, row)
+            if module.key == "ze_reports":
+                return record, advances.rows_in(record)
+            return record, [r for r in record.get("expense_reports") or [] if r.get("report_id")]
+
+        def ready(found: tuple[dict, list[dict]]) -> None:
+            record, rows = found
+
+            def plan(other: dict) -> Plan:
+                if module.key == "ze_reports":
+                    return advances.release_plan(record, other, session.company)
+                report = load_record(session, MODULES["ze_reports"], {"report_id": str(other["report_id"])})
+                return advances.release_plan(report, record, session.company)
+
+            def chosen(number: str | None) -> None:
+                if number is None:
+                    after(None)
+                else:
+                    self.job(lambda: plan(rows[int(number)]), self.shown(after))
+
+            def name(other: dict) -> str:
+                if module.key == "ze_reports":
+                    return advance_label({"currency_code": record.get("currency_code"), **other})
+                return f"{other.get('report_number') or ''} {other.get('report_name') or ''}".strip()
+
+            if not rows:
+                self.say(t("Hier ist kein Vorschuss verrechnet"), "warn")
+                after(None)
+            elif len(rows) == 1:
+                chosen("0")
+            else:
+                self.app.push_screen(
+                    MenuDialog(t("Welche Verrechnung lösen?"), [(str(i), name(r)) for i, r in enumerate(rows)]), chosen
+                )
+
+        self.job(prepare, ready)
 
     def ask_month(self, rows: list[dict], then: Callable[[Month], None]) -> None:
         """One month for all of these journals. The one after the newest of them stands first."""
@@ -769,6 +941,12 @@ class RecordActions:
                 ("remove", t("Auslage herausnehmen")),
                 ("submit", t("Einreichen")),
             ]
+        if module.key == "ze_reports" and (not row or advances.can_change(row)):
+            out.append(("V", t("Vorschuss verrechnen")))
+            if advanced(row):
+                out.append(("release_advance", t("Vorschuss lösen")))
+        if module.key in ("ze_advances", "ze_trips"):
+            out += self.expense_steps(module, row)
         if module.key == "ze_reports":
             status = row.get("status")
             if status in ("submitted", "rejected"):
@@ -822,12 +1000,34 @@ class RecordActions:
         if module.key == "invoices" and (unpaid(row) or not row):
             out.append(("9", t("Zahlungserinnerung senden")))
         # among the bookings of the bank only what has a form here belongs to this list
-        partly = module.key in ("banktransactions", "ze_reports", "taxes")
+        partly = module.key in ("banktransactions", "ze_reports", "ze_advances", "ze_trips", "taxes")
         can_go = not partly or self.has_form(module, row)
         if module.key == "fixedassets" and row:
             can_go = disposable(row)
         if module.deletable and can_go:
             out.append(("4", t("Löschen")))
+        return out
+
+    @staticmethod
+    def expense_steps(module: Module, row: dict) -> list[tuple[str, str]]:
+        """What can be done with an advance or a trip, by where it stands."""
+        status, advance = row.get("status"), module.key == "ze_advances"
+        used = advance and advances.is_applied(row)
+        out = [("submit", t("Einreichen"))] if status in OPEN_REPORTS else []
+        if status in ("submitted", "rejected"):
+            out.append(("approve", t("Genehmigen")))
+        if status in ("submitted", "approved") and not used:
+            out.append(("reject", t("Zurückweisen")))
+        if advance and (not row or advances.is_free(row)):
+            out.append(("V", t("Mit Bericht verrechnen")))
+        if used:
+            out.append(("release_advance", t("Vom Bericht lösen")))
+        if advance and advances.is_free(row):
+            out.append(("back", t("Rückzahlung erfassen")))
+        if not advance and row and status not in TRIP_OVER:
+            out.append(("advance", t("Vorschuss dazu erfassen")))
+        if not advance and status in ("submitted", "approved", "rejected"):
+            out.append(("cancel", t("Reise stornieren")))
         return out
 
     @staticmethod
@@ -865,6 +1065,13 @@ class RecordActions:
                 self.remove_expense(str(row["report_id"]), after, str(row["expense_id"]))
             elif code == "remove":
                 self.remove_expense(str(row["report_id"]), after)
+            elif module.key in ("ze_advances", "ze_trips") and code in EXPENSE_STEPS:
+                self.take_step(module, code, row, after)
+            elif code == "release_advance":
+                self.release_advance(module, row, after)
+            elif code == "advance":
+                trip = Choice(str(row["trip_id"]), trip_label(row), row)
+                self.app.push_screen(FormScreen("ze_advance", {"trip": trip}), after)
             elif code == "submit":
                 self.submit(row, after)
             elif code in ("approve", "reject", "unpay"):
@@ -1103,7 +1310,9 @@ class ListScreen(Sortable, RecordActions, BaseScreen):
         if self.module.key == "purchaseorders":
             words["R"] = t("In Eingangsrechnung umwandeln")
         if self.module.key == "ze_reports":
-            words["E"] = t("Auslagen erstatten")
+            words |= {"E": t("Auslagen erstatten"), "V": t("Vorschuss verrechnen")}
+        if self.module.key == "ze_advances":
+            words["V"] = t("Mit Bericht verrechnen")
         return t("Codes: ") + "  ".join(f"{c} {words[c]}" for c in sorted(codes)) + t("  X Markieren. {}", enter)
 
     # --- loading ---
@@ -1498,7 +1707,7 @@ class RecordScreen(RecordActions, BaseScreen):
     def show_record(self) -> None:
         module, record = self.module, self.record
         columns, main = module.head or module.columns, owed(record)
-        fields = [(c.title, text) for c in columns if (text := show(main.get(c.key), c.kind))]
+        fields = [(c.title, text) for c in columns if (text := show(dig(main, c.key), c.kind))]
         self.query_one("#head", Static).update(two_columns(fields, self.app.size.width))
         for i, section in enumerate(module.sections):
             rows = record.get(section.key)
@@ -1646,7 +1855,7 @@ class ReceiptScreen(Sortable, BaseScreen):
         place = self.places[event.cursor_row]
         document, base = documents[place], module.record_path().format(id=self.row[module.id_field])
         # only these have a path per file, the others hand out one file per record
-        single = module.key in ("invoices", "creditnotes", "ze_expenses")
+        single = module.key in ("invoices", "creditnotes", "ze_expenses", "ze_advances")
         if not single and place:
             self.say(t("Zoho gibt hier über die API nur die erste Datei heraus"), "warn")
             return

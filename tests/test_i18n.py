@@ -18,6 +18,7 @@ from test_ui import LISTS, Driver, cash, fetched
 from test_writes import bill, book, record_of
 from zohoterm import __main__ as cli
 from zohoterm import (
+    advances,
     assets,
     bank,
     cashflow,
@@ -28,6 +29,7 @@ from zohoterm import (
     reports,
     statements,
     times,
+    trips,
     values,
     work,
     writes,
@@ -96,7 +98,8 @@ def declared() -> set[str]:
 
     described = (MODULES_AND_LISTS, MENU, FORMS, OFFSETS, REFUNDS, bank.OUT, bank.IN, LETTERS, reports.REPORTS)
     described += (expense_reports.ADD, expense_reports.SUBMIT, expense_reports.REJECT, expense_reports.REIMBURSE)
-    described += (expense_reports.CANCEL,)
+    described += (expense_reports.CANCEL, trips.SUBMIT, trips.REJECT, trips.CANCEL)
+    described += (advances.SUBMIT, advances.REJECT, advances.GIVE_BACK, advances.APPLY)
     described += (work.TASKS, projects.ONE_TASK, projects.PEOPLE, assets.WRITE_OFF, assets.SALE)
     tables = (screens.LogScreen, lists.SearchScreen, bank_screens.MatchScreen)
     tables += (statement.ImportScreen, statement.ReconciliationsScreen, statement.ReconcileScreen)

@@ -251,6 +251,8 @@ STATUS = {
     "approved": "genehmigt",
     "rejected": "zurückgewiesen",
     "recalled": "zurückgeholt",
+    "applied": "verrechnet",
+    "unapplied": "offen",
     "matched": "zugeordnet",
     "categorized": "kategorisiert",
     "manually_added": "manuell",
@@ -338,6 +340,10 @@ ACCOUNT_TYPE = {
 }
 # a compound tax is worked out on the price with the other taxes already on it
 TAX = {"tax": "einfach", "compound_tax": "zusammengesetzt"}
+# a trip of Zoho Expense and the parts of it; the last two are what Zoho's web page calls a hotel and a car
+TRAVEL = {"domestic": "Inland", "international": "Ausland"}
+LEG = {"flight": "Flug", "hotel": "Hotel", "car": "Auto", "train": "Zug", "bus": "Bus", "ferry": "Fähre"}
+LEG_NAMES = {"none": "hotel", "by_road": "car"}
 # how an asset is written down; the third and the fourth are for books in the USA and for the global edition
 METHOD = {
     "straight_line": "linear",
@@ -364,6 +370,8 @@ WORDS = {
     "billing": BILLING,
     "budget": BUDGET,
     "product": PRODUCT,
+    "travel": TRAVEL,
+    "leg": {**LEG, **{name: LEG[leg] for name, leg in LEG_NAMES.items()}},
     "item_use": {**ITEM_USE, "inventory": "Lagerartikel"},
     "tax": {**TAX, "tax_group": "Steuergruppe"},
 }
