@@ -3412,7 +3412,7 @@ def has_hours(record: dict) -> bool:
 
 
 def people_of(project: dict, masters: Masters) -> list[dict]:
-    """Who works on a project. Zoho does not document them in its record, but in a list below it."""
+    """Who works on a project. The record of the real Zoho names them, documented is only a list below it."""
     if isinstance(rows := project.get("users"), list):
         return rows
     return list(masters.client.pages(f"projects/{project['project_id']}/users", "users"))
@@ -3424,13 +3424,15 @@ def with_people(project: dict, masters: Masters) -> dict:
 
 
 def _people_moved(project: dict, masters: Masters) -> Callable[[], str]:
-    """Asked right before a change: it replaces the people too, and the record itself does not show them."""
+    """Asked right before a change: it replaces the people too, and the record has no time of its last change."""
 
     def known(rows: list[dict]) -> list:
         return sorted([str(row.get(key) or "") for key in ("user_id", *ROW_LABELS)] for row in rows)
 
     def moved() -> str:
-        if known(people_of({"project_id": project["project_id"]}, masters)) == known(project["users"]):
+        # first the record again: for a project without people Zoho answers the list with an error
+        now = masters.client.get(f"projects/{project['project_id']}").get("project") or {}
+        if known(people_of({**now, "project_id": project["project_id"]}, masters)) == known(project["users"]):
             return ""
         return t("Die Mitarbeiter des Projekts wurden in Zoho inzwischen geändert. Bitte neu laden.")
 
@@ -3609,8 +3611,8 @@ def project_draft(
         tasks, moved = [task_body(line, billing, budget) for line in lines], False
         first, rate = values["user"].id, values.get("user_rate")
         limit = whole_hours(hours_label, values.get("user_hours"))
-        person = _clean({"user_id": first, "rate": None if rate is None else _num(rate), "budget_hours": limit})
-        staff = [person] if len(person) > 1 else []
+        # user_id alone puts nobody on the project, and then Zoho takes no hours from that person
+        staff = [_clean({"user_id": first, "rate": None if rate is None else _num(rate), "budget_hours": limit})]
         if not tasks:
             notes.append(t("Ohne Aufgabe lassen sich in 5.4 keine Zeiten auf das Projekt erfassen."))
     had = (old or {}).get("budget_type")

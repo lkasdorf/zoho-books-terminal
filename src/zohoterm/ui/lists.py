@@ -1341,7 +1341,7 @@ class RecordScreen(RecordActions, BaseScreen):
         def fetch() -> tuple[dict, str]:
             record = load_record(session, module, self.row)
             if module.key == "projects":
-                try:  # nor does a project name the people on it, as far as it is documented
+                try:  # the documentation does not say that a project names the people on it
                     return {**record, "users": people_of(record, session.masters)}, ""
                 except ApiError as exc:
                     return record, t("Die Mitarbeiter ließen sich nicht laden: {}", exc)

@@ -115,7 +115,10 @@ def task_plan(project: dict, values: dict, company: Company, old: dict | None = 
     others = [row for row in project.get("tasks") or [] if str(row.get("task_id")) != task_id]
     if any(plain(row.get("task_name")) == plain(name) for row in others):
         raise InputError(t("Das Projekt hat schon eine Aufgabe {}", name))
-    path = f"projects/{project['project_id']}/tasks"
+    home = f"projects/{project['project_id']}"
+    path = f"{home}/tasks"
+    # the list under this path comes back without the documented name, the record of the project has them all
+    search = Search(home, "tasks", {}, lambda row: same_text(row.get("task_name"), name), task_title, within="project")
     return Plan(
         company.key,
         t("Aufgabe ändern") if old else t("Aufgabe anlegen"),
@@ -130,7 +133,7 @@ def task_plan(project: dict, values: dict, company: Company, old: dict | None = 
         task_id if old else "",
         {"task_name": name, **{key: told_as(key, value) for key, value in body.items() if key != "task_name"}},
         old,
-        None if old else Search(path, "tasks", {}, lambda row: same_text(row.get("task_name"), name), task_title),
+        None if old else search,
     )
 
 

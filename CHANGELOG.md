@@ -17,6 +17,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 ### Fixed
 
 - Items (5.2) can be changed and copied again. Zoho names a group for every item, and the program took each of them for a variant of an item group.
+- Projects (5.1): a new task stopped at the preview with "answer without 'tasks'". The program now looks for a task of the same name in the project itself.
+- A new project (5.1) had nobody working on it in Zoho, so Zoho refused hours on it ("This staff is not associated with this project"). The chosen person is now put on the project.
+- Projects (5.1): changing a project that nobody works on stopped with "Project does not exist".
 
 ## [0.11.0] - 2026-12-31
 
