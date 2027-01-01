@@ -2061,7 +2061,7 @@ class Books:
         elif action == "reimburse/cancel":
             if status != "reimbursed":
                 raise Refusal(400, 3021, "This report is not reimbursed.")
-            if not body.get("comments"):  # as the real Zoho, its documentation does not mention it
+            if not form or not body.get("comments"):  # as the real Zoho, which does not see it in JSON
                 raise Refusal(400, 113037, "Enter the reason for canceling the reimbursement.")
             for row in report.pop("reimbursements", []):
                 self._let_go(row["employee_reimbursement_id"])

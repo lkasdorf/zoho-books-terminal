@@ -504,6 +504,7 @@ def cancel_plan(report: dict, values: dict, company: Company) -> Plan:
         "reimburse/cancel",
         {"comments": values["comments"]},
         company,
+        form=True,  # as JSON, Zoho asks for the reason again
         preview=(
             *_contents(report),
             *((t("Erstattet"), paid_text(row)) for row in noted),

@@ -243,6 +243,7 @@ def test_a_reimbursement_is_taken_back(writer, zoho):
     made = undo(writer)
     assert made.request.path == "expensereports/R4/reimburse/cancel"
     assert made.request.body == {"comments": "Falsches Konto"}  # the real Zoho refuses without a reason
+    assert made.request.form  # and does not see it in JSON
     assert dict(made.preview)["Erstattet"] == "10.06.2026, 117.500,00 TZS"
     assert dict(made.preview)["Grund"] == "Falsches Konto"
     with pytest.raises(InputError, match="Grund fehlt"):
