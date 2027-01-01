@@ -22,7 +22,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - The view of an asset shows its history and the future depreciation by year.
 - Advances in Zoho Expense (7.5): enter, change, copy, delete, submit, recall, approve and reject them, and record that an advance has been returned. Zoho only knows the return of the whole advance.
 - Code `V` applies advances to an expense report that is not submitted, from the list of reports as well as from that of advances. F9 removes them again. Zoho does not document how an advance gets into a report, so the request is the one of Zoho's own web page.
-- Trips in Zoho Expense (7.6): enter, change, copy and delete them with their flights, hotels, cars, trains, buses and ferries, submit, recall, approve, reject, close, open again and cancel them, and enter an advance for a trip. Zoho does not document submitting, recalling and opening again, nor the parts of a new trip. These requests are also those of its web page.
+- Trips in Zoho Expense (7.6): enter, change, copy and delete them with their flights, hotels, cars, trains, buses and ferries, submit, recall, approve, reject, close, open again and cancel them, and enter an advance for a trip. The view of a trip and the preview for cancelling it name the number of advances that have not been returned. Zoho does not document submitting, recalling and opening again, nor the parts of a new trip. These requests are also those of its web page.
 
 ### Changed
 

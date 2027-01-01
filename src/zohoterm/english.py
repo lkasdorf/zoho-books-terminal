@@ -2400,6 +2400,7 @@ ENGLISH: dict[str, str] = {
     "becomes of advances for this trip is not documented. Please check in 7.5 afterwards.",
     "Das lässt sich in Zoho nicht zurücknehmen.": "This cannot be undone in Zoho.",
     "Vorschuss dazu erfassen": "New advance for this trip",
+    "Vorschüsse, nicht zurückgezahlt": "Advances not returned",
     # advances of Zoho Expense, and what they have to do with a report
     "Für wen": "For whom",
     "Konto, von dem das Geld kommt": "account the money comes from",

@@ -212,7 +212,10 @@ def test_a_trip_is_called_off_with_a_reason(writer):
         trips.cancel_plan(trip(writer, AGREED), {"comments": ""}, writer.company)
     made = trips.cancel_plan(trip(writer, AGREED), {"comments": "Kunde hat abgesagt"}, writer.company)
     assert any("Was aus Vorschüssen" in n for n in made.notes)
+    assert ("Vorschüsse, nicht zurückgezahlt", "1") in made.preview
     assert done(writer, made)["status"] == "cancelled"
+    made = trips.cancel_plan(trip(writer, WAITING), {"comments": "x"}, writer.company)  # a trip without an advance
+    assert not any("Vorschüss" in text for text in (*made.notes, *(name for name, _ in made.preview)))
     with pytest.raises(InputError, match="Die Reise ist storniert"):
         trips.approve_plan(trip(writer, AGREED), writer.masters, writer.company)
 

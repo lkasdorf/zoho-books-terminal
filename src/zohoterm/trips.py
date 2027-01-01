@@ -18,6 +18,7 @@ from .values import InputError, dig, show, show_amount
 from .writes import Plan
 
 TRIPS = MODULES["ze_trips"]
+ADVANCES = "unrefunded_advance_count"  # all that Zoho says about them in the record of a trip
 SUBMIT = FormSpec(
     "submit_trip",
     "Einreichen",
@@ -43,7 +44,8 @@ CANCEL = FormSpec(
 
 def about_trip(trip: dict) -> tuple[tuple[str, str], ...]:
     """What the head of the trip says, and its parts as a number."""
-    shown = [(c.title, show(dig(trip, c.key), c.kind)) for c in TRIPS.head if not c.key.startswith("budget")]
+    left_out = ("budget.amount", "budget.currency_code", *(() if trip.get(ADVANCES) else (ADVANCES,)))
+    shown = [(c.title, show(dig(trip, c.key), c.kind)) for c in TRIPS.head if c.key not in left_out]
     budget = trip.get("budget") or {}
     worth = (
         f"{show_amount(budget['amount'])} {budget.get('currency_code') or ''}".strip() if budget.get("amount") else ""
@@ -163,6 +165,11 @@ def cancel_plan(trip: dict, values: dict, company: Company) -> Plan:
     """Call a trip off."""
     to_cancel(trip)
     need(CANCEL, values, [])
+    notes = [t("Das lässt sich in Zoho nicht zurücknehmen.")]
+    if trip.get(ADVANCES) != 0:  # not named at all: there may be some
+        notes.append(
+            t("Was aus Vorschüssen zu dieser Reise wird, ist nicht dokumentiert. Bitte danach in 7.5 nachsehen.")
+        )
     return step(
         trip,
         t("Reise stornieren"),
@@ -174,8 +181,5 @@ def cancel_plan(trip: dict, values: dict, company: Company) -> Plan:
         preview=(*about_trip(trip), *preview_of(CANCEL, values, [])),
         table=parts(trip),
         expect={"status": status_in("cancelled")},
-        notes=(
-            t("Das lässt sich in Zoho nicht zurücknehmen."),
-            t("Was aus Vorschüssen zu dieser Reise wird, ist nicht dokumentiert. Bitte danach in 7.5 nachsehen."),
-        ),
+        notes=tuple(notes),
     )

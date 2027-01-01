@@ -3751,6 +3751,10 @@ class _Handler(BaseHTTPRequestHandler):
             )
             free = record["status"] in IN_HAND or books.never_asked(record)
             return {**record, "can_edit": free, "expense_reports": [row] if row else []}
+        if module.path == "trips":
+            paid = [a for a in books.table("expense", "advancepayments").values() if a["status"] != "void"]
+            count = sum(a["trip_id"] == record["trip_id"] for a in paid)
+            return {**record, "unrefunded_advance_count": count}
         if module.path == "vendorpayments":
             number = books.booked.get((record["paid_through_account_id"], record["payment_id"]), "")
             return {**record, "imported_transactions": books.imported(number)}

@@ -651,7 +651,8 @@ MODULES: dict[str, Module] = {m.key: m for m in (
                  _c("start_date", "Von", 0, "date"), _c("end_date", "Bis", 0, "date"),
                  _c("budget.amount", "Budget", 0, "amount"), _c("budget.currency_code", "Währung", 0),
                  _c("submitted_date", "Eingereicht am", 0, "date"), _c("approver_name", "Genehmigt von", 0),
-                 _c("business_purpose", "Zweck", 0)),
+                 _c("business_purpose", "Zweck", 0),
+                 _c("unrefunded_advance_count", "Vorschüsse, nicht zurückgezahlt", 0)),
            sections=(Section("itineraries", "Abschnitte", (
                _c("travel_mode", "Art", 8, "leg"),
                _c("flight.departure_airport_code|hotel.city|car.pick_up_location|train.departure_city|bus.departure_city"
