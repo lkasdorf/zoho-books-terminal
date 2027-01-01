@@ -559,11 +559,11 @@ class Books:
         self._keep_statement(body["account_id"], new, body["start_date"], body["end_date"])
 
     def last_statement(self, account_id: str) -> dict:
-        """The one imported last, with its lines."""
+        """The one imported last, with its lines. The real Zoho does not give their description here."""
         mine = [s for s in self.statements if s["account_id"] == account_id]
         if not mine:
             return {}
-        kept = ("transaction_id", "date", "amount", "payee", "description", "reference_number", "status")
+        kept = ("transaction_id", "date", "amount", "payee", "reference_number", "status")
         rows = [{key: self.lines[n][key] for key in kept} for n in mine[-1]["lines"]]
         return {**{k: v for k, v in mine[-1].items() if k != "lines"}, "transactions": rows}
 
