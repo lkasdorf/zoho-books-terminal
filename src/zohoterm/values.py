@@ -296,6 +296,9 @@ BOOKING = {
     "creditnote": "Gutschrift",
     "write_off": "Ausbuchung",
     "fixed_asset_depreciation": "Abschreibung",
+    # seen in a picture only, cut off after "write"
+    "fixed_asset_writeoff": "Ausbuchung",
+    "fixed_asset_write_off": "Ausbuchung",
 }
 
 
@@ -398,7 +401,9 @@ def show(value, kind: str = "text") -> str:
         return show_days(value) if isinstance(value, int) else ""
     if kind == "status":
         text = str(value or "")
-        return text.lower().replace("_", " ") if language() == "en" else STATUS.get(text.lower(), text)
+        if language() != "en":
+            return STATUS.get(text.lower(), text)
+        return "written off" if text.lower() == "write_off" else text.lower().replace("_", " ")
     if kind in WORDS:
         text = str(value or "")
         # Zoho lists its kinds of bookings nowhere, an unknown one is at least readable
