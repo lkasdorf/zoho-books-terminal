@@ -305,10 +305,19 @@ def credit_mail_plan(module: Module, record: dict, draft: dict, values: dict, co
     )
 
 
+def no_reminder(record: dict) -> str:
+    """Why this invoice cannot be reminded of, or nothing."""
+    if unpaid(record):
+        return ""
+    if record.get("status") == "draft":
+        return t("Diese Rechnung ist noch ein Entwurf: erst senden (Code 7) oder mit F9 als versendet markieren")
+    return t("Erinnern lässt sich nur an offene Rechnungen")
+
+
 def reminder_plan(module: Module, record: dict, draft: dict, values: dict, company: Company) -> Plan:
     """Zoho counts the reminders of an invoice, so one more shows that this one went out."""
-    if not unpaid(record):
-        raise InputError(t("Erinnern lässt sich nur an offene Rechnungen"))
+    if why_not := no_reminder(record):
+        raise InputError(why_not)
     if not draft.get("body"):
         raise InputError(t("Zoho hat keinen Mailtext geliefert"))
     need(REMINDER, values, [])

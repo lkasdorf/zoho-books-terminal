@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 ### Changed
 
 - A mail only asks about receipts to send along if the invoice, quote or order has any. Before, a "yes" without receipts stopped at the preview.
+- Payment reminder (code `9`) on a draft invoice now says what to do first: send it or mark it as sent.
 
 ### Fixed
 

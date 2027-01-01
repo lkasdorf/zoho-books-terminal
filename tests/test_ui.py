@@ -2488,6 +2488,6 @@ async def test_nothing_to_remind_of(ui, zoho):
     await ui.keys("f12")
     await ui.go("1.1")
     await ui.keys("9", "enter")  # the newest invoice is a draft
-    assert isinstance(ui.screen, ListScreen) and "nur an offene Rechnungen" in ui.message()
+    assert isinstance(ui.screen, ListScreen) and "noch ein Entwurf" in ui.message()
     await ui.keys("f9")
     assert "Zahlungserinnerung senden" not in [text for _, text in ui.screen.actions]

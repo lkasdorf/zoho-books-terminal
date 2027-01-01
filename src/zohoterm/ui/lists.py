@@ -55,7 +55,7 @@ from ..forms import (
     undo_plan,
 )
 from ..i18n import language, t
-from ..mail import CREDIT_MAIL, MAIL, REMINDER, fetch_draft
+from ..mail import CREDIT_MAIL, MAIL, REMINDER, fetch_draft, no_reminder
 from ..masters import OPEN_REPORTS, Choice, expense_label, report_label
 from ..modules import GLOBAL_SEARCH, LISTS, MODULES, Column, Module, label_of, module_of, parts_of
 from ..months import Month, spoken
@@ -189,7 +189,8 @@ class RecordActions:
         elif code == "9" and module.key == "invoices" and unpaid(row):
             self.write_mail(module, row, after, REMINDER)
         elif code == "9":
-            self.say(t("Erinnern lässt sich nur an offene Rechnungen"), "warn")
+            why_not = no_reminder(row) if module.key == "invoices" else ""
+            self.say(why_not or t("Erinnern lässt sich nur an offene Rechnungen"), "warn")
             after(None)
         elif code == "7":
             what = t("Per Mail gehen von hier nur Rechnungen, Angebote, Gutschriften und Bestellungen hinaus")
