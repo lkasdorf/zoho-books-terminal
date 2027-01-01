@@ -34,6 +34,7 @@ from zohoterm.writes import BOOKED, REFUSED, UNCLEAR, GateError
 NOTES, TAKEN = MODULES["creditnotes"], MODULES["vendorcredits"]
 GIVEN = {"customer": "Kilima", "date": "12.6.26", "tax_mode": "netto"}
 HOURS = {"item": "Beratung", "quantity": "2", "rate": "1000", "account": "4000"}
+WORD = {"notes": "Neu"}  # a change, as the same once more is not booked
 
 
 @pytest.fixture(autouse=True)
@@ -169,7 +170,7 @@ def test_a_change_keeps_what_the_form_does_not_show(writer, zoho):
 def test_an_open_credit_stays_open_when_it_is_changed(writer):
     record = credit(writer, creditnote_number="GS-2026-003")
     values, lines = load(FORMS["creditnote"], record, writer.masters)
-    made = build(FORMS["creditnote"], values, lines, writer.masters, writer.company, record)
+    made = build(FORMS["creditnote"], {**values, **WORD}, lines, writer.masters, writer.company, record)
     assert "is_draft" not in made.request.body
     assert book(writer, made).record["status"] == "open"
 
@@ -197,7 +198,7 @@ def test_a_credit_changed_by_somebody_else_is_not_overwritten(writer, zoho, stam
     module, number = (NOTES, "creditnotes") if stamp == "updated_time" else (TAKEN, "vendorcredits")
     record = credit(writer, module, status="open")
     values, lines = load(FORMS[module.form], record, writer.masters)
-    made = build(FORMS[module.form], values, lines, writer.masters, writer.company, record)
+    made = build(FORMS[module.form], {**values, **WORD}, lines, writer.masters, writer.company, record)
     books = zoho.of("muster")
     books.table("books", number)[record[module.id_field]]["last_modified_time"] = books._stamp()
     with pytest.raises(GateError, match="inzwischen geändert"):

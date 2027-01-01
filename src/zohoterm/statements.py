@@ -568,8 +568,10 @@ def undo_import_plan(account: dict, client: ZohoClient, company: Company) -> Pla
     if last is None:
         raise InputError(t("Zu {} ist in Zoho kein Kontoauszug eingelesen", name))
     number, lines = str(last["statement_id"]), last.get("transactions") or []
-    waiting = {str(r["transaction_id"]) for r in rows_with(client, account_id, OPEN) if is_open(r)}
+    waiting = {str(r["transaction_id"]): r for r in rows_with(client, account_id, OPEN) if is_open(r)}
     gone = sum(str(line.get("transaction_id")) not in waiting for line in lines)
+    # Zoho leaves the description out here, only the open lines have it
+    lines = [{**waiting.get(str(line.get("transaction_id")), {}), **line} for line in lines]
     notes = [t("Zoho löscht die eingelesenen Bankumsätze, ohne Weg zurück. Die Datei der Bank bleibt.")]
     if gone:
         text = t(

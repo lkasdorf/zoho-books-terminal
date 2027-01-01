@@ -306,6 +306,7 @@ def test_the_last_statement_is_taken_back(writer, zoho):
     run(writer, plan_for(writer, new_lines()))
     plan = undo_import_plan(ACCOUNT, writer.client, writer.company)
     assert plan.request.method == "DELETE" and len(plan.table) == 3 and len(plan.notes) == 1
+    assert all(row[2] for row in plan.table[1:])  # the description, which Zoho leaves out of the statement
     assert writer.gate.review(plan).word == "MUSTER LÖSCHEN"
     outcome = run(writer, plan)
     assert (outcome.status, outcome.check, outcome.gone) == (BOOKED, "Kontoauszug ist zurückgenommen", True)

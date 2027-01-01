@@ -10,6 +10,7 @@ It copies what is known about the real one:
 - deleting a payment reopens its bills
 - the mail of a quote comes without "data" around it, that of an invoice with it
 - an invoice made with invoiced_estimate_id marks its quote as invoiced
+- a sales order is made from an accepted quote only, which stays accepted, and a change of it must not name the quote
 - the record of a credit note lacks the net sum, the kind of its prices, whether it was mailed and
   last_modified_time, its list has the last two; the mail of one comes as a list with one entry
 - a credit goes to invoices or bills by amount_applied only, and never more than is open on either side
@@ -158,6 +159,7 @@ PDF = b"%PDF-1.4\n% Demo\n%%EOF\n"
 NUMBERS = {
     "vendor_payment": "payment_id",
     "customer_payment": "payment_id",
+    **dict.fromkeys(("fixed_asset_depreciation", "fixed_asset_sale", "fixed_asset_write_off"), "fixed_asset_id"),
     **dict.fromkeys(
         (
             "transfer_fund",
@@ -231,6 +233,7 @@ MOVED = {
     "recurringexpenses": "update_recurring_expense",
 }
 IN_HAND = ("draft", "recalled", "rejected")  # what the person can still change in Zoho Expense
+PETTY_CASH = "A1003"  # the account of an advance that names none
 # what a part of a trip must say, by the way to travel
 RIDE = ("departure_city", "departure_date", "arrival_city")
 LEGS = {
@@ -257,6 +260,16 @@ ASSET_ROW = (
     "computation_type",
     "total_life",
     "status",
+    "created_time",
+)
+TYPE_ROW = (
+    "fixed_asset_type_id",
+    "fixed_asset_type_name",
+    "depreciation_method",
+    "expense_account_id",
+    "expense_account_name",
+    "depreciation_account_id",
+    "depreciation_account_name",
     "created_time",
 )
 ASSET_HIDDEN = ("history", "booked", "last_modified_time")
@@ -400,6 +413,7 @@ class Books:
         self.company = company
         self.base = COMPANIES[company].currency
         self.today = today
+        self.approves_advances = True  # a setting of Zoho Expense, without it a new advance is approved at once
         self.next_id = 5000
         self.next_entry = 0  # what a payment has given to one bill or invoice
         self.next_rate = 0
@@ -454,6 +468,8 @@ class Books:
                 asset["booked"] = False  # by the journals
                 self._write_down(asset)
         self.rates: dict[str, list[dict]] = {}  # by currency
+        self.fetched: dict[str, float] = {}  # the rates of today, if this company lets Zoho fetch them
+        self.entered: set[str] = set()  # the currencies that got a rate all the same
         for currency in self.table("books", "settings/currencies").values():
             for row in data.exchange_rates(today, currency):
                 self.exchange_rate(currency, row)
@@ -556,11 +572,11 @@ class Books:
         self._keep_statement(body["account_id"], new, body["start_date"], body["end_date"])
 
     def last_statement(self, account_id: str) -> dict:
-        """The one imported last, with its lines."""
+        """The one imported last, with its lines. The real Zoho does not give their description here."""
         mine = [s for s in self.statements if s["account_id"] == account_id]
         if not mine:
             return {}
-        kept = ("transaction_id", "date", "amount", "payee", "description", "reference_number", "status")
+        kept = ("transaction_id", "date", "amount", "payee", "reference_number", "status")
         rows = [{key: self.lines[n][key] for key in kept} for n in mine[-1]["lines"]]
         return {**{k: v for k, v in mine[-1].items() if k != "lines"}, "transactions": rows}
 
@@ -849,7 +865,7 @@ class Books:
         if path == "invoices":
             self._not_sold_with(record_id)
         record = self._shape(product, path, dict(body), old)
-        if path == TAXES and record["tax_percentage"] != old["tax_percentage"]:
+        if path == TAXES and record["tax_percentage"] != old["tax_percentage"] and self._taxed(record_id):
             return self._replace_rate(old, body)
         id_field = self.ids[(product, path)]
         record[id_field], record["documents"] = record_id, old.get("documents", [])
@@ -886,11 +902,13 @@ class Books:
         if path == "fixedassettypes" and any(
             asset["fixed_asset_type_id"] == record_id for asset in self.table("books", "fixedassets").values()
         ):
-            raise Refusal(400, 120011, "Fixed assets are recorded for this type. It cannot be deleted.")
+            raise Refusal(
+                400, 100020, "This fixed asset type cannot be deleted as it has been associated with fixed assets."
+            )
         if path == "items" and self._sells(record_id):
             raise Refusal(400, 2006, "Items which are a part of other transactions cannot be deleted.")
         if path == TAXES and self._taxed(record_id):
-            raise Refusal(400, 1040, "This tax is associated with transactions. It cannot be deleted.")
+            raise Refusal(400, 100019, "This tax cannot be deleted because it has been used in transactions.")
         if path == "projects" and self.worked("project_id", record_id):
             raise Refusal(400, 15004, "Time entries are recorded for this project. It cannot be deleted.")
         if path == "chartofaccounts":
@@ -901,7 +919,7 @@ class Books:
                 raise Refusal(400, 3011, f"This report is {record['status']}. It cannot be deleted.")
             self._put_into(None, self.in_report(record_id))
             self._take_out(record_id)
-        if path in ("advancepayments", "trips") and record["status"] not in IN_HAND:
+        if path in ("advancepayments", "trips") and record["status"] not in IN_HAND and not self.never_asked(record):
             raise Refusal(400, 3030, f"This record is {record['status']}. It cannot be deleted.")
         del self.table(product, path)[record_id]
         self._settle_orders(path, record)
@@ -973,7 +991,7 @@ class Books:
     def open_lines(self, order: dict, path: str = "purchaseorders", but: str = "") -> list[tuple[dict, float]]:
         """The lines of an order, each with what no bill or invoice has taken of it. The one named `but` is left out.
 
-        A void one does: the real Zoho leaves the order to a vendor as billed. Of the other orders nobody knows.
+        A void one counts as well, for orders to vendors as for those from customers: so it is at the real Zoho.
         """
         taken: dict[str, float] = {}
         made = FOLLOWED[path]
@@ -1114,10 +1132,14 @@ class Books:
     def _sales_order(self, path: str, body: dict, old: dict | None) -> dict:
         self._must(body, "customer_id", "date")
         self._known("contacts", body["customer_id"], "Customer")
+        if old and "estimate_id" in body:
+            raise Refusal(400, 8, "Invalid Element estimate_id")
         self._known("estimates", body.get("estimate_id"), "Estimate")
         quote = self.table("books", "estimates").get(body.get("estimate_id") or "", {})
         if quote.get("customer_id", body["customer_id"]) != body["customer_id"]:
             raise Refusal(400, 4, "Invalid value passed for estimate_id")
+        if quote and not old and quote["status"] != "accepted":
+            raise Refusal(400, -1, "Only accepted quotes can be converted to sales orders.")
         number = body.get("salesorder_number") or (old or {}).get("salesorder_number")
         number = number or f"AU-AUTO-{self._number(path):03}"
         if any(row is not old and row["salesorder_number"] == number for row in self.table("books", path).values()):
@@ -1127,7 +1149,7 @@ class Books:
             customer_name=self._name("contacts", body["customer_id"], "contact_name"),
             salesorder_number=number,
             shipment_date=body.get("shipment_date") or "",
-            estimate_id=body.get("estimate_id") or "",
+            estimate_id=(old or body).get("estimate_id") or "",
             custom_fields=self._own_fields(body, "salesorder"),
             template_name="Standard" if body.get("template_id") else "",
             status=(old or {}).get("status") or "draft",
@@ -2007,6 +2029,8 @@ class Books:
         self._known("settings/currencies", currency, "Currency")
         if parent and (kind in ("bank", "credit_card") or parent == number):
             raise Refusal(400, 4, "Invalid value passed for parent_account_id")
+        if parent and self.table("books", "chartofaccounts")[parent]["account_type"] != kind:
+            raise Refusal(400, 11039, "The chosen parent and child accounts should be of the same type.")
         return {
             "account_name": body["account_name"],
             "account_type": kind,
@@ -2178,6 +2202,9 @@ class Books:
     def _asset_type(self, body: dict, old: dict | None) -> dict:
         self._must(body, "fixed_asset_type_name")
         self._only("fixedassettypes", "fixed_asset_type_name", body["fixed_asset_type_name"], old)
+        for key in ("depreciation_frequency", "total_life", "computation_type"):
+            if old and key in old:
+                body.setdefault(key, old[key])  # the real one keeps what it is not told
         self._how(body)
         return body
 
@@ -2330,13 +2357,14 @@ class Books:
                     "entity_type": "invoice",
                     "transaction_number": invoice["invoice_number"],
                     "transaction_date": invoice["date"],
-                    "amount": line["item_total"],
                     "status": invoice["status"],
                     "type": "sale",
                 }
             ]
         rows = [asset["history"][0], *self._course(asset, day, exact=kind == "sale")]
         value, cost = rows[-1]["current_value"], asset["asset_cost"]
+        if kind == "sale":
+            asset["associated_transactions"][0]["amount"] = value  # what left the books, not what was paid
         parts = (
             (asset["asset_account_id"], brought - cost),
             (asset["depreciation_account_id"], cost - value),
@@ -2631,7 +2659,7 @@ class Books:
         return f"{front}{max((int(n[len(front) :]) for n in rows if n.startswith(front)), default=0) + 1:05}"
 
     def _advance(self, body: dict, old: dict | None) -> dict:
-        if old and old["status"] not in IN_HAND:
+        if old and old["status"] not in IN_HAND and not self.never_asked(old):
             raise Refusal(400, 3031, f"This advance is {old['status']}. It cannot be edited.")
         self._must(body, "date", "amount", "currency_id", "user_id")
         self._known("users", body["user_id"], "User", "expense")
@@ -2642,27 +2670,28 @@ class Books:
             raise Refusal(400, 15, "Please ensure that the text has less characters.")
         user = self.table("expense", "users")[body["user_id"]]
         trip = self.table("expense", "trips").get(body.get("trip_id") or "", {})
+        through = body.get("account_id", "" if old else PETTY_CASH)  # Zoho takes one by itself
         kept = {
             k: v
             for k, v in (old or {}).items()
             if k in ("advance_payment_id", "status", "approver_id", "approver_name")
         }
         return {
-            "status": "draft",
-            "advance_status": "unapplied",
+            "status": "draft" if self.approves_advances else "approved",
+            "advance_status": "unreported",
             "reference_number": "",
             "notes": "",
-            "account_id": "",
             "trip_id": "",
             "approver_id": "",
             "approver_name": "",
             **kept,
             **body,
+            "account_id": through,
             "exchange_rate": _num(body.get("exchange_rate")) or 1.0,
             "user_name": user["name"],
             "user_email": user["email"],
             "currency_code": self._name("settings/currencies", body["currency_id"], "currency_code"),
-            "account_name": self._name("chartofaccounts", body.get("account_id"), "account_name"),
+            "account_name": self._name("chartofaccounts", through, "account_name"),
             "trip_number": trip.get("trip_number", ""),
             "trip_name": trip.get("trip_name", ""),
         }
@@ -2731,7 +2760,7 @@ class Books:
         }
         if action not in need:
             raise Refusal(404, 5, "Invalid URL Passed")
-        if status not in need[action] or record.get("advance_status") == "applied":
+        if status not in need[action] or record.get("advance_status") == "reported":
             raise Refusal(400, 3033, f"This {what} is {status}.")
         if action == "submit":
             given = json.loads(body["JSONString"]) if trip and form and "JSONString" in body else params
@@ -2757,9 +2786,17 @@ class Books:
         reason = (body if trip and form else params).get("comments", "")
         if action == "cancel" and not reason:
             raise Refusal(400, 3034, "Enter the reason for cancelling the trip.")
+        if action == "cancel":  # the real one does that too, and leaves the advances alone
+            record.update(start_date=self.today.isoformat(), end_date=self.today.isoformat())
         self.mails.append({f"{what}_id": record[self.ids[("expense", path)]], "action": action, "comments": reason})
         record["last_modified_time"] = self._stamp()
         return f"The {what} has been updated."
+
+    @staticmethod
+    def never_asked(record: dict) -> bool:
+        """An advance that Zoho approved at once, as nobody has to. It can still be changed until it is in a report."""
+        free = record["status"] == "approved" and record.get("advance_status") == "unreported"
+        return free and not record["approver_id"]
 
     def advances_in(self, report: dict) -> list[dict]:
         """The advances that are set off against this report, and how much of each it has used up."""
@@ -2782,7 +2819,7 @@ class Books:
     def _take_out(self, report_id: str, numbers: tuple[str, ...] = ()) -> None:
         for row in self.table("expense", "advancepayments").values():
             if row.get("report_id") == report_id and (not numbers or row["advance_payment_id"] in numbers):
-                row.update(report_id="", advance_status="unapplied", last_modified_time=self._stamp())
+                row.update(report_id="", advance_status="unreported", last_modified_time=self._stamp())
 
     def move_advances(self, report: dict, action: str, body: dict, form: bool) -> list[dict]:
         """Advances into a report or out of it. What goes wrong is only said in a list beside the success."""
@@ -2796,11 +2833,11 @@ class Books:
         for number in numbers:
             row = self.record("expense", "advancepayments", number)
             fits = row["status"] == "approved" and row["currency_code"] == report["currency_code"]
-            free = row["advance_status"] == "unapplied" if action == "advance" else row.get("report_id")
+            free = row["advance_status"] == "unreported" if action == "advance" else row.get("report_id")
             if report["status"] not in IN_HAND or not fits or not free or row["user_name"] != report["submitter_name"]:
                 wrong.append({"advance_payment_id": number, "message": "The advance cannot be used for this report."})
             elif action == "advance":
-                row.update(report_id=report["report_id"], advance_status="applied", last_modified_time=self._stamp())
+                row.update(report_id=report["report_id"], advance_status="reported", last_modified_time=self._stamp())
             else:
                 self._take_out(report["report_id"], (number,))
         report["last_modified_time"] = self._stamp()
@@ -2938,7 +2975,8 @@ class Books:
         for asset in self.table("books", "fixedassets").values():
             for row in asset["history"]:
                 if row["parts"]:
-                    post(asset, row["valuation_date"], "fixed_asset", asset["asset_number"], "", list(row["parts"]))
+                    kind = f"fixed_asset_{row['type']}"
+                    post(asset, row["valuation_date"], kind, asset["asset_number"], "", list(row["parts"]))
         for report in self.table("expense", "expensereports").values():
             for r in report.get("reimbursements") or []:
                 if account := r.get("account_id"):
@@ -3149,6 +3187,7 @@ class FakeZoho:
         self.tokens: dict[str, str] = {}  # access token to company
         self.token_requests = 0
         self.token_answer: tuple[int, dict] | None = None
+        self.organizations: list[dict] | None = None  # what every login belongs to, instead of its one company
         self.remaining = 4500
         self.stopped = False
         self.books = {c.org_id: Books(key, self.today) for key, c in COMPANIES.items()}
@@ -3314,7 +3353,8 @@ class _Handler(BaseHTTPRequestHandler):
         books = zoho.books[org]
         ok = {"code": 0, "message": "success"}
         if path == "organizations":
-            return 200, {**ok, "organizations": [{"organization_id": org, "name": COMPANIES[company].name}]}, ""
+            own = [{"organization_id": org, "name": COMPANIES[company].name}]
+            return 200, {**ok, "organizations": own if zoho.organizations is None else zoho.organizations}, ""
         if path.startswith("reports/"):
             return 200, {**ok, **books.report(path.split("/")[1], params)}, ""
         if path == "bankaccounts":
@@ -3345,6 +3385,10 @@ class _Handler(BaseHTTPRequestHandler):
             return 200, {**ok, "fields": rows}, ""
         if product == "expense" and path == "users" and self.command == "GET":
             return 200, {**ok, **self._page(list(books.table(product, path).values()), "users", params)}, ""
+        if path == "fixedassettypes/editpage" and self.command == "GET":  # not documented, the web page uses it
+            record = books.record(product, "fixedassettypes", params.get("fixed_asset_type_id", ""))
+            named = self._detail(books, MODULES["assettypes"], record)
+            return 200, {**ok, "fixed_asset_type": {"total_life_basis": "months", **named}}, ""
         if path == "bills/editpage/frompurchaseorders" and self.command == "GET":
             return 200, {**ok, **books.bill_proposal(params.get("purchaseorder_ids", ""))}, ""
         module, rest = self._module(product, path)
@@ -3599,12 +3643,19 @@ class _Handler(BaseHTTPRequestHandler):
     def _rates(self, books: Books, currency: dict, rate_id: str, params: dict, body: dict, ok: dict) -> tuple:
         """The exchange rates below a currency."""
         rows = books.rates.get(currency["currency_id"]) or []
+        if not rate_id and self.command == "GET" and currency["currency_id"] in books.fetched:
+            today = {key: currency[key] for key in ("currency_id", "currency_code")}
+            today |= {"is_market_closed_rates": False, "rate": books.fetched[currency["currency_id"]]}
+            return 200, {**ok, **self._page([today], "exchange_rates", params)}, ""
         if not rate_id and self.command == "GET":
+            if not rows:
+                raise Refusal(404, 1002, "Resource does not exist.")
             rows = [r for r in rows if r["effective_date"] >= params.get("from_date", "")]
             rows = sorted(rows, key=lambda r: r["effective_date"], reverse=params.get("sort_order") == "D")
             return 200, {**ok, **self._page(rows, "exchange_rates", params)}, ""
         if not rate_id and self.command == "POST":
             books.exchange_rate(currency, body)
+            books.entered.add(currency["currency_id"])
             return 201, {**ok, "message": "The exchange rate has been added.", "exchange_rate": 1}, ""
         rate = next((r for r in rows if r["exchange_rate_id"] == rate_id), None)
         if rate is None:
@@ -3671,14 +3722,17 @@ class _Handler(BaseHTTPRequestHandler):
 
     @staticmethod
     def _detail(books: Books, module, record: dict) -> dict:
+        if module.path == "settings/currencies":
+            return {**record, "auto_exchange_rate_enabled": bool(books.fetched)}
         if module.path == "expensereports":
             rows = books.in_report(record["report_id"])
             total = round(sum(e["total"] for e in rows), 2)
             back = round(sum(e["total"] for e in rows if e["is_reimbursable"]), 2)
-            left = books.still_owed(record) if record["status"] == "approved" else 0.0
             used = books.advances_in(record)
+            over = round(sum(row["excess_amount"] for row in used), 2)
+            left = round(books.still_owed(record) - over, 2)  # Zoho names it after the reimbursement too
             sums = {"total": total, "reimbursable_total": back, "amount_to_be_reimbursed": left}
-            sums["advance_total"] = round(sum(row["applied_amount"] for row in used), 2)
+            sums |= {"amount_to_be_refunded": over, "advance_total": round(sum(row["amount"] for row in used), 2)}
             sums["advance_payments"] = used
             hidden = ("account_id", "exchange_rate", "reference_number")  # not documented there
             paid = [{k: v for k, v in r.items() if k not in hidden} for r in record.get("reimbursements") or []]
@@ -3697,7 +3751,12 @@ class _Handler(BaseHTTPRequestHandler):
                 if report
                 else {}
             )
-            return {**record, "expense_reports": [row] if row else []}
+            free = record["status"] in IN_HAND or books.never_asked(record)
+            return {**record, "can_edit": free, "expense_reports": [row] if row else []}
+        if module.path == "trips":
+            paid = [a for a in books.table("expense", "advancepayments").values() if a["status"] != "void"]
+            count = sum(a["trip_id"] == record["trip_id"] for a in paid)
+            return {**record, "unrefunded_advance_count": count}
         if module.path == "vendorpayments":
             number = books.booked.get((record["paid_through_account_id"], record["payment_id"]), "")
             return {**record, "imported_transactions": books.imported(number)}
@@ -3808,13 +3867,22 @@ class _Handler(BaseHTTPRequestHandler):
         rows = list(books.table(module.product, module.path).values())
         if module.path == "expensereports":
             rows = [self._detail(books, module, r) for r in rows]
-            for name in ("expenses", "reimbursements", "amount_to_be_reimbursed"):
+            for name in (
+                "expenses",
+                "reimbursements",
+                "amount_to_be_reimbursed",
+                "advance_total",
+                "advance_payments",
+                "amount_to_be_refunded",
+            ):
                 rows = [{k: v for k, v in r.items() if k != name} for r in rows]
         if module.path == "contacts":
             rows = [self._detail(books, module, r) for r in rows]
         if module.path == "advancepayments":
             rows = self._some_advances(books, rows, params)
             params = {k: v for k, v in params.items() if k not in ("status", "filter_by")}
+        if module.path == TAXES:  # a rate that was put by is left out
+            rows = [r for r in rows if r["status"] == "Active"]
         if module.path == "chartofaccounts":
             names = {r["account_id"]: r["account_name"] for r in rows}
             rows = [{**r, "parent_account_name": names.get(r.get("parent_account_id"), "")} for r in rows]
@@ -3873,12 +3941,15 @@ class _Handler(BaseHTTPRequestHandler):
         if module.path == TAXES:
             left_out = {*DETAIL_ONLY, "created_time", "last_modified_time"}
         slim = [{k: v for k, v in r.items() if k not in left_out} for r in rows]
+        if module.path == "settings/currencies" and books.fetched:
+            untold = {"exchange_rate": 0.0, "effective_date": ""}
+            slim = [row if row["currency_id"] in books.entered else {**row, **untold} for row in slim]
         if module.path == "recurringexpenses":
             slim = [_spelled(row) for row in slim]
         if module.path == "fixedassets":
             slim = [{k: v for k, v in row.items() if k in ASSET_ROW} for row in slim]
         if module.path == "fixedassettypes":
-            slim = [self._detail(books, module, row) for row in slim]
+            slim = [{k: v for k, v in row.items() if k in TYPE_ROW} for row in slim]
         if module.key == "ze_expenses":  # the text of the only line stands in the list as well
             slim = [{**row, "description": _only_text(r)} for row, r in zip(slim, rows, strict=True)]
         if module.key in ("bills", "expenses", "invoices", "purchaseorders", "salesorders"):
@@ -3889,6 +3960,8 @@ class _Handler(BaseHTTPRequestHandler):
     def _some_advances(books: Books, rows: list[dict], params: dict) -> list[dict]:
         """The list of advances takes its status in two ways, and has one of its own for what became of them."""
         wanted = params.get("status") or params.get("filter_by", "").removeprefix("Status.").lower()
+        # The real Zoho is asked for one word and answers with the other.
+        wanted = {"unapplied": "unreported", "applied": "reported"}.get(wanted, wanted)
         if wanted not in ("", "all"):
             rows = [r for r in rows if wanted in (r["status"], r["advance_status"])]
         if params.get("type") == "myapproval":

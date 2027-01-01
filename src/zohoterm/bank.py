@@ -286,7 +286,7 @@ def release_batch(rows: list[dict], read: Callable[[dict], dict], client: ZohoCl
         seen |= numbers
     head, lines = tuple(t(title) for title in COLUMNS), []
     for plan in plans:
-        fate = t("wird gelöscht") if plan.deletes else t("bleibt stehen")
+        fate = t("löschen") if plan.deletes else t("behalten")  # the result shows it as well
         lines.append((*("\n".join(cells) for cells in zip(*plan.table[1:], strict=True)), fate))
     notes = []
     if gone := sum(plan.deletes for plan in plans):
@@ -297,7 +297,7 @@ def release_batch(rows: list[dict], read: Callable[[dict], dict], client: ZohoCl
     found = [booking for plan in plans for booking in plan.before["bookings"]]
     if done := sum(booking.get("reconcile_status") == "reconciled" for booking in found):
         notes.append(t("Achtung: In Zoho schon mit dem Kontoauszug abgestimmt: {}.", done))
-    return _batch(t("Zuordnung zum Bankumsatz lösen"), plans, rows, (*head, t("Buchung")), lines, notes)
+    return _batch(t("Zuordnung zum Bankumsatz lösen"), plans, rows, (*head, t("Buchung dazu")), lines, notes)
 
 
 def move_batch(lines: list[dict], company: Company, action: str) -> Batch:

@@ -15,11 +15,11 @@ from .config import LOCKED, WRITE, Company, ConfigError, Settings
 from .forms import MOVES, target_of
 from .i18n import t
 from .journal import BookingLog
-from .masters import Masters
+from .masters import Masters, TodaysRates, asset_type
 from .modules import Module, parts_of
 from .secrets import read_credentials
 from .token import TokenSource
-from .values import dig
+from .values import dig, is_void
 from .writes import Gate, booked_record
 
 
@@ -188,6 +188,8 @@ def load_page(session: Session, module: Module, query: Query, number: int = 1) -
         for row in kept:  # Zoho books a payment in the currency of its contact and leaves it out of the list
             if not row.get("currency_code"):
                 row["currency_code"] = session.masters.contact_currency(row.get(module.party))
+    if module.key == "currencies":
+        kept = TodaysRates(session.client).fill(kept)
     days = [day for r in rows if (day := _day(module, r))]
     reach = (min if _newest_first(module, query) else max)(days, default="")
     return Listing(kept, more, len(rows) - len(kept), number, reach)
@@ -302,6 +304,10 @@ def _newest_first(module: Module, query: Query) -> bool:
     return query.descending if query.sort else module.order[1] == "D"
 
 
+# Asked for the one word, Zoho answers with the other.
+CALLED = {"unapplied": "unreported"}
+
+
 def _fits(module: Module, query: Query, row: dict) -> bool:
     if module.where and not module.where(row):
         return False
@@ -312,7 +318,9 @@ def _fits(module: Module, query: Query, row: dict) -> bool:
     # the recurring bills have no filter_by, only this; an advance has a second status for what became of it
     wanted = module.filters[query.filter_index][1].get("status") if module.filters else None
     said = [str(row[key]).lower() for key in ("status", "advance_status") if row.get(key)]
-    if wanted and said and wanted not in said:
+    if wanted and said and not {wanted, CALLED.get(wanted)} & set(said):
+        return False
+    if wanted in CALLED and is_void(row):  # the second status of a void advance stays what it was
         return False
     if query.text and not module.search:
         needle = query.text.casefold()
@@ -322,7 +330,7 @@ def _fits(module: Module, query: Query, row: dict) -> bool:
 
 def load_record(session: Session, module: Module, row: dict) -> dict:
     if not module.detail:
-        return row
+        return asset_type(session.client, row) if module.key == "assettypes" else row
     try:
         body = session.client.get(module.record_path().format(id=row[module.id_field]), product=module.product)
     except ApiError as exc:

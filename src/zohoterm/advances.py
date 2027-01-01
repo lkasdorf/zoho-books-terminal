@@ -13,7 +13,7 @@ from .config import Company
 from .expense_reports import about, advanced, approved_by, moved_already, rows_of, step, who_decides
 from .forms import FormField, FormSpec, in_hand, need, preview_of, short, status_in, worth, write_field
 from .i18n import t
-from .masters import OPEN_REPORTS, Masters, advance_label
+from .masters import IN_A_REPORT, OPEN_REPORTS, Masters, advance_label
 from .modules import MODULES
 from .values import InputError, show, show_amount, show_date, to_decimal
 from .writes import Plan
@@ -36,7 +36,7 @@ GIVE_BACK = FormSpec(
     "Rückzahlung",
     "ze_advances",
     (
-        FormField("date", "Datum", "date", True, default="today"),
+        FormField("date", "Zurückgezahlt am", "date", True, default="today"),
         FormField("account", "Eingang auf", "lookup", True, "money"),
         FormField("refund_notes", "Grund", required=True, hint="Zoho verlangt ihn"),
         FormField("refund_reference_number", "Referenz"),
@@ -73,7 +73,7 @@ def about_advance(advance: dict) -> tuple[tuple[str, str], ...]:
 
 def is_applied(advance: dict) -> bool:
     """Set off against a report. The list says it with one word, the record names the reports too."""
-    return advance.get("advance_status") == "applied" or bool(advance.get("expense_reports"))
+    return advance.get("advance_status") in IN_A_REPORT or bool(advance.get("expense_reports"))
 
 
 def is_free(advance: dict) -> bool:
@@ -82,7 +82,7 @@ def is_free(advance: dict) -> bool:
 
 
 def _own_word() -> str:
-    return t("Das ist ein eigener Vorschuss. Ob Zoho das zulässt, ist nicht dokumentiert.")
+    return t("Das ist ein eigener Vorschuss. Mit Admin-Rechten ließ Zoho das zu, ohne ist es nicht ausprobiert.")
 
 
 def submit_plan(advance: dict, values: dict, company: Company) -> Plan:
@@ -237,7 +237,7 @@ def about_report(report: dict) -> tuple[tuple[str, str], ...]:
         *about(report),
         (t("Von wem"), str(report.get("submitter_name") or "")),
         (t("Auslagen"), worth(rows_of(report))),
-        (t("Zu erstatten"), f"{show_amount(report.get('reimbursable_total'))} {code}".strip()),
+        (t("Erstattungsfähig"), f"{show_amount(report.get('reimbursable_total'))} {code}".strip()),
         (t("Bisher verrechnet"), f"{show_amount(advanced(report))} {code}".strip()),
     )
 

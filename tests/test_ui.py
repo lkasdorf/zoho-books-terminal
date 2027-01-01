@@ -21,6 +21,7 @@ from zohoterm.modules import MENU, MODULES
 from zohoterm.secrets import SecretsError
 from zohoterm.ui import booking, cashchart
 from zohoterm.ui.app import CompanyScreen, LogScreen, MenuScreen, ReportScreen, ZohoTerminal
+from zohoterm.ui.base import key as bound
 from zohoterm.ui.booking import FormScreen, LineDialog, MailScreen, PreviewScreen, RefundScreen, SetOffScreen
 from zohoterm.ui.dialogs import ChoiceDialog, MenuDialog, PeriodDialog, QueryDialog, TextDialog, TextView
 from zohoterm.ui.lists import ListScreen, ReceiptScreen, RecordScreen, SearchScreen
@@ -38,13 +39,17 @@ class Driver:
     def screen(self):
         return self.app.screen
 
+    def busy(self) -> bool:
+        return any(getattr(s, "working", False) for s in self.app.screen_stack)
+
     async def settle(self):
         await self.pilot.pause()
         for _ in range(3000):  # a slow machine gets half a minute
-            if not any(getattr(s, "working", False) for s in self.app.screen_stack):
-                break
+            if not self.busy():
+                await self.pilot.pause()
+                if not self.busy():  # a screen that has just been opened starts its work only when it is mounted
+                    break
             await asyncio.sleep(0.01)
-        await self.pilot.pause()
 
     async def keys(self, *keys):
         for name in keys:
@@ -692,6 +697,15 @@ async def test_a_void_invoice_owes_nothing_on_its_own_screen(ui, zoho):
     assert f"[dim]balance[/] {record['balance']}" in ui.shown("#all-fields")  # what Zoho says
 
 
+@pytest.mark.parametrize("window, shown", [("", "f11"), ("f00d", "ctrl+w")])
+def test_the_footer_names_the_key_that_arrives(monkeypatch, window, shown):
+    """Windows Terminal keeps F11 for full screen."""
+    monkeypatch.setenv("WT_SESSION", window)
+    both = bound("f11", "all", "Alle Felder", "ctrl+w")
+    assert [one.key for one in both] == ["f11", "ctrl+w"] and [one.key for one in both if one.show] == [shown]
+    assert [one.key for one in bound("f9", "actions", "Aktionen", "ctrl+a") if one.show] == ["f9"]
+
+
 @pytest.mark.parametrize("dialog", [True, False])
 async def test_void_ones_are_sorted_by_what_is_open(ui, zoho, monkeypatch, dialog):
     """Zoho would put the void invoice on top."""
@@ -1102,6 +1116,19 @@ async def test_a_line_is_shown_in_full_after_it_was_edited(writing):
     assert isinstance(ui.screen, FormScreen)
     drawn = "".join(part.text for part in table.render_line(1))
     assert "2010_Büromaterial" in drawn and "170.000,00" in drawn
+
+
+async def test_a_line_taken_over_without_a_price_can_be_removed(writing):
+    ui = writing
+    await ui.go("2.1+")
+    await ui.type("Savanne", "enter")
+    had = len(ui.rows("#lines"))
+    await ui.keys("f2")
+    table = ui.screen.query_one("#lines", DataTable)
+    assert isinstance(ui.screen, FormScreen) and table.has_focus and table.cursor_row == 0
+    assert "Zeile 1" in ui.message() and "F8 entfernt sie" in ui.message()
+    await ui.keys("f8")
+    assert len(ui.rows("#lines")) == had - 1
 
 
 async def test_another_vendor_brings_another_template(ui):
@@ -1964,7 +1991,18 @@ async def test_help_and_connection_check(ui):
     assert isinstance(ui.screen, TextView)
     await ui.keys("f12")
     await ui.go("8.4")
-    assert "Verbindung steht" in ui.message()
+    assert "Verbindung steht: Muster" in ui.message()
+
+
+async def test_connection_check_names_the_open_company(ui, zoho, muster):
+    """One login can belong to several companies, and Zoho then names them all."""
+    other = {"organization_id": "4711", "name": "Andere Firma"}
+    zoho.organizations = [other, {"organization_id": muster.company.org_id, "name": "Muster in Zoho"}]
+    await ui.go("8.4")
+    assert "Verbindung steht: Muster in Zoho" in ui.message()
+    zoho.organizations = [other]
+    await ui.go("8.4")
+    assert "kennt die Organisation" in ui.message() and "Andere Firma" not in ui.message()
 
 
 def test_every_module_is_reachable():

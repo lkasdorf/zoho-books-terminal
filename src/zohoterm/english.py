@@ -50,6 +50,7 @@ ENGLISH: dict[str, str] = {
     "Tags": "Tags",
     "Bedingungen": "Terms",
     "PDF-Vorlage": "PDF template",
+    "leer, Zoho setzt seine Vorgabe ein, falls es eine gibt": "empty, Zoho puts in its default if there is one",
     "Text in Zeile {}": "text in line {}",
     "Steuer in Zeile {}": "tax in line {}",
     "Journal {} vom {}": "journal {} of {}",
@@ -125,6 +126,8 @@ ENGLISH: dict[str, str] = {
     ),
     "Direkt bezahlt": "Paid directly",
     "Ausgleich": "Settled",
+    "Anlagenverkauf": "Sale",
+    "Wert der Anlage": "Asset value",
     "Ausbuchung": "Write-off",
     "Gutschriften {}": "Credits {}",
     "Ausbuchungen {}": "Written off {}",
@@ -326,7 +329,6 @@ ENGLISH: dict[str, str] = {
     "Von": "From",
     "Bis": "To",
     "Von wem": "Submitted by",
-    "Zu erstatten": "To reimburse",
     "Beginn": "Start",
     "Wer": "Who",
     "Empfänger": "Recipient",
@@ -708,6 +710,9 @@ ENGLISH: dict[str, str] = {
     "{} fehlt": "{} is missing",
     "fehlt": "missing",
     "Zeile {}: {} fehlt": "Line {}: {} is missing",
+    "Zeile {}: {} fehlt. Enter öffnet die Zeile, F8 entfernt sie": (
+        "Line {}: {} is missing. Enter opens the line, F8 removes it"
+    ),
     "{} hat zu viele Stellen": "{} has too many digits",
     "Kurs für {} fehlt": "Exchange rate for {} is missing",
     "Preise sind brutto oder netto? Bei Zeilen mit Steuer ist die Angabe Pflicht": "Prices are incl. or excl. tax? "
@@ -773,6 +778,9 @@ ENGLISH: dict[str, str] = {
     "Angebot {}": "Quote {}",
     "Angebot {} ist schon abgerechnet": "Quote {} has already been invoiced",
     "Angebot {} gehört zu {}, der Kunde muss bleiben": "Quote {} belongs to {}, the customer has to stay",
+    "Nur ein angenommenes Angebot wird zum Auftrag, {} ist {}. F9 ändert es": (
+        "Only an accepted quote becomes a sales order, {} is {}. F9 changes that"
+    ),
     "Angebot {} ist nicht als angenommen markiert, sein Status: {}": "Quote {} is not marked as accepted, status: {}",
     "Die Positionen weichen von Angebot {} über {} ab": "The lines differ from quote {} for {}",
     "{} wurde in Zoho inzwischen geändert. Bitte neu laden.": "{} has been changed in Zoho meanwhile. Please reload.",
@@ -862,10 +870,13 @@ ENGLISH: dict[str, str] = {
     "Der Rest von Auftrag {} bleibt offen.": "The rest of sales order {} stays open.",
     "Die Positionen weichen von Auftrag {} über {} ab": "The lines differ from sales order {} for {}",
     "Nicht übernommen, weil vielleicht schon abgerechnet: {}": "Not taken over, as it may be invoiced already: {}",
-    "Diese Rechnung gehört zu einem Auftrag. Ob Zoho ihn danach wieder als offen führt, ist nicht dokumentiert. Bitte "
-    "in der Liste der Aufträge nachsehen.": (
-        "This invoice belongs to a sales order. Whether Zoho lists the order as open again afterwards is not "
-        "documented. Please look in the list of sales orders."
+    "Diese Rechnung gehört zu einem Auftrag. Ihre Mengen sind dort danach wieder offen.": (
+        "This invoice belongs to a sales order. Its quantities are open there again afterwards."
+    ),
+    "Diese Rechnung gehört zu einem Auftrag. Zoho zählt ihre Mengen dort auch nach dem Stornieren als abgerechnet, "
+    "frei werden sie erst mit dem Löschen der Rechnung.": (
+        "This invoice belongs to a sales order. Zoho keeps counting its quantities there as invoiced after voiding, "
+        "only deleting the invoice frees them."
     ),
     # orders to vendors and the bills for them
     "Bestellung {}": "Purchase order {}",
@@ -1102,8 +1113,9 @@ ENGLISH: dict[str, str] = {
     "Zwei markierte Zeilen gehören zusammen, bitte nur eine davon markieren: {}": (
         "Two of the marked rows belong together, please mark only one of them: {}"
     ),
-    "wird gelöscht": "will be deleted",
-    "bleibt stehen": "stays",
+    "Buchung dazu": "Its booking",
+    "löschen": "delete",
+    "behalten": "keep",
     "Zoho löscht dabei die Buchungen, die aus einem Bankumsatz entstanden sind, ohne Weg zurück: {}.": (
         "Zoho deletes the bookings that were made from a statement line, and there is no way back: {}."
     ),
@@ -1320,6 +1332,7 @@ ENGLISH: dict[str, str] = {
     "Verbindung steht: {}. Token noch {} Minuten gültig, {} Token-Anfragen in zehn Minuten, noch {} Abrufe heute. "
     "Protokoll: {}": "Connected: {}. Token valid for {} more minutes, {} token requests in ten minutes, {} calls left "
     "today. Log: {}",
+    "Dieser Zugang kennt die Organisation {} ({}) nicht": "This login does not belong to the organization {} ({})",
     "Die Sprache gilt nur für diesen Lauf, sie ließ sich nicht speichern: {}": "The language is only for this run, it "
     "could not be saved: {}",
     "Eine Erfassung ist offen. Mit F12 verlassen, dann F3": "A form is open. Leave it with F12, then F3",
@@ -1565,8 +1578,8 @@ ENGLISH: dict[str, str] = {
     "submitted",
     "Vorgesehen ist {}, angemeldet ist {}. Zoho kann ablehnen.": "The approver is {}, signed in is {}. Zoho may "
     "refuse it.",
-    "Das ist ein eigener Bericht. Ob Zoho das zulässt, ist nicht dokumentiert.": "This is your own report. Whether "
-    "Zoho allows that is not documented.",
+    "Das ist ein eigener Bericht. Mit Admin-Rechten ließ Zoho das zu, ohne ist es nicht ausprobiert.": "This is your "
+    "own report. Zoho allowed that for an administrator, without these rights it has not been tried.",
     "Laut Zoho verstößt der Bericht gegen die Richtlinie der Firma.": "Zoho says that the report violates the policy "
     "of the company.",
     "Ohne Beleg: {}": "Without a receipt: {}",
@@ -1886,8 +1899,10 @@ ENGLISH: dict[str, str] = {
     "Zoho kann den bisherigen Steuersatz dabei stilllegen und dafür einen neuen anlegen.": (
         "Zoho may make the present tax rate inactive and create a new one in its place."
     ),
-    "Umgestellt werden Entwürfe von Rechnungen und Aufträgen, Wiederkehrendes, Projekte und Abos.": (
-        "Drafts of invoices and sales orders, recurring ones, projects and subscriptions are changed as well."
+    "Umgestellt werden Entwürfe von Rechnungen und Aufträgen, Wiederkehrendes, Projekte und Abos. "
+    "Zoho macht das erst einige Minuten danach.": (
+        "Drafts of invoices and sales orders, recurring ones, projects and subscriptions are changed as well. "
+        "Zoho does so a few minutes later."
     ),
     "Entwürfe, Wiederkehrendes und Projekte behalten den bisherigen Steuersatz.": (
         "Drafts, recurring ones and projects keep the present tax rate."
@@ -1926,7 +1941,20 @@ ENGLISH: dict[str, str] = {
     "Abschreibung ab": "Depreciation from",
     "Satz in Prozent": "Rate in percent",
     "Nutzungsdauer": "Useful life",
-    "Nutzungsdauer in Monaten": "Useful life in months",
+    "Gezählt in": "Counted in",
+    "Nutzungsdauer gezählt in": "Useful life counted in",
+    "Monaten": "months",
+    "Tagen": "days",
+    "Die Abschreibung '{}' ist hier unbekannt, bitte in Zoho selbst bearbeiten": (
+        "The depreciation method '{}' is unknown here, please edit it in Zoho itself"
+    ),
+    "Die Nutzungsdauer zählt hier in Tagen, bitte in Zoho selbst bearbeiten": (
+        "The useful life counts in days here, please edit it in Zoho itself"
+    ),
+    "Turnus, Nutzungsdauer und Berechnung nennt Zoho hier nicht. Was leer ist, bleibt, wie es ist.": (
+        "Zoho does not name frequency, useful life and calculation here. What is empty stays as it is."
+    ),
+    "Von Zoho nicht genannt und deshalb nicht geprüft: {}": "Not named by Zoho and therefore not checked: {}",
     "Berechnung": "Calculation",
     "Zuletzt abgeschrieben": "Last depreciation",
     "Seriennummer": "Serial number",
@@ -2023,11 +2051,12 @@ ENGLISH: dict[str, str] = {
         "Zoho deletes all depreciation of this asset, that of earlier years too. Profit and balance sheet of those "
         "years change."
     ),
-    "Was aus der Buchung des Verkaufs oder der Ausbuchung wird, ist nicht dokumentiert. Bitte danach im Kontoblatt "
-    "(6.5) nachsehen.": (
-        "What becomes of the booking of the sale or the write-off is not documented. Please check the account "
-        "ledger (6.5) afterwards."
+    "Auch die Buchung des Verkaufs löscht Zoho. Die Rechnung bleibt und steht weiter auf dem Anlagekonto. "
+    "Soll sie weg, ist sie danach selbst zu stornieren oder zu löschen.": (
+        "Zoho also deletes the booking of the sale. The invoice stays and is still on the asset account. If it "
+        "has to go, void or delete it afterwards."
     ),
+    "Auch die Buchung der Ausbuchung löscht Zoho.": "Zoho also deletes the booking of the write-off.",
     "Zurück geht es nur über Stornieren, und dabei löscht Zoho alle Abschreibungen der Anlage.": (
         "The only way back is to cancel the asset, and then Zoho deletes all of its depreciation."
     ),
@@ -2356,8 +2385,8 @@ ENGLISH: dict[str, str] = {
     "submitted",
     "Die Reise ist {}. Stornieren lässt sich nur eine, die schon eingereicht war": "The trip is {}. Only one that "
     "has been submitted can be cancelled",
-    "Das ist eine eigene Reise. Ob Zoho das zulässt, ist nicht dokumentiert.": "This is your own trip. Whether Zoho "
-    "allows that is not documented.",
+    "Das ist eine eigene Reise. Mit Admin-Rechten ließ Zoho das zu, ohne ist es nicht ausprobiert.": "This is your "
+    "own trip. Zoho allowed that for an administrator, without these rights it has not been tried.",
     "Zoho benachrichtigt die Person, die die Reise eingereicht hat.": "Zoho notifies the person who submitted the "
     "trip.",
     "Die Reise geht zurück an die Person, die sie eingereicht hat. Zoho benachrichtigt sie.": "The trip goes back to "
@@ -2367,10 +2396,13 @@ ENGLISH: dict[str, str] = {
     "opens it again.",
     "Danach lässt sich die Reise wieder ändern und neu einreichen.": "After that the trip can be changed and "
     "submitted again.",
-    "Was aus Vorschüssen zu dieser Reise wird, ist nicht dokumentiert. Bitte danach in 7.5 nachsehen.": "What "
-    "becomes of advances for this trip is not documented. Please check in 7.5 afterwards.",
+    "Vorschüsse zu dieser Reise bleiben stehen. Kommt das Geld zurück, erfasst F9 in 7.5 die Rückzahlung.": "Advances "
+    "for this trip stay as they are. If the money comes back, F9 in 7.5 records the return.",
+    "Zoho setzt Beginn und Ende der Reise auf den heutigen Tag.": "Zoho sets the start and the end of the trip to "
+    "today.",
     "Das lässt sich in Zoho nicht zurücknehmen.": "This cannot be undone in Zoho.",
     "Vorschuss dazu erfassen": "New advance for this trip",
+    "Vorschüsse, nicht zurückgezahlt": "Advances not returned",
     # advances of Zoho Expense, and what they have to do with a report
     "Für wen": "For whom",
     "Konto, von dem das Geld kommt": "account the money comes from",
@@ -2379,10 +2411,21 @@ ENGLISH: dict[str, str] = {
     "Verrechnete Vorschüsse": "Applied advances",
     "Verrechneter Vorschuss": "Applied advance",
     "Noch zu erstatten": "Still to reimburse",
+    "Von der Person zurück": "To be paid back",
     "Zurückgezahlt am": "Returned on",
     "Referenz der Rückzahlung": "Reference of the return",
     "Grund der Rückzahlung": "Reason for the return",
-    "Eingereicht wird der Vorschuss erst mit F9 und Einreichen.": "The advance is submitted only with F9 and Submit.",
+    "Eingereicht wird der Vorschuss erst mit F9 und Einreichen. Verlangt die Firma keine Genehmigung, genehmigt Zoho "
+    "ihn sofort.": (
+        "The advance is submitted only with F9 and Submit. If the company asks for no approval, Zoho approves it at "
+        "once."
+    ),
+    "Ohne Konto setzt Zoho selbst eines ein, zum Beispiel Petty Cash.": (
+        "Without an account Zoho puts one in by itself, for example Petty Cash."
+    ),
+    "Zoho löscht einen genehmigten Vorschuss nur, wenn die Firma keine Genehmigung verlangt.": (
+        "Zoho deletes an approved advance only if the company asks for no approval."
+    ),
     "Das Konto läuft in {}, der Vorschuss in {}. Was Zoho dann bucht, ist nicht dokumentiert.": "The account is in "
     "{}, the advance in {}. What Zoho books then is not documented.",
     "Sind Expense und Books verbunden, kann der Vorschuss danach auch in Books auf diesem Konto stehen. Den Umsatz "
@@ -2407,14 +2450,16 @@ ENGLISH: dict[str, str] = {
     "that, until it is recalled or rejected.",
     "Danach lässt sich der Vorschuss wieder ändern und neu einreichen.": "After that the advance can be changed and "
     "submitted again.",
-    "Das ist ein eigener Vorschuss. Ob Zoho das zulässt, ist nicht dokumentiert.": "This is your own advance. "
-    "Whether Zoho allows that is not documented.",
+    "Das ist ein eigener Vorschuss. Mit Admin-Rechten ließ Zoho das zu, ohne ist es nicht ausprobiert.": "This is "
+    "your own advance. Zoho allowed that for an administrator, without these rights it has not been tried.",
     "Zoho benachrichtigt die Person, die den Vorschuss eingereicht hat.": "Zoho notifies the person who submitted "
     "the advance.",
     "Der Vorschuss geht zurück an die Person, die ihn eingereicht hat. Zoho benachrichtigt sie.": "The advance goes "
     "back to the person who submitted it. Zoho notifies them.",
     "für die Person, die ihn eingereicht hat": "for the person who submitted it",
     "Rückzahlung erfassen": "Record return",
+    "Zoho kann den zurückgewiesenen Vorschuss beim Speichern sofort wieder genehmigen.": "Zoho may approve the "
+    "rejected advance again as soon as it is saved.",
     "Vorschuss: Rückzahlung erfassen": "Advance: record return",
     "Zurück kommen": "Coming back",
     "Zoho kennt nur die Rückzahlung des ganzen Vorschusses. Er ist danach storniert.": "Zoho only knows the return "
@@ -2476,9 +2521,10 @@ ENGLISH: dict[str, str] = {
     "stillgelegt": "inactive",
     "Kontonummer, gibt es in Zoho nur einmal": "number of the account, exists only once in Zoho",
     "ein Konto derselben Art, leer: keines": "an account of the same type, empty: none",
+    "Es ist nichts geändert, es gibt nichts zu buchen": "Nothing has changed, there is nothing to book",
     "Ein Konto kann nicht sich selbst übergeordnet sein": "An account cannot be its own parent",
-    "Das übergeordnete Konto hat eine andere Art ({}). Ob Zoho das annimmt, ist nicht dokumentiert.": (
-        "The parent account is of another type ({}). Whether Zoho accepts that is not documented."
+    "Das übergeordnete Konto hat eine andere Art ({}). Zoho verlangt dieselbe.": (
+        "The parent account is of another type ({}). Zoho demands the same one."
     ),
     "Das Konto hat Zoho selbst angelegt. Seine Art lässt sich laut Zoho nicht ändern.": (
         "Zoho created this account itself. According to Zoho its type cannot be changed."
@@ -2509,6 +2555,11 @@ ENGLISH: dict[str, str] = {
     "{}: Kurs ändern": "{}: edit exchange rate",
     "{}, noch ohne Kurs": "{}, no exchange rate yet",
     "{} ab {}": "{} from {}",
+    "{}, von Zoho geholt": "{}, fetched by Zoho",
+    "Die Kurse für {} holt Zoho selbst. Eigene gehen erst, wenn das in Zoho bei den Währungen abgeschaltet ist.": (
+        "Zoho fetches the exchange rates for {} itself. Your own only work once that is switched off in Zoho, "
+        "under its currencies."
+    ),
     "Kurs davor": "Rate before it",
     "Danach gilt wieder": "Valid again after that",
     "was eine Einheit in der Basiswährung kostet": "what one unit costs in the base currency",
@@ -2526,11 +2577,6 @@ ENGLISH: dict[str, str] = {
     "Der Kurs gilt nur, bis am {} der nächste beginnt.": "The rate is only valid until the next one starts on {}.",
     "Belege, die schon gebucht sind, behalten ihren Kurs.": (
         "Documents that are already booked keep their exchange rate."
-    ),
-    "Holt Zoho die Kurse für diese Firma selbst, sind eigene laut Zoho nicht vorgesehen. Umstellen lässt "
-    "sich das nur in Zoho bei den Währungen.": (
-        "If Zoho fetches the exchange rates of this company itself, it does not provide for your own. "
-        "That can only be switched in Zoho, under its currencies."
     ),
     "Achtung: Der Kurs liegt weit neben dem davor ({}). Gefragt ist, was 1 {} in {} kostet.": (
         "Warning: this rate is far from the one before it ({}). Asked for is what 1 {} costs in {}."

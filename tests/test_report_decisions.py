@@ -14,7 +14,7 @@ from zohoterm.forms import read_field
 from zohoterm.session import Query, load_page
 from zohoterm.ui.booking import CancelScreen, FormScreen, PreviewScreen, ReimburseScreen, RejectScreen
 from zohoterm.ui.lists import ListScreen, RecordScreen
-from zohoterm.values import InputError
+from zohoterm.values import InputError, owed
 from zohoterm.writes import REFUSED, UNCLEAR
 
 WAITING, UNPAID = "R3", "R4"
@@ -59,7 +59,7 @@ def test_a_report_is_approved(writer, zoho):
     assert (sent.method, sent.path, sent.product) == ("POST", "expensereports/R3/approve", "expense")
     shown = dict(made.preview)
     assert shown["Von wem"] == "Max Muster" and shown["Auslagen"] == "2, zusammen 63.000,00 TZS"
-    assert shown["Zu erstatten"] == "63.000,00 TZS" and len(made.table) == 3
+    assert shown["Erstattungsfähig"] == "63.000,00 TZS" and len(made.table) == 3
     (receipt,) = [n for n in made.notes if "Ohne Beleg" in n]
     assert "M-2" in receipt and "M-1" not in receipt
     assert not any("ablehnen" in n or "eigener" in n for n in made.notes)
@@ -181,7 +181,10 @@ def test_the_same_money_already_left_the_account(writer):
 
 
 def test_the_money_can_be_booked_only_once(writer, zoho):
+    assert owed(report(writer, UNPAID))["amount_to_be_reimbursed"] == 117500
     done(writer, pay(writer))
+    assert report(writer, UNPAID)["amount_to_be_reimbursed"] == 117500  # Zoho goes on naming it
+    assert owed(report(writer, UNPAID))["amount_to_be_reimbursed"] == 0
     with pytest.raises(InputError, match="Der Bericht ist erstattet. Erstatten lässt sich nur ein genehmigter"):
         pay(writer)
     with pytest.raises(InputError, match="Der Bericht ist eingereicht"):

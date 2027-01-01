@@ -218,7 +218,7 @@ CASES = {
         ),
     ),
     "account": (
-        {"account_name": "1210_Kaution", "account_type": "sonstiges umlaufvermögen", "account_code": "1210"}
+        {"account_name": "1210_Kaution", "account_type": "kasse", "account_code": "1210"}
         | {"parent": "1003", "currency": "USD", "description": "Lager"},
         (),
     ),
@@ -1077,6 +1077,7 @@ def test_a_number_of_ones_own_is_announced(writer, zoho, form, key):
     assert ["KV 7" in text for text in writer.gate.review(again).duplicates] == [True]
     # a change that leaves the number alone announces nothing
     head, rows = load(FORMS[form], outcome.record, writer.masters)
+    head["notes"] = "Neu"
     assert build(FORMS[form], head, rows, writer.masters, writer.company, outcome.record).request.params == {}
 
 
@@ -1085,6 +1086,17 @@ def test_a_line_without_an_account_goes_to_the_sales(writer, zoho):
     outcome = book(writer, plan(writer, "invoice", values, [{**line, "account": ""} for line in lines]))
     assert outcome.status == BOOKED and not outcome.differences
     assert {line["account_id"] for line in outcome.record["line_items"]} == {"A4000"}
+
+
+def test_terms_left_empty_are_the_default_of_zoho(writer, zoho):
+    values, lines = CASES["estimate"]
+    assert dict(plan(writer, "estimate", values, lines).preview)["Bedingungen"] == "Festpreis"
+    made = plan(writer, "estimate", {k: v for k, v in values.items() if k != "terms"}, lines)
+    assert "terms" not in made.request.body and "setzt seine Vorgabe ein" in dict(made.preview)["Bedingungen"]
+    # a change that empties them sends them empty
+    values, lines = load(FORMS["estimate"], quote(writer, zoho), writer.masters)
+    made = build(FORMS["estimate"], {**values, "terms": ""}, lines, writer.masters, writer.company, quote(writer, zoho))
+    assert made.request.body["terms"] == "" and "Vorgabe" not in str(made.preview)
 
 
 def test_a_quote_without_an_end(writer, zoho):
@@ -1441,11 +1453,20 @@ def test_a_change_of_the_tin_keeps_the_other_fields(writer):
     assert (body["payment_terms"], body["payment_terms_label"]) == (0, "Due on Receipt")
 
 
+def test_a_change_that_changes_nothing_is_not_booked(writer):
+    for module in ("vendors", "invoices", "journals"):
+        old = first(writer, module)
+        form = form_for(MODULES[module], old)
+        with pytest.raises(InputError, match="nichts geändert"):
+            build(form, *load(form, old, writer.masters), writer.masters, writer.company, old)
+
+
 def test_payment_terms_the_form_cannot_show_stay(writer):
     old = first(writer, "vendors", contact_name="Savanne Bürobedarf Ltd")
     old |= {"payment_terms": -2, "payment_terms_label": "Due end of the month"}
     values, lines = load(FORMS["vendor"], old, writer.masters)
     assert "payment_terms" not in values
+    values["notes"] = "Neu"
     body = build(FORMS["vendor"], values, lines, writer.masters, writer.company, old).request.body
     assert (body["payment_terms"], body["payment_terms_label"]) == (-2, "Due end of the month")
 

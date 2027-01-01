@@ -246,11 +246,17 @@ def test_an_order_from_a_quote(writer, zoho):
     assert not [n for n in made.notes if "weichen" in n or "nicht als angenommen" in n]
     new = done(writer, made)
     assert new["total"] == old["total"] and new["estimate_id"] == old["estimate_id"] and len(zoho.writes()) == 1
+    assert quote(writer, zoho)["status"] == "accepted"
+    # Zoho refuses a change that names the quote, and the link stays without it
+    made = changed(writer, new, notes="Neu")
+    assert "estimate_id" not in made.request.body and made.expect["estimate_id"] == old["estimate_id"]
+    assert done(writer, made)["estimate_id"] == old["estimate_id"]
 
 
 def test_a_customer_without_an_order_gets_the_texts_of_the_quote(writer, zoho):
     for row in zoho.of("muster").table("books", "salesorders").values():
         row["status"] = "void"
+    zoho.of("muster").set_status("estimates", quote(writer, zoho, "AN-2026-006")["estimate_id"], "accepted")
     values, lines, make = as_order(writer, quote(writer, zoho, "AN-2026-006"))
     assert values["notes"] == "Wir freuen uns auf Ihren Auftrag."
     assert [line["project"].label for line in lines] == ["Leuchtturm"]  # a quote has one for all of its lines
@@ -258,7 +264,6 @@ def test_a_customer_without_an_order_gets_the_texts_of_the_quote(writer, zoho):
     lines[0]["quantity"] = Decimal(10)
     notes = make().notes
     assert "Steht noch wie in AN-2026-006: Notiz, Bedingungen" in notes
-    assert "Angebot AN-2026-006 ist nicht als angenommen markiert, sein Status: versendet" in notes
     assert "Die Positionen weichen von Angebot AN-2026-006 über 1.920,00 USD ab" in notes
 
 
@@ -276,6 +281,8 @@ def test_a_quote_that_was_made_an_order_before_is_noticed(writer, zoho):
 def test_quotes_that_cannot_become_an_order(writer, zoho):
     with pytest.raises(InputError, match="Angebot AN-2026-001 ist schon abgerechnet"):
         as_order(writer, quote(writer, zoho, "AN-2026-001"))
+    with pytest.raises(InputError, match="AN-2026-006 ist versendet. F9 ändert es"):
+        as_order(writer, quote(writer, zoho, "AN-2026-006"))
     values, _, make = as_order(writer, quote(writer, zoho))
     values["customer"] = writer.masters.find("customers", "Uferwind")
     with pytest.raises(InputError, match="gehört zu Kilima Handels Ltd, der Kunde muss bleiben"):
@@ -469,10 +476,14 @@ def test_the_invoice_keeps_its_order_when_it_changes_and_frees_it_when_it_goes(w
     again = done(writer, made)
     assert again["salesorders"] == new["salesorders"] and order(writer, zoho)["status"] == "invoiced"
     void = next(a for a in INVOICES.actions if a.key == "void")
-    for away in (delete_plan(INVOICES, again, writer.company), status_plan(INVOICES, void, again, writer.company)):
-        assert "Diese Rechnung gehört zu einem Auftrag." in away.notes[-1]
-    assert book(writer, delete_plan(INVOICES, again, writer.company)).gone
-    assert order(writer, zoho)["status"] == "open"
+    away = status_plan(INVOICES, void, again, writer.company)
+    assert "auch nach dem Stornieren als abgerechnet" in away.notes[-1]
+    # a voided invoice still counts on the order, as at the real Zoho
+    again = done(writer, away)
+    assert order(writer, zoho)["status"] == "invoiced"
+    away = delete_plan(INVOICES, again, writer.company)
+    assert "danach wieder offen" in away.notes[-1]
+    assert book(writer, away).gone and order(writer, zoho)["status"] == "open"
 
 
 def test_a_copy_of_the_invoice_leaves_the_order_alone(writer, zoho):
@@ -574,6 +585,10 @@ async def test_what_cannot_become_an_invoice_or_an_order(ui):  # noqa: F811
     await on_row(ui, "1.2", "invoiced")
     await ui.keys("a", "enter")
     assert isinstance(ui.screen, ListScreen) and "ist schon abgerechnet" in ui.message()
+    await ui.keys("f12")
+    await on_row(ui, "1.2", "sent")
+    await ui.keys("a", "enter")
+    assert isinstance(ui.screen, ListScreen) and "Nur ein angenommenes Angebot" in ui.message()
 
 
 async def test_send_an_order_from_its_record(writing, zoho):  # noqa: F811

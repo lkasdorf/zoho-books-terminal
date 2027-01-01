@@ -138,7 +138,7 @@ PROFILE_ACTIONS = (
 # for master data that is no longer needed but stands on old documents
 PUT_BY = (StatusAction("active", "Aktivieren", "active", {"status": "active"}, ("inactive",)),
           StatusAction("inactive", "Stilllegen", "inactive", {"status": "inactive"}, ("active",)))
-CANCELLED = ("cancelled", "cancel", "canceled")  # which one an asset says is not documented
+CANCELLED = ("cancelled", "cancel", "canceled")  # an asset says the first, which is not documented
 IN_USE = ("active", "fully_depreciated")  # an asset that can still be sold or written off
 OPENED = ("open", "issued")  # what an order says that has gone to the vendor, the second with the inventory of Zoho
 DOCUMENTS = Section("documents", "Belege", (_c("file_name", "Datei", 60), _c("file_size_formatted", "Größe", 10)))
@@ -187,7 +187,7 @@ MODULES: dict[str, Module] = {m.key: m for m in (
     Module("salesorders", "Aufträge", "Auftrag", "salesorders", "salesorders", "salesorder", "salesorder_id", "salesorder_number",
            (_c("date", "Datum", 10, "date"), _c("salesorder_number", "Nummer", 18), _c("customer_name", "Kunde", 30),
             _c("reference_number", "Referenz", 14), _c("shipment_date", "Lieferung", 10, "date"),
-            _c("status", "Status", 17, "status"), _c("currency_code", "Whg", 4), _c("total", "Gesamt", 16, "amount")),
+            _c("status", "Status", 18, "status"), _c("currency_code", "Whg", 4), _c("total", "Gesamt", 16, "amount")),
            head=(_c("salesorder_number", "Nummer", 0), _c("customer_name", "Kunde", 0), _c("date", "Datum", 0, "date"),
                  _c("shipment_date", "Liefertermin", 0, "date"), _c("status", "Status", 0, "status"),
                  _c("reference_number", "Referenz", 0), _c("currency_code", "Währung", 0),
@@ -476,7 +476,7 @@ MODULES: dict[str, Module] = {m.key: m for m in (
            search=""),
     Module("fixedassets", "Anlagen", "Anlage", "fixedassets", "fixedassets", "fixed_asset", "fixed_asset_id", "asset_name",
            (_c("asset_number", "Nummer", 12), _c("asset_name", "Anlage", 34), _c("fixed_asset_type_name", "Art", 22),
-            _c("asset_purchase_date", "Gekauft", 10, "date"), _c("status", "Status", 14, "status"),
+            _c("asset_purchase_date", "Gekauft", 10, "date"), _c("status", "Status", 17, "status"),
             _c("asset_cost", "Anschaffung", 16, "amount"), _c("current_asset_value", "Buchwert", 16, "amount")),
            head=(_c("asset_number", "Nummer", 0), _c("asset_name", "Name", 0), _c("fixed_asset_type_name", "Anlagenart", 0),
                  _c("status", "Status", 0, "status"), _c("asset_purchase_date", "Gekauft", 0, "date"),
@@ -484,7 +484,8 @@ MODULES: dict[str, Module] = {m.key: m for m in (
                  _c("accumulated_dep_value", "Abgeschrieben bisher", 0, "amount"),
                  _c("dep_start_value", "Startwert", 0, "amount"), _c("salvage_value", "Restwert", 0, "amount"),
                  _c("depreciation_method", "Abschreibung", 0, "method"), _c("depreciation_percentage", "Satz in Prozent", 0, "rate"),
-                 _c("depreciation_frequency", "Turnus", 0, "pace"), _c("total_life", "Nutzungsdauer in Monaten", 0, "number"),
+                 _c("depreciation_frequency", "Turnus", 0, "pace"), _c("total_life", "Nutzungsdauer", 0, "number"),
+                 _c("total_life_basis", "Gezählt in", 0, "span"),
                  _c("computation_type", "Berechnung", 0, "share"), _c("depreciation_start_date", "Abschreibung ab", 0, "date"),
                  _c("last_depreciation_date", "Zuletzt abgeschrieben", 0, "date"), _c("asset_account_name", "Anlagekonto", 0),
                  _c("expense_account_name", "Aufwand auf", 0), _c("depreciation_account_name", "Wertberichtigung", 0),
@@ -492,7 +493,9 @@ MODULES: dict[str, Module] = {m.key: m for m in (
                  _c("description", "Beschreibung", 0), _c("notes", "Notiz", 0)),
            sections=(Section("associated_transactions", "Belege", (
                _c("transaction_date", "Datum", 10, "date"), _c("transaction_number", "Nummer", 20),
-               _c("type", "Vorgang", 14, "course"), _c("amount", "Betrag", 16, "amount"), _c("status", "Status", 12, "status"))),
+               # for a sale Zoho names the book value that left, not the amount of the invoice
+               _c("type", "Vorgang", 14, "course"), _c("amount", "Wert der Anlage", 16, "amount"),
+               _c("status", "Status", 12, "status"))),
                      Section("custom_fields", "Zusatzfelder", (_c("label", "Feld", 24), _c("value", "Wert", 40))),
                      # the last two are lists of their own in Zoho
                      Section("asset_forecast", "Künftige Abschreibung nach Jahren", (
@@ -510,13 +513,16 @@ MODULES: dict[str, Module] = {m.key: m for m in (
                     StatusAction("cancel", "Stornieren", "status/cancel", {"status": CANCELLED[0]},
                                  (*IN_USE, "write_off", "sold")),
                     StatusAction("draft", "Storno aufheben, wieder Entwurf", "status/draft", {"status": "draft"}, CANCELLED))),
-    # Zoho documents no request for a single one, so the list is all there is
+    # Zoho documents no request for a single one, see asset_type() in masters.py. The list leaves out most of it.
     Module("assettypes", "Anlagenarten", "Anlagenart", "fixedassettypes", "fixed_asset_types", "fixed_asset_type",
            "fixed_asset_type_id", "fixed_asset_type_name",
-           (_c("fixed_asset_type_name", "Name", 28), _c("depreciation_method", "Abschreibung", 16, "method"),
-            _c("depreciation_percentage", "Prozent", 8, "rate"), _c("depreciation_frequency", "Turnus", 10, "pace"),
-            _c("total_life", "Monate", 7, "number"), _c("expense_account_name", "Aufwand auf", 28),
-            _c("depreciation_account_name", "Wertberichtigung", 28)),
+           (_c("fixed_asset_type_name", "Name", 28), _c("depreciation_method", "Abschreibung", 20, "method"),
+            _c("expense_account_name", "Aufwand auf", 32), _c("depreciation_account_name", "Wertberichtigung", 32)),
+           head=(_c("fixed_asset_type_name", "Name", 0), _c("depreciation_method", "Abschreibung", 0, "method"),
+                 _c("depreciation_percentage", "Satz in Prozent", 0, "rate"), _c("depreciation_frequency", "Turnus", 0, "pace"),
+                 _c("total_life", "Nutzungsdauer", 0, "number"), _c("total_life_basis", "Gezählt in", 0, "span"),
+                 _c("computation_type", "Berechnung", 0, "share"), _c("expense_account_name", "Aufwand auf", 0),
+                 _c("depreciation_account_name", "Wertberichtigung", 0)),
            search="", form="assettype", deletable=True, detail=False),
     # --- master data ---
     Module("projects", "Projekte", "Projekt", "projects", "projects", "project", "project_id", "project_name",
@@ -577,13 +583,14 @@ MODULES: dict[str, Module] = {m.key: m for m in (
            (_c("report_number", "Nummer", 14), _c("report_name", "Name", 34), _c("start_date", "Von", 10, "date"),
             _c("end_date", "Bis", 10, "date"), _c("submitter_name", "Von wem", 20), _c("status", "Status", 12, "status"),
             _c("currency_code", "Whg", 4), _c("total", "Gesamt", 16, "amount"),
-            _c("reimbursable_total", "Zu erstatten", 16, "amount")),
+            _c("reimbursable_total", "Erstattungsfähig", 16, "amount")),
            head=(_c("report_number", "Nummer", 0), _c("report_name", "Name", 0), _c("start_date", "Von", 0, "date"),
                  _c("end_date", "Bis", 0, "date"), _c("status", "Status", 0, "status"), _c("submitter_name", "Von wem", 0),
                  _c("submitted_date", "Eingereicht am", 0, "date"), _c("approver_name", "Genehmigt von", 0),
                  _c("currency_code", "Währung", 0), _c("total", "Gesamt", 0, "amount"),
-                 _c("reimbursable_total", "Zu erstatten", 0, "amount"), _c("advance_total", "Vorschuss", 0, "amount"),
-                 _c("amount_to_be_reimbursed", "Noch zu erstatten", 0, "amount"), _c("description", "Zweck", 0)),
+                 _c("reimbursable_total", "Erstattungsfähig", 0, "amount"), _c("advance_total", "Vorschuss", 0, "amount"),
+                 _c("amount_to_be_reimbursed", "Noch zu erstatten", 0, "amount"),
+                 _c("amount_to_be_refunded", "Von der Person zurück", 0, "amount"), _c("description", "Zweck", 0)),
            sections=(Section("expenses", "Auslagen", (
                _c("date", "Datum", 10, "date"), _c("merchant_name", "Händler", 26), _c("category_name", "Kategorie", 26),
                _c("payment_mode", "Zahlart", 14), _c("reference_number", "Referenz", 18), _c("description", "Text", 30),
@@ -644,7 +651,8 @@ MODULES: dict[str, Module] = {m.key: m for m in (
                  _c("start_date", "Von", 0, "date"), _c("end_date", "Bis", 0, "date"),
                  _c("budget.amount", "Budget", 0, "amount"), _c("budget.currency_code", "Währung", 0),
                  _c("submitted_date", "Eingereicht am", 0, "date"), _c("approver_name", "Genehmigt von", 0),
-                 _c("business_purpose", "Zweck", 0)),
+                 _c("business_purpose", "Zweck", 0),
+                 _c("unrefunded_advance_count", "Vorschüsse, nicht zurückgezahlt", 0)),
            sections=(Section("itineraries", "Abschnitte", (
                _c("travel_mode", "Art", 8, "leg"),
                _c("flight.departure_airport_code|hotel.city|car.pick_up_location|train.departure_city|bus.departure_city"

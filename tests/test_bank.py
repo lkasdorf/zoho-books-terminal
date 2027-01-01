@@ -414,7 +414,7 @@ def release_both(session, *numbers):
 def test_several_are_released_with_one_confirmation(writer, zoho):
     batch = release_both(writer, "9007", "9001")
     assert [plan.request.path.rsplit("/", 1)[1] for plan in batch.plans] == ["uncategorize", "unmatch"]
-    assert [row[-1] for row in batch.table] == ["Buchung", "wird gelöscht", "bleibt stehen"]
+    assert [row[-1] for row in batch.table] == ["Buchung dazu", "löschen", "behalten"]
     assert "ohne Weg zurück: 1." in batch.notes[0] and len(batch.notes) == 1
     review = writer.gate.review_all(batch)
     assert review.word == "MUSTER LÖSCHEN"

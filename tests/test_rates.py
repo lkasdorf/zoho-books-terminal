@@ -145,6 +145,17 @@ def test_a_deleted_rate(writer, zoho):
     assert any("Davor gibt es keinen Kurs für USD" in note for note in last.notes)
 
 
+def test_the_last_rate_can_go_and_a_first_one_come(writer, zoho):
+    """Without any rate Zoho says that the list does not exist."""
+    del zoho.of("muster").rates["C-USD"][1:]
+    found = currency(writer)
+    outcome = book(writer, rate_undo_plan(found, found["rates"][0], "TZS", writer.company))
+    assert outcome.status == BOOKED and "nicht mehr vorhanden" in outcome.check
+    assert currency(writer)["rates"] == [] and rates.about(currency(writer), "TZS") == "USD US Dollar, noch ohne Kurs"
+    outcome = book(writer, new(writer, "2026-06-15", "2600"))
+    assert outcome.status == BOOKED and "stimmt überein" in outcome.check and usd(writer) == (2600.0, "2026-06-15")
+
+
 def test_somebody_else_was_faster(writer, zoho):
     books = zoho.of("muster")
     table, old = books.table("books", "settings/currencies")["C-USD"], currency(writer)["rates"][0]
@@ -194,7 +205,72 @@ def test_the_form_gets_the_values_of_a_rate(writer):
     assert rate_values(currency(writer)["rates"][0]) == {"effective_date": date(2026, 5, 16), "rate": Decimal("2500.0")}
 
 
+@pytest.fixture
+def fetched(writer, zoho):
+    """A company that lets Zoho fetch the rates. Its list of currencies says 0, or a rate entered all the same."""
+    books = zoho.of("muster")
+    books.fetched, books.entered = {"C-USD": 2590.5, "C-EUR": 2800.25}, {"C-EUR"}
+    writer.masters.reload("currencies")
+    return zoho
+
+
+def asked(zoho):
+    return sum("exchangerates" in s.path for s in zoho.seen)
+
+
+def test_the_list_names_the_rates_that_zoho_fetches(writer, fetched):
+    rows = {r["currency_code"]: r["exchange_rate"] for r in load_page(writer, CURRENCIES, Query()).rows}
+    assert (rows["USD"], rows["EUR"], rows["TZS"]) == (2590.5, 2800.25, None)
+
+
+def test_a_form_takes_the_rate_that_zoho_fetches(writer, fetched):
+    found = {c.label: c.data["exchange_rate"] for c in writer.masters.choices("currencies")}
+    assert found["USD"] == 2590.5 and asked(fetched) == 2
+    writer.masters.reload()
+    assert writer.masters.find("currencies", "EUR").data["exchange_rate"] == 2800.25 and asked(fetched) == 2
+    writer.masters.reload("currencies")
+    assert writer.masters.choices("currencies") and asked(fetched) == 4
+
+
+def test_without_an_answer_the_form_asks_for_the_rate(writer, fetched):
+    fetched.faults.append(Fault("http_500", "GET", "exchangerates", times=20))
+    writer.client.pause = 0
+    assert [c.data.get("exchange_rate") for c in writer.masters.choices("currencies")] == [None, None, None]
+
+
+def test_a_rate_that_zoho_fetches_has_no_day(writer, fetched):
+    found = currency(writer)
+    assert rates.about(found, "TZS") == "USD US Dollar, 1 USD = 2.590,50 TZS, von Zoho geholt"
+    assert found["exchange_rate"] == 2590.5
+
+
+@pytest.mark.parametrize("told", [True, None])
+def test_where_zoho_fetches_the_rates_nobody_enters_one(writer, fetched, told):
+    """Zoho would take it, but it lists it nowhere, so nobody could get rid of it again."""
+    found = {**currency(writer), "auto_exchange_rate_enabled": told}
+    with pytest.raises(InputError, match="Die Kurse für USD holt Zoho selbst"):
+        rate_plan(found, {"effective_date": date(2026, 6, 15), "rate": Decimal(2580)}, "TZS", writer.company)
+
+
+def test_the_setting_is_asked_once(writer, zoho):
+    writer.masters.choices("currencies")
+    writer.masters.reload()
+    writer.masters.choices("currencies")
+    assert sum(s.path.startswith("settings/currencies/") for s in zoho.seen) == 1 and asked(zoho) == 0
+
+
 # --- on the screen ---
+
+
+@pytest.mark.parametrize("way", ["Neuer Kurs", "Kurs ändern", "Kurs löschen"])
+async def test_a_rate_that_zoho_fetches_cannot_be_changed(writing, zoho, way):  # noqa: F811
+    ui = writing  # noqa: F811
+    zoho.of("muster").fetched = {"C-USD": 2590.5, "C-EUR": 2800.25}
+    await ui.go("4.5")
+    at(ui, "2.590,50")
+    await ui.keys("f9")
+    await choose(ui, way)
+    assert isinstance(ui.screen, ListScreen) and "Die Kurse für USD holt Zoho selbst" in ui.message()
 
 
 async def test_rates_from_the_list_and_the_currency(writing, zoho):  # noqa: F811

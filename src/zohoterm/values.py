@@ -262,6 +262,7 @@ STATUS = {
     "sold": "verkauft",
     "fully_depreciated": "abgeschrieben",
     "unreported": "ohne Bericht",
+    "reported": "im Bericht",
     "pending": "offen",
     "deleted": "gelöscht",
 }
@@ -295,6 +296,11 @@ BOOKING = {
     "vendor_credit": "Lieferantengutschrift",
     "creditnote": "Gutschrift",
     "write_off": "Ausbuchung",
+    "fixed_asset_depreciation": "Abschreibung",
+    "fixed_asset_sale": "Anlagenverkauf",
+    # seen in a picture only, cut off after "write"
+    "fixed_asset_writeoff": "Ausbuchung",
+    "fixed_asset_write_off": "Ausbuchung",
 }
 
 
@@ -352,19 +358,21 @@ METHOD = {
     "150_declining_method": "degressiv, 150 %",
 }
 PACE = {"monthly": "monatlich", "yearly": "jährlich"}
+SPAN = {"months": "Monaten", "days": "Tagen"}
 SHARE = {"prorata_basis": "zeitanteilig", "no_prorata": "nicht zeitanteilig"}
 COURSE = {
     "acquisition": "Anschaffung",
     "depreciation": "Abschreibung",
-    "sale": "Verkauf",
+    "sale": "Anlagenverkauf",  # "Verkauf" is the sales side of an item or a tax
     "write_off": "Ausbuchung",
 }
 WORDS = {
     "account": ACCOUNT_TYPE,
     "booking": BOOKING,
-    "method": METHOD,
+    "method": {**METHOD, "non_depreciable": "keine"},
     "pace": PACE,
     "share": SHARE,
+    "span": SPAN,
     "course": COURSE,
     "cycle": CYCLE,
     "billing": BILLING,
@@ -395,9 +403,13 @@ def show(value, kind: str = "text") -> str:
         return show_days(value) if isinstance(value, int) else ""
     if kind == "status":
         text = str(value or "")
-        return text.lower().replace("_", " ") if language() == "en" else STATUS.get(text.lower(), text)
+        if language() != "en":
+            return STATUS.get(text.lower(), text)
+        return "written off" if text.lower() == "write_off" else text.lower().replace("_", " ")
     if kind in WORDS:
-        return t(WORDS[kind].get(str(value or "").lower(), str(value or "")))
+        text = str(value or "")
+        # Zoho lists its kinds of bookings nowhere, an unknown one is at least readable
+        return t(WORDS[kind].get(text.lower(), text.replace("_", " ") if kind == "booking" else text))
     if isinstance(value, bool):
         return t("ja") if value else t("nein")
     if value is None:
@@ -482,8 +494,21 @@ def totals(rows: list[dict], key: str) -> dict[str, Decimal]:
 
 
 def owed(record: dict) -> dict:
-    """The record with what is really open: Zoho goes on naming the whole amount of a void one."""
-    return {**record, "balance": 0} if is_void(record) and record.get("balance") else record
+    """The record with what is really open: Zoho goes on naming the whole amount of a void one.
+
+    If the advances of a report come to more than its expenses, Zoho calls the rest a negative reimbursement. It is
+    what the person has to pay back, which Zoho names as well. It also goes on naming the rest of a report that is
+    reimbursed.
+    """
+    if record.get("status") == "reimbursed" and record.get("amount_to_be_reimbursed"):
+        record = {**record, "amount_to_be_reimbursed": 0}
+    if (back := to_decimal(record.get("amount_to_be_refunded"))) is not None:
+        rest = "amount_to_be_reimbursed" if back > 0 else "amount_to_be_refunded"
+        record = {**record, rest: None}
+    if is_void(record):
+        gone = {"balance": 0, "advance_status": None}  # a void advance is not waiting for a report any more
+        record = {**record, **{key: value for key, value in gone.items() if record.get(key)}}
+    return record
 
 
 def without_receipt(record: dict) -> bool:

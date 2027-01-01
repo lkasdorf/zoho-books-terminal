@@ -9,33 +9,56 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 ### Added
 
 - Sales orders (1.9): enter, change, copy and delete them, open a draft without an email, void an order, send it by email and get its PDF. Zoho must have sales orders switched on in its settings, which takes the Professional plan or a higher one.
-- From quote to sales order: code `A` in list 1.2, or F9, opens the form of the sales order with the lines of the quote. Zoho links the two.
-- From sales order to invoice: code `R` in list 1.9, or F9, opens the invoice form with what is still open on the order. An order can be invoiced in parts. The view of an invoice names its order.
+- From quote to sales order: code `A` in list 1.2, or F9, opens the form of the sales order with the lines of the quote. Zoho links the two. It takes only quotes that are marked as accepted.
+- From sales order to invoice: code `R` in list 1.9, or F9, opens the invoice form with what is still open on the order. An order can be invoiced in parts. The view of an invoice names its order. The preview for voiding such an invoice says that Zoho keeps counting it on the order until it is deleted.
 - Chart of accounts (4.2): accounts can be entered, edited, copied and deleted, and F9 makes them inactive or activates them again. The preview says what Zoho does not allow for accounts with transactions and for those it has created itself.
 - Currencies (4.5): the view of a currency lists its exchange rates. F6 enters a new one, F9 changes or deletes one. The preview warns if a rate is more than 10 % off the one before it.
 - Settings (8.8): the word that confirms bookings can be chosen for each company, for example `GO`. Without a choice it is the short word of the company, as before. `DELETE`, `DUPLICATE` and `SEND` are still added, and `zoho-terminal release` still asks for the short word. If you choose a word of your own, the preview names the company in front of it.
 - The header of the main menu shows the version of the program and the Zoho user the login belongs to, as far as the window has room.
 - A website in English and German: <https://lkasdorf.github.io/zoho-books-terminal/>. It is built from `site/` with every change to `main`.
-- Tax rates (4.4): enter, change, copy and delete them. A change also asks whether drafts and recurring documents take over the new rate. If Zoho makes the old rate inactive and creates a new one in its place, the result says so. Tax groups are still edited in Zoho itself.
-- Fixed assets (4.3): enter, change, copy and delete them, start their depreciation, sell them with an invoice, write them off, cancel them and make a cancelled one a draft again. The preview names what Zoho books or deletes by itself. The form includes the custom fields of the company.
+- Tax rates (4.4): enter, change, copy and delete them. A change also asks whether drafts and recurring documents take over the new rate. If the rate is on a document, Zoho creates a new one in its place, and the result says so. Tax groups are still edited in Zoho itself.
+- Fixed assets (4.3): enter, change, copy and delete them, start their depreciation, sell them with an invoice, write them off, cancel them and make a cancelled one a draft again. Zoho has fixed assets from the Premium plan on. The preview names what Zoho books or deletes by itself. The form includes the custom fields of the company.
 - Asset types (4.6): a new list, with entering, changing, copying and deleting.
 - The view of an asset shows its history and the future depreciation by year.
 - Advances in Zoho Expense (7.5): enter, change, copy, delete, submit, recall, approve and reject them, and record that an advance has been returned. Zoho only knows the return of the whole advance.
 - Code `V` applies advances to an expense report that is not submitted, from the list of reports as well as from that of advances. F9 removes them again. Zoho does not document how an advance gets into a report, so the request is the one of Zoho's own web page.
-- Trips in Zoho Expense (7.6): enter, change, copy and delete them with their flights, hotels, cars, trains, buses and ferries, submit, recall, approve, reject, close, open again and cancel them, and enter an advance for a trip. Zoho does not document submitting, recalling and opening again, nor the parts of a new trip. These requests are also those of its web page.
+- Trips in Zoho Expense (7.6): enter, change, copy and delete them with their flights, hotels, cars, trains, buses and ferries, submit, recall, approve, reject, close, open again and cancel them, and enter an advance for a trip. The view of a trip and the preview for cancelling it name the number of advances that have not been returned. Cancelling a trip leaves them as they are, and the preview says so. Zoho does not document submitting, recalling and opening again, nor the parts of a new trip. These requests are also those of its web page.
 
 ### Changed
 
+- If a line taken over from the last invoice or bill still lacks its price, F2 moves to this line and says that Enter opens it and F8 removes it.
+- In Windows Terminal the footer names Ctrl+W instead of F11 for all fields and the technical view, because F11 switches the window to full screen there.
+- An edit that changes nothing is no longer booked. The form says so instead of opening the preview.
+- The preview of a new document without terms says that Zoho puts in its default terms, if there are any.
+- When several statement lines are unmatched at once, the table says `delete` or `keep` for each booking. Before, the result still read “will be deleted”.
 - The list and the view of the chart of accounts show the type of an account in words instead of Zoho's own names such as `other_current_asset`.
 - The guided setup asks for the short word of a company and for the word that confirms bookings separately. Enter takes the short word for both.
 - A new document no longer takes over a tax rate that is inactive in Zoho, for example from a copy. The form says so and F4 shows the active ones.
 - An expense report with an advance applied can now be reimbursed here. The amount is the rest that Zoho names. Before, the program left such reports to Zoho.
+- The preview of deciding on your own expense report, advance or trip now says that Zoho allowed it for an administrator. Before, it said that this is not documented.
 - The second view of the main menu, the one with large figures, needs a window of 81 rows instead of 79, because the menu has two more entries. In a lower window the first view appears.
 
 ### Fixed
 
+- If Zoho fetches the exchange rates of a company by itself, its list of currencies names them as 0. The list (4.5) and all forms now show and take the rate of today. Rates of your own are refused in this case, because Zoho would take them but not show them.
+- Asset types (4.6): the form and the view left out frequency, useful life and calculation, and a new asset did not take them over from its type. Zoho's list does not name them, so the program now asks for each type as Zoho's web page does. If Zoho does not name them there either, the result says that they were not checked.
+- Assets and asset types whose useful life counts in days in Zoho, or that are not depreciated at all, are no longer edited or copied here, because the forms only know months. Before, 730 days were shown as 730 months.
+- The result of a new asset type names its Zoho ID.
+- An advance (7.5) that is applied to a report counted as still open, because Zoho calls it “reported” and not “applied” as documented. F9 in the list now offers “Remove from report” for it.
+- “Remove advance” was missing under F9 in the list of expense reports (7.2), because Zoho does not name the advances there.
+- The amount before advances is now called “Reimbursable” and no longer “To reimburse” in expense reports (7.2), and the preview of submitting one names the applied advance.
+- An expense report (7.2) that is reimbursed no longer shows the amount as “Still to reimburse”.
+- If an advance is larger than its expense report (7.2), the report now shows under “To be paid back” what the person owes, where it showed a negative amount to reimburse.
+- The filter “Not applied” in the list of advances (7.5) stayed empty. An advance that was returned no longer says that it waits for a report, and the preview of a return calls its day “Returned on”.
+- A new advance (7.5) without an account was reported as different, because Zoho puts in an account by itself. The preview now says so.
+- Advances (7.5) of a company without approvals could not be changed or deleted, because Zoho approves them at once. Now they can be, as long as they are in no report.
+- The view of a sold asset called the sale “Sales”. The amount next to its invoice is now headed “Asset value”, because Zoho names the book value there and not the amount of the invoice.
+- The account transactions (6.5) show the type of a booking in words, as the other lists do, instead of Zoho's own names such as `vendor_payment`.
+- Editing a document with a tax rate that was changed in Zoho since: Zoho no longer lists the old rate, so the preview calculated without tax. It now takes the percentage from the document.
 - Tax rates with decimals were shown rounded in the choices, 7.5 % as 8 %. They now appear as they are in Zoho. The program always calculated with the exact rate.
 - A document with a tax rate that is inactive in Zoho keeps its percentage when you open it here. Before, the preview calculated its total without tax.
+- Check connection (8.4) named the first company of the login instead of the open one if the login belongs to several. Reading and booking always used the open company. If the login does not belong to the open company, 8.4 now says so. The `8.4` no longer stays in the input field.
+- The preview for taking back a statement left the description of the lines empty.
 - The view of an asset showed only what the list already says. It now has everything Zoho keeps about it.
 - If Zoho reports a success but names errors beside it, the result is now “unclear” and shows them.
 

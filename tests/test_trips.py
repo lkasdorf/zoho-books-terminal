@@ -142,6 +142,7 @@ def test_the_old_words_of_zoho_for_hotel_and_car_are_understood(writer, zoho):
     row["itineraries"][0]["travel_mode"] = "by_road"
     values, lines, old = change(writer, WAITING)
     assert lines[0]["mode"] == "car" and lines[0]["origin"] == "Dodoma"
+    values["trip_name"] = "Dodoma"
     made = build(FORMS["ze_trip"], values, lines, writer.masters, writer.company, old)
     assert made.request.body["itineraries"][0]["travel_mode"] == "by_road"
     row["itineraries"][0]["travel_mode"] = "rocket"
@@ -210,8 +211,12 @@ def test_a_trip_is_called_off_with_a_reason(writer):
     with pytest.raises(InputError, match="Grund"):
         trips.cancel_plan(trip(writer, AGREED), {"comments": ""}, writer.company)
     made = trips.cancel_plan(trip(writer, AGREED), {"comments": "Kunde hat abgesagt"}, writer.company)
-    assert any("Was aus Vorschüssen" in n for n in made.notes)
-    assert done(writer, made)["status"] == "cancelled"
+    assert any("Vorschüsse zu dieser Reise bleiben stehen" in n for n in made.notes)
+    assert ("Vorschüsse, nicht zurückgezahlt", "1") in made.preview
+    gone = done(writer, made)
+    assert gone["status"] == "cancelled" and gone["start_date"] == gone["end_date"] != made.before["start_date"]
+    made = trips.cancel_plan(trip(writer, WAITING), {"comments": "x"}, writer.company)  # a trip without an advance
+    assert not any("Vorschüss" in text for text in (*made.notes, *(name for name, _ in made.preview)))
     with pytest.raises(InputError, match="Die Reise ist storniert"):
         trips.approve_plan(trip(writer, AGREED), writer.masters, writer.company)
 

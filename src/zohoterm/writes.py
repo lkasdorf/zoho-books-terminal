@@ -149,6 +149,7 @@ LABELS = {
     "depreciation_percentage": "Satz in Prozent",
     "depreciation_frequency": "Turnus",
     "total_life": "Nutzungsdauer",
+    "total_life_basis": "Nutzungsdauer gezählt in",
     "computation_type": "Berechnung",
     "depreciation_start_date": "Abschreibung ab",
     "dep_start_value": "Startwert",
@@ -701,10 +702,11 @@ class Gate:
         if not traced.done:
             if outcome.status == BOOKED:
                 outcome.differences, outcome.check = [traced.text], t("weicht ab")
-        elif traced.record_id and plan.target:
+        elif traced.record_id:
             outcome.record_id = traced.record_id
-            self._read_record(plan, outcome)
-            outcome.check = f"{traced.text}, {outcome.check}"
+            if plan.target:
+                self._read_record(plan, outcome)
+                outcome.check = f"{traced.text}, {outcome.check}"
 
     def _read_record(self, plan: Plan, outcome: Outcome) -> None:
         try:

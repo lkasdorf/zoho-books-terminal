@@ -264,7 +264,7 @@ def submit_plan(report: dict, values: dict, client: ZohoClient, company: Company
         preview=(
             *about(report),
             (t("Auslagen"), worth(rows)),
-            (t("Zu erstatten"), f"{show_amount(report.get('reimbursable_total'))} {report.get('currency_code') or ''}"),
+            *_paid_back(report),
             *((f.label, write_field(f, values[f.key])) for f in SUBMIT.fields if values.get(f.key)),
         ),
         table=_table(rows),
@@ -296,7 +296,9 @@ def who_decides(report: dict, masters: Masters, word: str = "") -> list[str]:
         notes.append(t("Vorgesehen ist {}, angemeldet ist {}. Zoho kann ablehnen.", name, me.label))
     mail = str(report.get("submitter_email") or report.get("user_email") or "").casefold()
     if str(report.get("submitted_by") or "") == me.id or (mail and mail == str(me.data.get("email") or "").casefold()):
-        notes.append(word or t("Das ist ein eigener Bericht. Ob Zoho das zulässt, ist nicht dokumentiert."))
+        notes.append(
+            word or t("Das ist ein eigener Bericht. Mit Admin-Rechten ließ Zoho das zu, ohne ist es nicht ausprobiert.")
+        )
     return notes
 
 
@@ -306,16 +308,22 @@ def _without_receipt(rows: list[dict]) -> list[str]:
     return [t("Ohne Beleg: {}", "; ".join(bare))] if bare else []
 
 
+def _paid_back(report: dict) -> tuple[tuple[str, str], ...]:
+    """What the person gets back. Zoho names it before the advances, so they stand next to it."""
+    code = report.get("currency_code") or ""
+    lines = [(t("Erstattungsfähig"), report.get("reimbursable_total"))]
+    if had := advanced(report):
+        lines.append((t("Verrechneter Vorschuss"), had))
+    return tuple((label, f"{show_amount(amount)} {code}".strip()) for label, amount in lines)
+
+
 def _contents(report: dict) -> tuple[tuple[str, str], ...]:
     """Whose report it is and what it comes to."""
-    code = report.get("currency_code") or ""
-    back = f"{show_amount(report.get('reimbursable_total'))} {code}".strip()
     return (
         *about(report),
         (t("Von wem"), str(report.get("submitter_name") or "")),
         (t("Auslagen"), worth(rows_of(report))),
-        (t("Zu erstatten"), back),
-        *([(t("Verrechneter Vorschuss"), f"{show_amount(had)} {code}".strip())] if (had := advanced(report)) else []),
+        *_paid_back(report),
     )
 
 

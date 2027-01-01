@@ -16,12 +16,14 @@ from .api import Request, Upload, ZohoClient
 from .config import Company
 from .i18n import Text, seconds, t
 from .masters import (
+    IN_A_REPORT,
     OPEN_REPORTS,
     OWN_FIELDS,
     SOURCE_TYPES,
     Choice,
     Masters,
     advance_label,
+    asset_type,
     expense_label,
     own_name,
     report_label,
@@ -66,6 +68,7 @@ from .values import (
     unpaid,
 )
 from .writes import (
+    LABELS,
     Plan,
     Receipt,
     Search,
@@ -893,9 +896,10 @@ ORDER_NOTE = (
     "Diese Rechnung gehört zu einer Bestellung. Zoho führt die Bestellung wieder als offen, sobald keine Rechnung dazu "
     "mehr da ist."
 )
-SOLD_NOTE = (
-    "Diese Rechnung gehört zu einem Auftrag. Ob Zoho ihn danach wieder als offen führt, ist nicht dokumentiert. "
-    "Bitte in der Liste der Aufträge nachsehen."
+SOLD_NOTE = "Diese Rechnung gehört zu einem Auftrag. Ihre Mengen sind dort danach wieder offen."
+VOID_SOLD_NOTE = (
+    "Diese Rechnung gehört zu einem Auftrag. Zoho zählt ihre Mengen dort auch nach dem Stornieren als abgerechnet, "
+    "frei werden sie erst mit dem Löschen der Rechnung."
 )
 CREDIT_FORMS = {"invoices": "creditnote", "bills": "vendorcredit"}  # what takes back a document of this module
 PAYMENTS = {"vendorpayment": ("bill", "vendor"), "customerpayment": ("invoice", "customer")}  # settles what of whom
@@ -1069,7 +1073,7 @@ def form_for(module: Module, record: dict, copy: bool = False) -> FormSpec:
     if module.key == "ze_reports" and not copy:
         in_hand(record)
         return FORMS["ze_report_head"]
-    if module.key in ("ze_advances", "ze_trips") and not copy:
+    if module.key in ("ze_advances", "ze_trips") and not copy and not never_asked(module, record):
         in_hand(record, module=module)
     if module.key == "items":
         ordinary(record)
@@ -1089,7 +1093,17 @@ def form_for(module: Module, record: dict, copy: bool = False) -> FormSpec:
         raise InputError(
             t("Die Anlage ist {}. Zoho ändert nur Entwürfe, dafür müsste sie erst mit F9 storniert werden", status)
         )
+    if module.key in ("fixedassets", "assettypes"):
+        if (method := record.get("depreciation_method")) and method not in METHOD:  # without any, for one
+            raise InputError(t("Die Abschreibung '{}' ist hier unbekannt, bitte in Zoho selbst bearbeiten", method))
+        if in_days(record):
+            raise InputError(t("Die Nutzungsdauer zählt hier in Tagen, bitte in Zoho selbst bearbeiten"))
     return form
+
+
+def in_days(record: dict) -> bool:
+    """Whether an asset or a type of assets counts its life in days. The forms and the documentation know months."""
+    return bool(to_decimal(record.get("total_life"))) and (record.get("total_life_basis") or "months") != "months"
 
 
 def single(tax: dict) -> None:
@@ -1111,6 +1125,15 @@ def ordinary(item: dict) -> None:
     }
     if found := next((kind for kind, fits in kinds.items() if fits), ""):
         raise InputError(t("Das ist {}, bitte in Zoho selbst bearbeiten", found))
+
+
+def never_asked(module: Module, record: dict) -> bool:
+    """An advance in a company without approvals: Zoho approves it at once, and it can still be changed.
+
+    The record says so in can_edit, which is not documented. Where the field is missing, Zoho decides.
+    """
+    open_still = record.get("status") == "approved" and record.get("advance_status") not in IN_A_REPORT
+    return module.key == "ze_advances" and open_still and record.get("can_edit") is not False
 
 
 def in_hand(record: dict, *documented: str, module: Module | None = None) -> tuple[str, ...]:
@@ -1170,6 +1193,16 @@ def _currency(record: dict, masters: Masters) -> Choice | None:
     if found := masters.by_id("currencies", record.get("currency_id"), code):
         return found
     return next((c for c in masters.choices("currencies") if c.label == code), None) if code else None
+
+
+def _rate_on(row: dict, masters: Masters) -> Choice | None:
+    """The tax rate of a document. Once changed, the one before is in no list, only what it is on still names it."""
+    found = masters.by_id("all_taxes", row.get("tax_id"), row.get("tax_name") or "")
+    percent = to_decimal(row.get("tax_percentage"))
+    if not found or found.data or percent is None:
+        return found
+    label = f"{found.label} ({show_percent(percent)} %)"
+    return Choice(found.id, label, {"tax_percentage": percent, "status": "inactive"})
 
 
 def load(form: FormSpec, record: dict, masters: Masters, copy: bool = False) -> tuple[dict, list[dict]]:
@@ -1244,7 +1277,7 @@ def load(form: FormSpec, record: dict, masters: Masters, copy: bool = False) -> 
                 "accounts", record.get("purchase_account_id"), record.get("purchase_account_name") or ""
             ),
             vendor=look("vendors", record.get("vendor_id"), record.get("vendor_name") or ""),
-            tax=look("all_taxes", record.get("tax_id"), record.get("tax_name") or ""),
+            tax=_rate_on(record, masters),
         )
     elif form.key == "account":
         values["account_type"] = record.get("account_type")
@@ -1270,7 +1303,7 @@ def load(form: FormSpec, record: dict, masters: Masters, copy: bool = False) -> 
             {
                 "category": look("categories", r.get("category_id"), r.get("category_name") or ""),
                 "amount": to_decimal(r.get("amount")),
-                "tax": look("all_taxes", r.get("tax_id"), r.get("tax_name") or ""),
+                "tax": _rate_on(r, masters),
                 "description": r.get("description") or "",
                 "_line": r,
             }
@@ -1311,14 +1344,14 @@ def load(form: FormSpec, record: dict, masters: Masters, copy: bool = False) -> 
         if form.key == "recurringexpense":  # one account in the head, a line of its own only repeats it
             row = {**(record.get("line_item") or {}), **{k: v for k, v in record.items() if v not in (None, "")}}
             values["account"] = look("accounts", row.get("account_id"), row.get("account_name") or "")
-            values["tax"] = look("all_taxes", row.get("tax_id"), row.get("tax_name") or "")
+            values["tax"] = _rate_on(row, masters)
         if "recurrence_frequency" in record:
             values["recurrence_frequency"] = str(record["recurrence_frequency"] or "").lower()
         in_lines = {f.key for f in form.lines}
         for r in rows if in_lines else ():
             line = {
                 "account": look("accounts", r.get("account_id"), r.get("account_name") or ""),
-                "tax": look("all_taxes", r.get("tax_id"), r.get("tax_name") or ""),
+                "tax": _rate_on(r, masters),
                 "name": r.get("name") or "",
                 "item": look("items", r.get("item_id"), r.get("name") or "") if "item" in in_lines else None,
                 **(
@@ -1395,19 +1428,17 @@ def _paid(form: FormSpec, payment: dict, values: dict, masters: Masters) -> tupl
 
 
 def _depreciation(record: dict, masters: Masters) -> dict:
-    """How an asset or a type of assets is written down."""
-    by_rate, life = record.get("depreciation_method") == BY_RATE, to_decimal(record.get("total_life"))
+    """How an asset or a type of assets is written down, as far as the forms can say it."""
+    method, life = record.get("depreciation_method"), to_decimal(record.get("total_life"))
     accounts = {
         name: masters.by_id(kind, record.get(f"{name}_id"), record.get(f"{name}_name") or "")
         for name, kind in (("expense_account", "cost_accounts"), ("depreciation_account", "asset_accounts"))
     }
     return {
-        **{
-            key: record.get(key) or None
-            for key in ("depreciation_method", "depreciation_frequency", "computation_type")
-        },
-        "depreciation_percentage": to_decimal(record.get("depreciation_percentage")) if by_rate else None,
-        "total_life": life or None,
+        "depreciation_method": method if method in METHOD else None,
+        **{key: record.get(key) or None for key in ("depreciation_frequency", "computation_type")},
+        "depreciation_percentage": to_decimal(record.get("depreciation_percentage")) if method == BY_RATE else None,
+        "total_life": None if in_days(record) else life or None,
         **accounts,
     }
 
@@ -1595,7 +1626,10 @@ def from_estimate(record: dict, invoices: list[dict], masters: Masters) -> tuple
 
 def order_from_estimate(record: dict, orders: list[dict], masters: Masters) -> tuple[dict, list[dict]]:
     """A sales order for this quote. Note and terms are those of the customer's last order, if there is one."""
-    number = _still_to_invoice(record)
+    number, status = _still_to_invoice(record), record.get("status")
+    if status != "accepted":
+        word = show(status, "status")
+        raise InputError(t("Nur ein angenommenes Angebot wird zum Auftrag, {} ist {}. F9 ändert es", number, word))
     values, lines = _agreed(FORMS["salesorder"], record, number, masters)
     told = orders[0] if orders else record
     texts = {k: str(told[k]) for k in ("notes", "terms") if told.get(k)}
@@ -2571,7 +2605,6 @@ def _salesorder(form: FormSpec, values: dict, lines: list[dict], masters: Master
         **_keep(
             old,
             "template_id",
-            "estimate_id",
             "salesperson_id",
             "salesperson_name",
             "merchant_id",
@@ -2614,6 +2647,8 @@ def _salesorder(form: FormSpec, values: dict, lines: list[dict], masters: Master
         **({"terms": values["terms"]} if values.get("terms") else {}),
         **({} if charges else _expected_sum(gross, tax, net, total)),
         **offered_back,
+        # Zoho refuses the quote behind it in a change, so nothing but the reading back tells that the link stays
+        "estimate_id": offered_back.get("estimate_id") or (old or {}).get("estimate_id") or None,
     }
     notes = [*more, *later]
     if not old:
@@ -3742,11 +3777,21 @@ def _ze_advance(form: FormSpec, values: dict, lines: list[dict], masters: Master
     if body.get("custom_fields"):
         expect["custom_fields"] = _still_there(body["custom_fields"])
     extra, notes = [], []
+    if not through and not old:
+        del expect["account_id"]  # Zoho then takes one by itself
+        notes.append(t("Ohne Konto setzt Zoho selbst eines ein, zum Beispiel Petty Cash."))
     if foreign:
         base = masters.base_currency().label
         extra.append((t("Entspricht"), t("{} {} zum Kurs {}", show_amount(amount * rate), base, show_rate(rate))))
     if not old:
-        notes.append(t("Eingereicht wird der Vorschuss erst mit F9 und Einreichen."))
+        notes.append(
+            t(
+                "Eingereicht wird der Vorschuss erst mit F9 und Einreichen. Verlangt die Firma keine Genehmigung, "
+                "genehmigt Zoho ihn sofort."
+            )
+        )
+    if had.get("status") == "rejected":
+        notes.append(t("Zoho kann den zurückgewiesenen Vorschuss beim Speichern sofort wieder genehmigen."))
     if through:
         other = through.data.get("currency_code")
         if other and other != currency.label:
@@ -4246,14 +4291,10 @@ def _account(form: FormSpec, values: dict, lines: list[dict], masters: Masters, 
     text, parent, was = values.get("description") or "", values.get("parent"), old or {}
     if parent and parent.id == str(was.get("account_id")):
         raise InputError(t("Ein Konto kann nicht sich selbst übergeordnet sein"))
-    notes = []
     if parent and (other := parent.data.get("account_type")) and other != kind:
-        notes.append(
-            t(
-                "Das übergeordnete Konto hat eine andere Art ({}). Ob Zoho das annimmt, ist nicht dokumentiert.",
-                show(other, "account"),
-            )
-        )
+        other = show(other, "account")
+        raise InputError(t("Das übergeordnete Konto hat eine andere Art ({}). Zoho verlangt dieselbe.", other))
+    notes = []
     if old and kind != was.get("account_type"):
         if was.get("is_system_account"):
             notes.append(t("Das Konto hat Zoho selbst angelegt. Seine Art lässt sich laut Zoho nicht ändern."))
@@ -4355,7 +4396,10 @@ def _tax(form: FormSpec, values: dict, lines: list[dict], masters: Masters, old:
             notes.append(t("Zoho nennt diesen Steuersatz nicht änderbar und lehnt die Änderung wohl ab."))
         notes += [
             t("Zoho kann den bisherigen Steuersatz dabei stilllegen und dafür einen neuen anlegen."),
-            t("Umgestellt werden Entwürfe von Rechnungen und Aufträgen, Wiederkehrendes, Projekte und Abos.")
+            t(
+                "Umgestellt werden Entwürfe von Rechnungen und Aufträgen, Wiederkehrendes, Projekte und Abos. "
+                "Zoho macht das erst einige Minuten danach."
+            )
             if moves
             else t("Entwürfe, Wiederkehrendes und Projekte behalten den bisherigen Steuersatz."),
             t("Ob sich gebuchte Belege und Artikel mit ändern, ist nicht dokumentiert. Bitte danach nachsehen."),
@@ -4762,6 +4806,8 @@ def _asset(form: FormSpec, values: dict, lines: list[dict], masters: Masters, ol
         **{key: _told(text) for key, text in texts.items()},
         **_told_numbers({**how, "dep_start_value": _num(start), "salvage_value": _num(rest)}),
     }
+    if life:
+        expect["total_life_basis"] = _told("months")  # the type may count in days, which cannot be said here
     if body["custom_fields"]:
         expect["custom_fields"] = _still_there(body["custom_fields"])
     extra = [(t("Währung"), masters.base_currency().label)]
@@ -4805,12 +4851,15 @@ def _asset_type(form: FormSpec, values: dict, lines: list[dict], masters: Master
         lambda row: same_text(row.get("fixed_asset_type_name"), name),
         lambda row: str(row.get("fixed_asset_type_name")),
     )
+    notes = [t("Anlagen, die es schon gibt, behalten ihre eigenen Angaben.")] if old else []
+    if old and "total_life" not in old:
+        notes.append(t("Turnus, Nutzungsdauer und Berechnung nennt Zoho hier nicht. Was leer ist, bleibt, wie es ist."))
     return _Draft(
         {"fixed_asset_type_name": name, **how},
         expect,
         [],
         search,
-        (t("Anlagen, die es schon gibt, behalten ihre eigenen Angaben."),) if old else (),
+        tuple(notes),
         trace=_in_list(module, old, lambda row: same_text(row.get("fixed_asset_type_name"), name), expect),
     )
 
@@ -4834,7 +4883,8 @@ def _in_list(
         if not old:  # one of the same name may be there already, the preview has said so
             before.update(str(row.get(module.id_field)) for row in there)
             return ""
-        if any(mine(row) and all(row.get(key) == old[key] for key in old) for row in there):
+        now = next((asset_type(client, row) for row in there if mine(row)), {})
+        if now and all(now.get(key) == old[key] for key in old):
             return ""
         return t("Der Datensatz wurde in Zoho inzwischen geändert. Bitte neu laden.")
 
@@ -4848,9 +4898,12 @@ def _in_list(
             )
         if not found:
             return Traced(False, t("in Zoho nicht gefunden, bitte dort nachsehen, bevor neu gebucht wird"))
-        problems = differences(expect, found[0])
+        record = asset_type(client, found[0])
+        problems = differences(expect, record)
         text = ", ".join(problems) or t("zurückgelesen, stimmt überein")
-        return Traced(not problems, text, str(found[0].get(module.id_field) or ""))
+        if unnamed := [t(LABELS[key]) for key in expect if key not in record]:
+            text += ". " + t("Von Zoho nicht genannt und deshalb nicht geprüft: {}", ", ".join(unnamed))
+        return Traced(not problems, text, str(record.get(module.id_field) or ""))
 
     return Trace(ready, look)
 
@@ -4919,6 +4972,8 @@ def build(
     receipt = _receipt(module, values["receipt"], company) if values.get("receipt") else None
     draft = BUILDERS[form.key](form, values, lines, masters, old)
     preview = preview_of(form, {k: v for k, v in values.items() if k != "receipt"}, draft.extra)
+    if not old and "terms" not in draft.body and any(f.key == "terms" for f in form.fields):
+        preview = (*preview, (t("Bedingungen"), t("leer, Zoho setzt seine Vorgabe ein, falls es eine gibt")))
     if receipt:
         name, size = receipt.upload.name, show_amount(len(receipt.upload.content), 0)
         preview = (*preview, (t("Beleg"), t("{} ({} Bytes), wird gleich nach der Buchung angehängt", name, size)))
@@ -4944,8 +4999,10 @@ def build(
     record_id = str(old[module.id_field])
     was, was_lines = load(form, old, masters)
     changed = what_changed(form, was, values, ("receipt", "moves"))
-    if receipt and not changed and lines == was_lines:
-        return receipt.plan(old)
+    if not changed and lines == was_lines:
+        if receipt:
+            return receipt.plan(old)
+        raise InputError(t("Es ist nichts geändert, es gibt nichts zu buchen"))
     return Plan(
         company.key,
         t("{} ändern", form.title),
@@ -5015,7 +5072,10 @@ def delete_plan(module: Module, record: dict, company: Company) -> Plan:
         notes += in_hand(record, "draft", "rejected")
         notes.append(t("Die Auslagen bleiben in Zoho und gehören danach zu keinem Bericht mehr."))
     if module.key == "ze_advances":
-        in_hand(record, module=module)
+        if never_asked(module, record):
+            notes.append(t("Zoho löscht einen genehmigten Vorschuss nur, wenn die Firma keine Genehmigung verlangt."))
+        else:
+            in_hand(record, module=module)
         if record.get("account_id"):
             notes.append(t("Geld, das schon ausgezahlt ist, kommt dadurch nicht zurück."))
     if module.key == "ze_trips":
@@ -5095,13 +5155,15 @@ def _asset_notes(wanted: str, asset: dict) -> list[str]:
             "dieser Jahre ändern sich."
         )
     ]
-    if asset.get("status") not in IN_USE:
+    if asset.get("status") == "sold":
         notes.append(
             t(
-                "Was aus der Buchung des Verkaufs oder der Ausbuchung wird, ist nicht dokumentiert. Bitte danach im "
-                "Kontoblatt (6.5) nachsehen."
+                "Auch die Buchung des Verkaufs löscht Zoho. Die Rechnung bleibt und steht weiter auf dem Anlagekonto. "
+                "Soll sie weg, ist sie danach selbst zu stornieren oder zu löschen."
             )
         )
+    elif asset.get("status") == "write_off":
+        notes.append(t("Auch die Buchung der Ausbuchung löscht Zoho."))
     return notes
 
 
@@ -5135,7 +5197,7 @@ def status_plan(module: Module, action: StatusAction, record: dict, company: Com
     if wanted == "void" and _bills_hours(module, record):
         notes.append(t(VOID_HOURS_NOTE))
     if wanted == "void" and module.key == "invoices" and _comes_from_order(record):
-        notes.append(t(SOLD_NOTE))
+        notes.append(t(VOID_SOLD_NOTE))
     if wanted == "void" and module.key == "bills" and record.get("purchaseorder_ids"):
         notes.append(t(VOID_ORDER_NOTE))
     return Plan(

@@ -56,15 +56,19 @@ def _load(screen: BaseScreen, row: dict, after: Callable, then: Callable[[dict, 
         can_have_rates(row)
         currency = load_record(session, CURRENCIES, row)
         can_have_rates(currency)  # the row may be a mere choice
-        return with_rates(session.client, currency), session.masters.base_currency().label
+        currency = with_rates(session.client, currency)
+        can_have_rates(currency)
+        return currency, session.masters.base_currency().label
 
     screen.job(load, lambda found: then(*found), failed=lambda _error: after(None))
 
 
-def _still_there(row: dict, after: Callable) -> Callable:
+def _still_there(screen: BaseScreen, row: dict, after: Callable) -> Callable:
     """It is the rate that has changed or gone. The currency stays, and the bar goes back to it."""
 
     def done(outcome: Outcome | None) -> None:
+        if outcome:
+            screen.session.masters.reload("currencies")
         after(outcome and replace(outcome, gone=False, record_id=str(row["currency_id"])))
 
     return done
@@ -72,14 +76,14 @@ def _still_there(row: dict, after: Callable) -> Callable:
 
 def add_rate(screen: BaseScreen, row: dict, after: Callable) -> None:
     def then(currency: dict, base: str) -> None:
-        screen.app.push_screen(RateScreen(currency, base), _still_there(row, after))
+        screen.app.push_screen(RateScreen(currency, base), _still_there(screen, row, after))
 
     _load(screen, row, after, then)
 
 
 def change_rate(screen: BaseScreen, row: dict, after: Callable) -> None:
     def then(currency: dict, base: str, rate: dict) -> None:
-        screen.app.push_screen(RateScreen(currency, base, rate), _still_there(row, after))
+        screen.app.push_screen(RateScreen(currency, base, rate), _still_there(screen, row, after))
 
     _one_rate(screen, row, after, t("Welchen Kurs ändern?"), then)
 
@@ -87,7 +91,7 @@ def change_rate(screen: BaseScreen, row: dict, after: Callable) -> None:
 def delete_rate(screen: BaseScreen, row: dict, after: Callable) -> None:
     def then(currency: dict, base: str, rate: dict) -> None:
         plan = rate_undo_plan(currency, rate, base, screen.session.company)
-        screen.app.push_screen(PreviewScreen(plan, CURRENCIES), _still_there(row, after))
+        screen.app.push_screen(PreviewScreen(plan, CURRENCIES), _still_there(screen, row, after))
 
     _one_rate(screen, row, after, t("Welchen Kurs löschen?"), then)
 

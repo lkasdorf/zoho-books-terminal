@@ -145,7 +145,7 @@ REPORTS: dict[str, Report] = {
             "account",
             (
                 Column("transaction_date", "Datum", 10, "date"),
-                Column("transaction_type", "Art", 18),
+                Column("transaction_type", "Art", 22, "booking"),
                 Column("entry_number", "Nummer", 14),
                 Column("payee", "Kontakt", 24),
                 Column("description", "Beschreibung", 34),

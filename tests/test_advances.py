@@ -8,6 +8,7 @@ from textual.widgets import Input
 
 from test_expense_reports import at, choose, confirm, done, report
 from test_forms import CASES, book, fixed_day, plan  # noqa: F401, the day of the invented books
+from test_projects import changed
 from test_ui import ui, writing  # noqa: F401
 from zohoterm import advances
 from zohoterm import expense_reports as reports
@@ -17,7 +18,7 @@ from zohoterm.modules import MODULES
 from zohoterm.session import Query, load_page, load_record
 from zohoterm.ui.booking import FormScreen, PreviewScreen, StepScreen
 from zohoterm.ui.lists import ListScreen, RecordScreen
-from zohoterm.values import InputError
+from zohoterm.values import InputError, owed
 from zohoterm.writes import BOOKED, REFUSED, UNCLEAR, GateError
 
 ADVANCES = MODULES["ze_advances"]
@@ -89,6 +90,8 @@ def test_what_is_left_open_is_not_sent(writer):
     made = plan(writer, "ze_advance", {"date": "12.06.2026", "employee": "Demo", "amount": "5000", "currency": "TZS"})
     assert set(made.request.body) == {"user_id", "date", "amount", "currency_id"}
     assert not any("überweist" in n for n in made.notes)
+    assert any("Ohne Konto setzt Zoho selbst eines ein" in n for n in made.notes)
+    assert done(writer, made)["account_name"]  # which is no surprise for the read-back
 
 
 def test_an_advance_in_a_foreign_currency_takes_its_rate(writer):
@@ -113,6 +116,29 @@ def test_what_an_advance_refuses(writer, change, message):
         plan(writer, "ze_advance", {**CASES["ze_advance"][0], **change})
 
 
+def test_an_advance_that_nobody_has_to_approve_can_be_changed_and_deleted(writer, zoho):
+    zoho.of("muster").approves_advances = False
+    made = plan(writer, "ze_advance", CASES["ze_advance"][0])
+    assert "Verlangt die Firma keine Genehmigung, genehmigt Zoho ihn sofort" in " ".join(made.notes)
+    number = done(writer, made)["advance_payment_id"]
+    record = advance(writer, number)
+    assert record["status"] == "approved" and record["can_edit"] is True
+    done(writer, changed(writer, ADVANCES, record, amount="600"))
+    assert stored(zoho, number)["amount"] == 600 and stored(zoho, number)["status"] == "approved"
+    with pytest.raises(InputError, match="solange er nicht eingereicht ist"):
+        submit(writer, number)  # there is nobody to hand it to
+    gone = delete_plan(ADVANCES, advance(writer, number), writer.company)
+    assert any("nur, wenn die Firma keine Genehmigung verlangt" in n for n in gone.notes)
+    assert book(writer, gone).status == BOOKED
+
+    # one that somebody has approved stays as it is, and so does one in a report
+    for other in (advance(writer), {**record, "advance_status": "reported"}):
+        with pytest.raises(InputError, match="solange er nicht eingereicht ist"):
+            form_for(ADVANCES, other)
+        with pytest.raises(InputError, match="solange er nicht eingereicht ist"):
+            delete_plan(ADVANCES, other, writer.company)
+
+
 def test_the_same_advance_twice_is_noticed(writer):
     values = {"date": "3.6.26", "employee": "Demo", "amount": "30000", "currency": "TZS"}
     review = writer.gate.review(plan(writer, "ze_advance", values))
@@ -132,6 +158,14 @@ def test_a_change_empties_a_field_and_keeps_the_rest(writer, zoho):
     assert made.request.body["trip_id"] == "TR1" and made.request.body["customer_id"] == "K001"
     record = done(writer, made)
     assert record["amount"] == 150001 and record["account_id"] == "" and record["customer_id"] == "K001"
+
+
+def test_changing_a_rejected_advance_warns_of_an_approval(writer, zoho):
+    stored(zoho, DRAFT)["status"] = "rejected"
+    old = advance(writer, DRAFT)
+    values, lines = load(FORMS["ze_advance"], old, writer.masters)
+    made = build(FORMS["ze_advance"], values | {"notes": "x"}, lines, writer.masters, writer.company, old)
+    assert any("sofort wieder genehmigen" in n for n in made.notes)
 
 
 def test_only_what_is_still_in_hand_is_changed_or_deleted(writer, zoho):
@@ -159,6 +193,9 @@ def test_the_list_can_be_filtered(writer):
     assert found("Entwurf") == [DRAFT] and found("Genehmigt") == [FREE]
     assert found("Von mir zu genehmigen") == [WAITING]
     assert found("Alle", text="Kunden") == [WAITING]
+    assert sorted(found("Nicht verrechnet")) == [FREE, DRAFT, WAITING]
+    done(writer, apply(writer, FREE))
+    assert sorted(found("Nicht verrechnet")) == [DRAFT, WAITING]
 
 
 # --- handed in and decided ---
@@ -236,6 +273,10 @@ def test_a_whole_advance_is_given_back(writer, zoho):
         p for p in zoho.of("muster").postings() if p["transaction_type"] == "advance_refund" and p["debit_amount"]
     ]
     assert (row["account_id"], row["debit_amount"]) == ("A1003", 30000.0)
+    assert record["advance_status"] == "unreported" and owed(record)["advance_status"] is None
+    assert dict(made.preview)["Zurückgezahlt am"] == "12.06.2026"
+    still = Query(filter_index=next(i for i, (title, _) in enumerate(ADVANCES.filters) if title == "Nicht verrechnet"))
+    assert FREE not in [r["advance_payment_id"] for r in load_page(writer, ADVANCES, still).rows]
     with pytest.raises(InputError, match="Der Vorschuss ist storniert"):
         give_back(writer)
 
@@ -293,6 +334,11 @@ def test_an_advance_that_covers_the_report_leaves_nothing_to_pay(writer, zoho):
     assert advances.advanced(record) == 43500
     with pytest.raises(InputError, match="Vorschuss deckt diesen Bericht"):
         reports.to_pay(record)
+    assert record["amount_to_be_reimbursed"] == -56500  # Zoho's way to say that the person owes this
+    shown = owed(record)
+    assert shown["amount_to_be_reimbursed"] is None and shown["amount_to_be_refunded"] == 56500
+    shown = owed(report(writer, "R3"))
+    assert shown["amount_to_be_reimbursed"] == 63000 and shown["amount_to_be_refunded"] is None
 
 
 def test_an_advance_comes_out_of_the_report_again(writer, zoho):
@@ -304,7 +350,7 @@ def test_an_advance_comes_out_of_the_report_again(writer, zoho):
     assert made.request.body == {"advance_payment_ids": "V1"}
     record = done(writer, made)
     assert [r["advance_payment_id"] for r in record["advance_payments"]] == ["V4"]
-    assert advance(writer)["advance_status"] == "unapplied"
+    assert advance(writer)["advance_status"] == "unreported"
 
 
 def test_a_refusal_hidden_in_a_success_is_found(writer, zoho):
@@ -404,10 +450,10 @@ async def test_code_v_sets_an_advance_off_from_both_sides(writing, june):  # noq
     await ui.keys("f2")
     await confirm(ui)
     at(ui, "ER-00002")
-    await ui.keys("enter", "f9")
+    await ui.keys("f9")  # the list does not say that there is one, it is offered all the same
     await choose(ui, "Vorschuss lösen")
     await confirm(ui)
-    await ui.keys("f12", "f12")
+    await ui.keys("f12")
     await ui.go("7.5")
     at(ui, "VOR-2")
     await ui.keys("v", "enter")
@@ -419,7 +465,7 @@ async def test_code_v_sets_an_advance_off_from_both_sides(writing, june):  # noq
     await confirm(ui, "muster doppelt")  # the same has been booked before, and taken back
     at(ui, "VOR-1")
     await ui.keys("enter")
-    assert "verrechnet" in ui.shown("#head") and any("ER-00002" in cells for cells in ui.rows("#section-0"))
+    assert "im Bericht" in ui.shown("#head") and any("ER-00002" in cells for cells in ui.rows("#section-0"))
     await ui.keys("f9")
     assert "back" not in {key for key, _ in ui.screen.actions}
     await choose(ui, "Vom Bericht lösen")

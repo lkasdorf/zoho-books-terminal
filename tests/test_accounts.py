@@ -79,8 +79,8 @@ def test_what_an_account_needs(writer, typed, problem):
 def test_accounts_of_the_same_kind_are_offered_as_parent(writer):
     offered = writer.masters.choices("parent_accounts", {"account_type": "equity"})
     assert [c.label for c in offered] == ["3500_Gezeichnetes Kapital"]
-    made = plan(writer, "account", {**RENT, "parent": "3500"})  # typed all the same
-    assert any("andere Art (Eigenkapital)" in note for note in made.notes)
+    with pytest.raises(InputError, match=r"andere Art \(Eigenkapital\)"):  # typed all the same
+        plan(writer, "account", {**RENT, "parent": "3500"})
 
 
 def test_a_changed_account_keeps_what_the_form_does_not_show(writer, zoho):

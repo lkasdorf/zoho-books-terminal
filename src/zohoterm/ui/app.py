@@ -20,6 +20,7 @@ from textual.widgets.option_list import Option
 
 from .. import __version__
 from ..ahead import Ahead
+from ..api import ApiError
 from ..cashflow import spans
 from ..config import LOCKED, OVERVIEW, ROOMY, WRITE, ConfigError, Settings, save_language, save_view
 from ..i18n import language, other, t, use
@@ -462,9 +463,15 @@ class MenuScreen(Desk, BaseScreen):
 
     def check(self) -> None:
         session = self.session
+        self.query_one("#command", Input).value = ""
 
         def look() -> str:
-            name = session.client.get("organizations", essential=True)["organizations"][0].get("name")
+            # Zoho names every company this login belongs to, whichever one was asked for
+            known = session.client.get("organizations", essential=True)["organizations"]
+            company = session.company
+            name = next((o.get("name") for o in known if str(o.get("organization_id")) == company.org_id), None)
+            if name is None:
+                raise ApiError(t("Dieser Zugang kennt die Organisation {} ({}) nicht", company.org_id, company.name))
             state = session.client.tokens.state()
             return t(
                 "Verbindung steht: {}. Token noch {} Minuten gültig, {} Token-Anfragen in zehn "
