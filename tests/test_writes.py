@@ -1,11 +1,12 @@
 """The gate: nothing without a confirmation, nothing twice, everything in the log."""
 
 import json
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
 
+from conftest import TODAY
 from zohoterm.api import Reply
 from zohoterm.config import READ
 from zohoterm.demo.server import Fault
@@ -285,6 +286,25 @@ def test_status_change(writer):
     assert outcome.status == BOOKED and not outcome.differences
 
 
+def test_an_invoice_marked_as_sent_by_mistake_becomes_a_draft_again(writer):
+    module, record = MODULES["invoices"], record_of(writer, "invoices", status="draft")
+    for key, status in (("sent", ("sent", "overdue")), ("void", ("void",)), ("draft", ("draft",))):
+        (action,) = [a for a in module.actions if a.key == key and a.fits(record)]
+        outcome = book(writer, status_plan(module, action, record, writer.company))
+        assert outcome.status == BOOKED and not outcome.differences
+        record = outcome.record
+        assert record["status"] in status
+
+
+@pytest.mark.parametrize("days, asked", [(40, True), (0, False), (-3, False)])
+def test_a_document_dated_ahead_is_asked_about(writer, days, asked):
+    """The newest draft stands on top of the list and is easily taken for the one that was just entered."""
+    module, record = MODULES["invoices"], record_of(writer, "invoices", status="draft")
+    record["date"] = (date.today() + timedelta(days)).isoformat()
+    plan = status_plan(module, module.actions[0], record, writer.company)
+    assert any("wirklich dieser Beleg" in note for note in plan.notes) is asked
+
+
 def test_users_are_activated_and_deactivated(writer, zoho):
     module = MODULES["users"]
     on, off = module.actions
@@ -326,7 +346,7 @@ def invoice_of_a_quote(session, number):
     return record, build(FORMS["invoice"], values, lines, session.masters, session.company)
 
 
-ACCEPTED = f"AN-{date.today().year}-005"
+ACCEPTED = f"AN-{TODAY.year}-005"
 
 
 def test_a_quote_changed_meanwhile_is_not_invoiced(writer, zoho):

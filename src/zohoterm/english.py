@@ -204,6 +204,10 @@ ENGLISH: dict[str, str] = {
     "Zahlungserinnerung senden": "Send payment reminder",
     "Zahlungserinnerung zu {} senden": "Send payment reminder for {}",
     "Erinnern lässt sich nur an offene Rechnungen": "Only open invoices can be reminded of",
+    "Diese Rechnung ist noch ein Entwurf: erst senden (Code 7) oder mit F9 als versendet markieren": (
+        "This invoice is still a draft: send it first (code 7), or mark it as sent with F9"
+    ),
+    "Datiert erst auf den {}: Ist wirklich dieser Beleg gemeint?": "Dated only {}: is this really the one you mean?",
     "Diese Rechnung ist noch nicht überfällig.": "This invoice is not overdue yet.",
     "Die letzte Erinnerung ging erst am {} hinaus.": "The last reminder was sent only on {}.",
     "Zoho zählt keine neue Erinnerung": "Zoho counts no new reminder",
@@ -860,6 +864,9 @@ ENGLISH: dict[str, str] = {
         "This bill belongs to a purchase order. Whether that is open again afterwards is not documented: please look "
         "there."
     ),
+    "Die Bestellung zu dieser Rechnung gilt in Zoho auch nach dem Stornieren als berechnet.": (
+        "In Zoho the purchase order of this bill counts as billed even after the bill is voided."
+    ),
     # credits
     "Gutschrift dazu erfassen": "Enter a credit for it",
     "Verrechnen": "Apply credit",
@@ -1353,6 +1360,8 @@ ENGLISH: dict[str, str] = {
     "F2 oder Enter wendet an, F12 bricht ab": "F2 or Enter applies, F12 cancels",
     "Enter wählt, F2 nimmt Von und Bis, F12 bricht ab": "Enter chooses, F2 takes From and To, F12 cancels",
     "F12 schließt": "F12 closes",
+    "F10 kopiert alles oder nur das Markierte, F12 schließt": "F10 copies all or only what is marked, F12 closes",
+    "In die Zwischenablage kopiert, F12 schließt": "Copied to the clipboard, F12 closes",
     # lists on the screen
     "{} lassen sich hier nicht erfassen": "{} cannot be entered here",
     "{} lassen sich hier nicht ändern": "{} cannot be changed here",
@@ -1646,6 +1655,11 @@ ENGLISH: dict[str, str] = {
         "This invoice contains recorded time. Whether Zoho lists it as open again afterwards is not documented. "
         "Please check in 5.5 before it is invoiced once more."
     ),
+    "Diese Rechnung enthält erfasste Zeiten. Zoho führt sie auch nach dem Stornieren als abgerechnet, 5.5 bietet sie "
+    "dann nicht mehr an.": (
+        "This invoice contains recorded time. Zoho lists it as invoiced even after the invoice is voided, and 5.5 does "
+        "not offer it any more."
+    ),
     # projects, their tasks, the people on them, and items
     "Aufgaben": "Tasks",
     "Neue Aufgabe": "New task",
@@ -1849,6 +1863,9 @@ ENGLISH: dict[str, str] = {
         "Next period from {}   Opening balance {} {}   {} not reconciled yet"
     ),
     "Das Konto ist bis heute abgestimmt": "The account is reconciled up to today",
+    "Die erste Buchung ist auf den {} datiert, abstimmen lässt sich erst ab diesem Tag": (
+        "The first booking is dated {}, reconciling is possible from that day on"
+    ),
     "Anfangssaldo": "Opening balance",
     "Endsaldo": "Closing balance",
     "Anfangssaldo {}": "Opening balance {}",

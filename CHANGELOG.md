@@ -6,6 +6,27 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+### Added
+
+- Booking log (8.3): F10 or Ctrl+C copies the steps of a booking to the clipboard, or only the part marked with the mouse.
+- Invoices (1.1): F9 makes a voided invoice a draft again. Together with "Void" this takes back an invoice that was marked as sent by mistake.
+- The preview asks back if you mark an invoice or a quote as sent, or send a document by email, that is dated in the future.
+
+### Changed
+
+- A mail only asks about receipts to send along if the invoice, quote or order has any. Before, a "yes" without receipts stopped at the preview.
+- Lists: after a booking the bar goes to the record that was booked, and F5 keeps it on the same record. Before, it stayed in its place and could stand on another record.
+- The preview for voiding an invoice with hours, or a bill with a purchase order, now says what Zoho does: the hours stay invoiced and the order stays billed. Before, it only said that this is not documented.
+- Payment reminder (code `9`) on a draft invoice now says what to do first: send it or mark it as sent.
+
+### Fixed
+
+- Reconcile (3.8): if all bookings of an account are dated in the future, the program no longer says that it is reconciled up to today, but names the day from which it can be reconciled.
+- Items (5.2) can be changed and copied again. Zoho names a group for every item, and the program took each of them for a variant of an item group.
+- Projects (5.1): a new task stopped at the preview with "answer without 'tasks'". The program now looks for a task of the same name in the project itself.
+- A new project (5.1) had nobody working on it in Zoho, so Zoho refused hours on it ("This staff is not associated with this project"). The chosen person is now put on the project.
+- Projects (5.1): changing a project that nobody works on stopped with "Project does not exist".
+
 ## [0.11.0] - 2026-12-31
 
 ### Added

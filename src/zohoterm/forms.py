@@ -28,6 +28,7 @@ from .values import (
     PRODUCT,
     InputError,
     clean_path,
+    dated_ahead,
     file_problem,
     is_linked,
     is_void,
@@ -690,6 +691,11 @@ HOURS_NOTE = (
     "Diese Rechnung enthält erfasste Zeiten. Ob Zoho sie danach wieder als offen führt, ist nicht dokumentiert. "
     "Bitte in 5.5 nachsehen, bevor sie noch einmal abgerechnet werden."
 )
+VOID_HOURS_NOTE = (
+    "Diese Rechnung enthält erfasste Zeiten. Zoho führt sie auch nach dem Stornieren als abgerechnet, 5.5 bietet sie "
+    "dann nicht mehr an."
+)
+VOID_ORDER_NOTE = "Die Bestellung zu dieser Rechnung gilt in Zoho auch nach dem Stornieren als berechnet."
 ORDER_NOTE = (
     "Diese Rechnung gehört zu einer Bestellung. Ob die danach wieder offen ist, ist nicht dokumentiert: bitte dort "
     "nachsehen."
@@ -875,12 +881,16 @@ def form_for(module: Module, record: dict, copy: bool = False) -> FormSpec:
     return form
 
 
+VARIANT = ("attribute_name1", "attribute_option_name1", "has_variant")
+
+
 def ordinary(item: dict) -> None:
     """Refuse items that have more to them than this form shows."""
     kinds = {
         t("ein Lagerartikel"): item.get("item_type") == "inventory",
         t("ein Kombiartikel"): item.get("is_combo_product") is True,
-        t("eine Variante einer Artikelgruppe"): bool(item.get("group_id")),
+        # Zoho gives every item a group_id, even one that stands alone. Only a variant has an attribute such as a size.
+        t("eine Variante einer Artikelgruppe"): any(item.get(key) for key in VARIANT),
     }
     if found := next((kind for kind, fits in kinds.items() if fits), ""):
         raise InputError(t("Das ist {}, bitte in Zoho selbst bearbeiten", found))
@@ -3408,7 +3418,7 @@ def has_hours(record: dict) -> bool:
 
 
 def people_of(project: dict, masters: Masters) -> list[dict]:
-    """Who works on a project. Zoho does not document them in its record, but in a list below it."""
+    """Who works on a project. The record of the real Zoho names them, documented is only a list below it."""
     if isinstance(rows := project.get("users"), list):
         return rows
     return list(masters.client.pages(f"projects/{project['project_id']}/users", "users"))
@@ -3420,13 +3430,15 @@ def with_people(project: dict, masters: Masters) -> dict:
 
 
 def _people_moved(project: dict, masters: Masters) -> Callable[[], str]:
-    """Asked right before a change: it replaces the people too, and the record itself does not show them."""
+    """Asked right before a change: it replaces the people too, and the record has no time of its last change."""
 
     def known(rows: list[dict]) -> list:
         return sorted([str(row.get(key) or "") for key in ("user_id", *ROW_LABELS)] for row in rows)
 
     def moved() -> str:
-        if known(people_of({"project_id": project["project_id"]}, masters)) == known(project["users"]):
+        # first the record again: for a project without people Zoho answers the list with an error
+        now = masters.client.get(f"projects/{project['project_id']}").get("project") or {}
+        if known(people_of({**now, "project_id": project["project_id"]}, masters)) == known(project["users"]):
             return ""
         return t("Die Mitarbeiter des Projekts wurden in Zoho inzwischen geändert. Bitte neu laden.")
 
@@ -3605,8 +3617,8 @@ def project_draft(
         tasks, moved = [task_body(line, billing, budget) for line in lines], False
         first, rate = values["user"].id, values.get("user_rate")
         limit = whole_hours(hours_label, values.get("user_hours"))
-        person = _clean({"user_id": first, "rate": None if rate is None else _num(rate), "budget_hours": limit})
-        staff = [person] if len(person) > 1 else []
+        # user_id alone puts nobody on the project, and then Zoho takes no hours from that person
+        staff = [_clean({"user_id": first, "rate": None if rate is None else _num(rate), "budget_hours": limit})]
         if not tasks:
             notes.append(t("Ohne Aufgabe lassen sich in 5.4 keine Zeiten auf das Projekt erfassen."))
     had = (old or {}).get("budget_type")
@@ -3858,14 +3870,16 @@ def status_plan(module: Module, action: StatusAction, record: dict, company: Com
     if module.key == "purchaseorders" and wanted != "cancelled":
         reached = status_in(*OPENED) if wanted == "open" else status_in(wanted, "closed")
     notes = [action.note] if action.note else []
+    if wanted == "sent" and (ahead := dated_ahead(record)):
+        notes.append(ahead)
     if wanted == "void" and _is_set_off(module, record):
         notes.append(t(SET_OFF_NOTE))
     if wanted == "void" and refunded(module, record):
         notes.append(t(REFUNDED_NOTE))
     if wanted == "void" and _bills_hours(module, record):
-        notes.append(t(HOURS_NOTE))
+        notes.append(t(VOID_HOURS_NOTE))
     if wanted == "void" and module.key == "bills" and record.get("purchaseorder_ids"):
-        notes.append(t(ORDER_NOTE))
+        notes.append(t(VOID_ORDER_NOTE))
     return Plan(
         company.key,
         f"{module.single}: {action.title}",

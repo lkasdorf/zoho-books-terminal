@@ -401,7 +401,9 @@ class ReconciliationsScreen(Sortable, BaseScreen):
 
         if self.books and not self.working:
             if self.books.start > date.today():
-                self.say(t("Das Konto ist bis heute abgestimmt"), "warn")
+                first = show_date(self.books.start.isoformat())
+                ahead = t("Die erste Buchung ist auf den {} datiert, abstimmen lässt sich erst ab diesem Tag", first)
+                self.say(t("Das Konto ist bis heute abgestimmt") if self.books.last else ahead, "warn")
             else:
                 self.app.push_screen(BalanceDialog(self.books), chosen)
 

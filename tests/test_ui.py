@@ -359,6 +359,14 @@ async def test_a_locked_company_stays_shut(companies, zoho):
 LISTS = [(e.number, e.what) for _, group in MENU for e in group if e.what.startswith(("list:", "report:"))]
 
 
+async def all_of_2026(ui):
+    """Reports begin with the current year, but the demo of these tests always stands in June 2026."""
+    await ui.keys("f7")
+    ui.screen.query_one("#start", Input).value = "01.01.2026"
+    ui.screen.query_one("#end", Input).value = "31.12.2026"
+    await ui.keys("f2")
+
+
 @pytest.mark.parametrize("group", range(1, 8))
 async def test_every_menu_entry_opens(ui, group):
     for number, what in [x for x in LISTS if x[0].startswith(f"{group}.")]:
@@ -371,6 +379,8 @@ async def test_every_menu_entry_opens(ui, group):
             assert isinstance(ui.screen, ChoiceDialog)
             await ui.keys("enter")
         assert isinstance(ui.screen, ListScreen if kind == "list" else ReportScreen), number
+        if kind != "list" and not ui.rows():
+            await all_of_2026(ui)
         assert ui.rows() or "Zoho hat nichts geliefert" in ui.message(), number
         assert not ui.screen.query_one("#message").has_class("error"), ui.message()
         await ui.keys("f3")
@@ -426,7 +436,7 @@ async def test_filter_status_and_period(ui):
     await ui.go("2.1")
     everything = len(ui.rows())
     await ui.keys("f7")
-    ui.screen.query_one("#start", Input).value = "0104"
+    ui.screen.query_one("#start", Input).value = "010426"
     ui.screen.query_one("#end", Input).value = "quatsch"
     await ui.keys("f2")
     assert isinstance(ui.screen, QueryDialog) and "quatsch" in str(ui.screen.query_one(".hint", Static).content)
@@ -595,6 +605,7 @@ async def test_void_ones_are_sorted_by_what_is_open(ui, zoho, monkeypatch, dialo
 
 async def test_click_on_a_heading(ui):
     await ui.go("6.6")
+    await all_of_2026(ui)
     table = ui.screen.query_one("#table", DataTable)
     wide = [c.get_render_width(table) for c in table.ordered_columns]
     for arrow in ("▼", "▲"):
@@ -909,6 +920,8 @@ async def test_book_a_bill_with_receipt(writing, zoho, tmp_path):
         what = ui.rows()[0][2]
         await ui.keys("enter")
         assert isinstance(ui.screen, TextView) and ("beleg.pdf" in ui.screen.text) == ("eleg" in what), what
+        await ui.keys("f10")
+        assert ui.app.clipboard == ui.screen.text and "kopiert" in ui.shown(".hint")
         await ui.keys("f12")
     assert ui.rows()[0][2] == what
 
@@ -2012,6 +2025,7 @@ async def test_from_the_list_to_the_mail(writing, zoho):
     await ui.keys(*["down"] * row, "7", "enter")
     assert isinstance(ui.screen, MailScreen) and "per Mail senden" in ui.top()
     assert "Dear Nele Nord" in ui.shown("#mail-text")
+    assert not ui.screen.query("#f-files")  # nothing hangs on this invoice, so there is nothing to choose
     await ui.keys("f4")
     await ui.type("ole", "enter")
     field = ui.screen.query_one("#f-to", Input)
@@ -2022,6 +2036,15 @@ async def test_from_the_list_to_the_mail(writing, zoho):
     await ui.type("MUSTER SENDEN", "enter")
     assert "GESENDET" in ui.shown("#warnings") and "F10" not in str(ui.screen.query_one("#ask").content)
     assert zoho.of("muster").mails[0]["to_mail_ids"][1] == "ole@nordlicht.example"
+
+
+async def test_receipts_are_only_asked_about_if_there_are_any(writing, zoho):
+    ui = writing
+    for record in zoho.of("muster").table("books", "invoices").values():
+        record["documents"] = [{"document_id": "D1", "file_name": "Plan.pdf", "can_send_in_mail": True}]
+    await ui.go("1.1")
+    await ui.keys("7", "enter")
+    assert isinstance(ui.screen, MailScreen) and ui.screen.query("#f-files")
 
 
 async def test_a_wrong_address_stays_in_the_form(ui):
@@ -2457,6 +2480,29 @@ async def test_remind_from_the_due_list(writing, zoho):
     assert isinstance(ui.screen, ListScreen) and next(r for r in ui.rows() if number in r)[-1] == today
 
 
+async def test_the_bar_stays_on_its_record(ui, zoho):
+    """A new one above must not put another record under the next key."""
+    await ui.go("1.1")
+    await ui.keys("down", "down")
+    table, invoices = ui.screen.query_one("#table", DataTable), zoho.of("muster").table("books", "invoices")
+    numbers = [row[2] for row in ui.rows()]
+    newest = next(r for r in invoices.values() if r["invoice_number"] == numbers[0])
+    invoices["NEU"] = {**newest, "invoice_id": "NEU", "invoice_number": "RE-NEU", "date": "2099-01-01"}
+    await ui.keys("f5")
+    assert ui.rows()[0][2] == "RE-NEU" and ui.rows()[table.cursor_row][2] == numbers[2]
+
+
+async def test_the_bar_goes_to_the_record_that_was_booked(writing):
+    ui = writing
+    await ui.go("1.6")
+    await ui.keys("f6")
+    ui.screen.query_one("#f-contact_name", Input).value = "Zebra Handel"
+    await ui.keys("f2")
+    await ui.type("muster", "enter", "f12")
+    table = ui.screen.query_one("#table", DataTable)
+    assert table.cursor_row > 0 and "Zebra Handel" in ui.rows()[table.cursor_row]
+
+
 async def test_nothing_to_remind_of(ui, zoho):
     await ui.go("3.4")
     row = next(i for i, r in enumerate(ui.rows()) if r[3] == "Zu zahlen")
@@ -2465,6 +2511,6 @@ async def test_nothing_to_remind_of(ui, zoho):
     await ui.keys("f12")
     await ui.go("1.1")
     await ui.keys("9", "enter")  # the newest invoice is a draft
-    assert isinstance(ui.screen, ListScreen) and "nur an offene Rechnungen" in ui.message()
+    assert isinstance(ui.screen, ListScreen) and "noch ein Entwurf" in ui.message()
     await ui.keys("f9")
     assert "Zahlungserinnerung senden" not in [text for _, text in ui.screen.actions]

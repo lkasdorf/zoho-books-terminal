@@ -789,6 +789,10 @@ def books(company: str, today: date) -> dict[str, list[dict]]:
             {
                 "item_id": "I1",
                 "name": "Beratung",
+                "group_id": "GI1",
+                "attribute_name1": "",
+                "attribute_option_name1": "",
+                "has_variant": False,
                 "description": "Beratungsstunde",
                 "rate": 120.0,
                 "unit": "h",
@@ -802,6 +806,10 @@ def books(company: str, today: date) -> dict[str, list[dict]]:
             {
                 "item_id": "I2",
                 "name": "Schulungstag",
+                "group_id": "GI2",
+                "attribute_name1": "",
+                "attribute_option_name1": "",
+                "has_variant": False,
                 "description": "Schulung vor Ort",
                 "rate": 900.0,
                 "unit": "Tag",
@@ -815,6 +823,10 @@ def books(company: str, today: date) -> dict[str, list[dict]]:
             {
                 "item_id": "I3",
                 "name": "Handscanner",
+                "group_id": "GI3",
+                "attribute_name1": "",
+                "attribute_option_name1": "",
+                "has_variant": False,
                 "description": "Handscanner für das Lager",
                 "rate": 260.0,
                 "unit": "Stück",

@@ -8,6 +8,7 @@ from textual.widgets import Input
 from test_expense_reports import at, choose, confirm
 from test_forms import CASES, book, fixed_day, plan  # noqa: F401, the day of the invented books
 from test_ui import ui, writing  # noqa: F401
+from zohoterm import forms
 from zohoterm.demo.server import Fault
 from zohoterm.forms import budget_of, build, delete_plan, form_for, load, read_field, status_plan, task_values
 from zohoterm.modules import MODULES
@@ -157,13 +158,24 @@ def test_the_same_item_twice_is_found(writer):
     [
         ({"item_type": "inventory"}, "Lagerartikel"),
         ({"is_combo_product": True}, "Kombiartikel"),
-        ({"group_id": "G1"}, "Variante"),
+        ({"attribute_name1": "Größe", "attribute_option_name1": "L"}, "Variante"),
+        ({"has_variant": True}, "Variante"),
     ],
 )
 def test_items_with_more_to_them_are_left_to_zoho(writer, zoho, more, word):
     zoho.of("muster").table("books", "items")["I3"].update(more)
     with pytest.raises(InputError, match=word):
         form_for(ITEMS, item(writer))
+
+
+def test_a_group_alone_makes_no_variant(writer):
+    """The real Zoho sends a group with every item. One that stands alone can be changed and copied all the same."""
+    made = plan(writer, "item", {**SERVICE, "name": "Wartung"})
+    old = item(writer, done(writer, made).record_id)
+    assert old["group_id"] and old["has_variant"] is False
+    assert form_for(ITEMS, old).key == form_for(ITEMS, old, copy=True).key == "item"
+    now = done(writer, changed(writer, ITEMS, old, rate="3")).record
+    assert (now["rate"], now["group_id"]) == (3, old["group_id"])
 
 
 def test_an_item_on_an_invoice_is_put_by_and_not_deleted(writer, zoho):
@@ -196,6 +208,7 @@ def test_a_project_with_its_tasks(writer, zoho):
         "billing_type": "based_on_task_hours",
         "budget_type": "hours_per_task",
         "user_id": "U1",
+        "users": [{"user_id": "U1"}],  # otherwise nobody is on the project
         "tasks": [
             {"task_name": "Entwurf", "rate": 130, "budget_hours": "20", "description": "Zwei Fassungen"},
             {"task_name": "Reise", "rate": 0, "is_billable": False},
@@ -212,8 +225,8 @@ def test_a_project_with_its_tasks(writer, zoho):
 @pytest.mark.parametrize(
     "billing, typed, sent",
     [
-        ("festpreis", {"fixed_price": "9000"}, {"rate": 9000}),
-        ("stundensatz des projekts", {"project_rate": "87,50"}, {"rate": 87.5}),
+        ("festpreis", {"fixed_price": "9000"}, {"rate": 9000, "users": [{"user_id": "U1"}]}),
+        ("stundensatz des projekts", {"project_rate": "87,50"}, {"rate": 87.5, "users": [{"user_id": "U1"}]}),
         ("stundensatz je mitarbeiter", {"user_rate": "70"}, {"users": [{"user_id": "U1", "rate": 70}]}),
     ],
 )
@@ -253,7 +266,7 @@ def test_a_project_without_tasks_gets_a_word(writer):
 
 def test_a_changed_project_sends_tasks_and_people_along(writer, zoho):
     old = project(writer)
-    assert "users" not in old  # not documented there
+    assert [row["user_id"] for row in old["users"]] == ["U1"]  # not documented there, the real Zoho names them
     made = changed(writer, PROJECTS, old, project_name="Leuchtturm 2", budget_hours="250")
     body = made.request.body
     assert (made.request.method, made.request.path) == ("PUT", "projects/PR1")
@@ -269,9 +282,30 @@ def test_somebody_else_changed_the_people(writer, zoho):
     made = changed(writer, PROJECTS, project(writer), project_name="Leuchtturm 2")
     assert made.before["users"][0]["user_id"] == "U1"  # for the log too
     zoho.of("muster").table("books", "projects")["PR1"]["users"][0]["rate"] = 33.0
-    with pytest.raises(GateError, match="Mitarbeiter des Projekts wurden in Zoho inzwischen geändert"):
+    with pytest.raises(GateError, match="in Zoho inzwischen geändert"):
         book(writer, made)
     assert zoho.writes() == []
+
+
+def test_a_project_without_people_can_be_changed(writer, zoho):
+    """For such a project the real Zoho says to the list of its people that the project does not exist."""
+    zoho.of("muster").table("books", "projects")["PR1"]["users"] = []
+    made = changed(writer, PROJECTS, project(writer), description="Neue Beschreibung")
+    assert "users" not in made.request.body
+    assert done(writer, made).record["description"] == "Neue Beschreibung"
+
+
+def test_the_people_as_they_are_documented(writer, zoho, monkeypatch):
+    """Then only the list below the project names them, and that is where a change is noticed."""
+    record = {key: value for key, value in project(writer).items() if key != "users"}
+    rows, asked = [{"user_id": "U1", "rate": 0}], []
+    client = writer.masters.client
+    monkeypatch.setattr(client, "get", lambda path, *_, **__: {"project": record})
+    monkeypatch.setattr(client, "pages", lambda path, *_, **__: asked.append(path) or [dict(row) for row in rows])
+    moved = forms._people_moved(forms.with_people(record, writer.masters), writer.masters)
+    assert moved() == "" and set(asked) == {"projects/PR1/users"}
+    rows[0]["rate"] = 33
+    assert "Mitarbeiter des Projekts wurden in Zoho inzwischen geändert" in moved()
 
 
 def test_a_task_or_a_person_lost_by_the_change_is_noticed(writer, zoho, monkeypatch):
