@@ -18,12 +18,12 @@ from ..cashflow import spans
 from ..expense_reports import (
     add_plan,
     approve_plan,
-    cancel_plan,
     period_of,
     reimburse_values,
     remove_plan,
     rows_of,
     submit_values,
+    to_cancel,
     to_pay,
 )
 from ..export import free_path, save
@@ -81,6 +81,7 @@ from .base import BaseScreen, TAccounts, append_rows, count, fill_table, key
 from .booking import (
     AddExpensesScreen,
     BatchPreview,
+    CancelScreen,
     ExpenseReportScreen,
     FormScreen,
     MailScreen,
@@ -384,7 +385,13 @@ class RecordActions:
         elif code == "approve":
             self.job(lambda: approve_plan(fetch(), session.masters, session.company), self.shown(after))
         else:
-            self.job(lambda: cancel_plan(fetch(), session.company), self.shown(after))
+
+            def paid() -> dict:
+                report = fetch()
+                to_cancel(report)  # says at once why not, instead of after the form
+                return report
+
+            self.job(paid, lambda report: self.app.push_screen(CancelScreen(report), after))
 
     def reimburse(self, row: dict, after: Callable) -> None:
         """Ask when and from which account the money went back."""

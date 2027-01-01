@@ -249,7 +249,7 @@ If an invoice was marked as sent by mistake, “Void” and then “Undo void, b
 - **Approve:** F9 “Approve” on a submitted report. The preview lists the expenses, names those without a receipt and says when Zoho is waiting for somebody else. If a second person has to approve the report, it goes on to them. F7 with “Waiting for my approval” shows only the reports that wait for you.
 - **Reject:** F9 “Reject” asks for the reason and sends the report back. Zoho notifies the submitter.
 - **Reimburse:** code `E` or F9 on an approved report asks for the day and the account the money came from. The amount is that of the report. The program transfers nothing, it only records in Zoho that the money has been paid. If the same amount has already left this account within 7 days, the preview points it out. If Expense and Books are connected, the payment is then in Books as well, so match the line of the bank to it in 3.6 and do not book it again.
-- **Undo the reimbursement:** F9 on a reimbursed report deletes this booking, and the report is approved again.
+- **Undo the reimbursement:** F9 on a reimbursed report asks for the reason, which Zoho insists on, and deletes this booking. The report is then approved again.
 - **Delete:** code `4` removes only the report, its expenses stay.
 
 Expenses from other days than those of the report are pointed out but not refused. Zoho documents some of these steps only for drafts, so for a report that was recalled or rejected the preview says when Zoho may refuse. The same goes for approving a rejected report and for rejecting an approved one. Reports with an advance applied, partial reimbursements and rejecting single expenses are left to Zoho itself.

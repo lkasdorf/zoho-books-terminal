@@ -12,7 +12,7 @@ from zohoterm import expense_reports as reports
 from zohoterm.demo.server import Fault
 from zohoterm.forms import read_field
 from zohoterm.session import Query, load_page
-from zohoterm.ui.booking import FormScreen, PreviewScreen, ReimburseScreen, RejectScreen
+from zohoterm.ui.booking import CancelScreen, FormScreen, PreviewScreen, ReimburseScreen, RejectScreen
 from zohoterm.ui.lists import ListScreen, RecordScreen
 from zohoterm.values import InputError
 from zohoterm.writes import REFUSED, UNCLEAR
@@ -40,8 +40,8 @@ def pay(session, number=UNPAID, **typed):
     return reports.reimburse_plan(record, values, session.masters, session.company)
 
 
-def undo(session, number=UNPAID):
-    return reports.cancel_plan(report(session, number), session.company)
+def undo(session, number=UNPAID, reason="Falsches Konto"):
+    return reports.cancel_plan(report(session, number), {"comments": reason}, session.company)
 
 
 def on_account(session, account="A1003"):
@@ -241,8 +241,12 @@ def test_a_payment_with_another_sum_is_noticed(writer, zoho):
 def test_a_reimbursement_is_taken_back(writer, zoho):
     done(writer, pay(writer))
     made = undo(writer)
-    assert made.request.path == "expensereports/R4/reimburse/cancel" and made.request.body == {}
+    assert made.request.path == "expensereports/R4/reimburse/cancel"
+    assert made.request.body == {"comments": "Falsches Konto"}  # the real Zoho refuses without a reason
     assert dict(made.preview)["Erstattet"] == "10.06.2026, 117.500,00 TZS"
+    assert dict(made.preview)["Grund"] == "Falsches Konto"
+    with pytest.raises(InputError, match="Grund fehlt"):
+        undo(writer, reason="")
     assert any("kommt dadurch nicht zurück" in n for n in made.notes)
     record = done(writer, made)
     assert record["status"] == "approved" and record["reimbursements"] == [] and on_account(writer) == []
@@ -280,10 +284,15 @@ async def test_a_report_is_approved_paid_and_reopened(writing, june):  # noqa: F
     assert [r[0] for r in ui.rows("#section-1")] == ["15.06.2026"]
     await ui.keys("f9")
     await choose(ui, "Erstattung zurücknehmen")
+    assert isinstance(ui.screen, CancelScreen) and "erstattet" in ui.shown("#facts")
+    await ui.keys("f2")
+    assert isinstance(ui.screen, CancelScreen) and "Grund fehlt" in ui.message()
+    await ui.type("Falsches Konto", "f2")
     await confirm(ui)
     assert "genehmigt" in ui.shown("#head")
     ends = [s.path.partition("/")[2].partition("/")[2] for s in june.writes()]
     assert ends == ["approve", "reimburse", "reimburse/cancel"]
+    assert june.writes()[-1].body == {"comments": "Falsches Konto"}
 
 
 async def test_a_report_goes_back_from_the_list(writing, june):  # noqa: F811
