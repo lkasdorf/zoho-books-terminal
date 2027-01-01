@@ -360,7 +360,7 @@ LISTS = [(e.number, e.what) for _, group in MENU for e in group if e.what.starts
 
 
 @pytest.mark.parametrize("group", range(1, 8))
-async def test_every_menu_entry_opens(ui, group):
+async def test_every_menu_entry_opens(june, ui, group):
     for number, what in [x for x in LISTS if x[0].startswith(f"{group}.")]:
         await ui.go(number)
         kind, name = what.split(":")
@@ -422,7 +422,7 @@ async def test_ctrl_keys_work_inside_an_input(ui):
 # --- lists ---
 
 
-async def test_filter_status_and_period(ui):
+async def test_filter_status_and_period(june, ui):
     await ui.go("2.1")
     everything = len(ui.rows())
     await ui.keys("f7")
@@ -593,7 +593,7 @@ async def test_void_ones_are_sorted_by_what_is_open(ui, zoho, monkeypatch, dialo
     assert next(r for r in rows if record["invoice_number"] in r)[-1] == "0,00"
 
 
-async def test_click_on_a_heading(ui):
+async def test_click_on_a_heading(june, ui):
     await ui.go("6.6")
     table = ui.screen.query_one("#table", DataTable)
     wide = [c.get_render_width(table) for c in table.ordered_columns]

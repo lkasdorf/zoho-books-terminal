@@ -1,11 +1,11 @@
 """The gate: nothing without a confirmation, nothing twice, everything in the log."""
 
 import json
-from datetime import date
 from pathlib import Path
 
 import pytest
 
+from conftest import TODAY
 from zohoterm.api import Reply
 from zohoterm.config import READ
 from zohoterm.demo.server import Fault
@@ -326,7 +326,7 @@ def invoice_of_a_quote(session, number):
     return record, build(FORMS["invoice"], values, lines, session.masters, session.company)
 
 
-ACCEPTED = f"AN-{date.today().year}-005"
+ACCEPTED = f"AN-{TODAY.year}-005"
 
 
 def test_a_quote_changed_meanwhile_is_not_invoiced(writer, zoho):

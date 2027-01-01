@@ -1,7 +1,5 @@
 """Reports of Zoho Expense: entered, filled with expenses, handed in and taken back."""
 
-from datetime import date
-
 import pytest
 from textual.widgets import DataTable, Input
 
@@ -329,20 +327,6 @@ async def confirm(ui, word="muster"):  # noqa: F811
     await ui.type(word, "enter")
     assert "stimmt überein" in ui.shown("#warnings"), ui.shown("#warnings")
     await ui.keys("f12")
-
-
-@pytest.fixture
-def june(monkeypatch, zoho):
-    """The screens stand in the middle of June 2026 too."""
-    from zohoterm import values
-
-    class Day(date):
-        @classmethod
-        def today(cls):
-            return cls(2026, 6, 15)
-
-    monkeypatch.setattr(values, "date", Day)
-    return zoho
 
 
 async def test_a_new_report_proposes_the_expenses_of_its_days(writing, june):  # noqa: F811
