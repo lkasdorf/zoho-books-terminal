@@ -419,6 +419,76 @@ async def test_ctrl_keys_work_inside_an_input(ui):
     assert isinstance(ui.screen, ListScreen) and "Nordlicht" in ui.top()
 
 
+# --- dates ---
+
+
+async def test_plus_and_minus_move_the_day_in_a_form(ui):
+    today = date.today()
+
+    def day(days, start=today):
+        return f"{start + timedelta(days=days):%d.%m.%Y}"
+
+    await ui.go("2.1+")
+    field = ui.screen.query_one("#f-date", Input)
+    field.focus()
+    await ui.settle()
+    assert field.value == day(0)
+    for typed, shown in (
+        ("-", day(-1)),
+        ("++", day(1)),
+        ("7", "7"),  # after several steps a digit begins a new day
+        ("-", day(0, today.replace(day=6))),
+        ("m", "m"),
+        ("-", day(-1, today.replace(day=1))),
+        ("2012-12-25", "2012-12-25"),  # a hyphen in a date is no step
+        ("+", "26.12.2012"),
+    ):
+        await ui.type(typed)
+        assert field.value == shown, typed
+    await ui.keys("enter")
+    assert field.value == "26.12.2012" and not field.has_focus
+    # with a digit counted from today, without one from the day in the field
+    for typed, days in (("+7", 7), ("-3", -3), ("-25", -25), ("-", -26)):
+        field.focus()
+        await ui.settle()
+        await ui.type(typed, "enter")
+        assert field.value == day(days), typed
+    field.focus()
+    await ui.settle()
+    await ui.type("-", "enter")
+    field.focus()
+    await ui.settle()
+    await ui.type("5")  # the sign from before is forgotten
+    assert field.value == "5"
+    await ui.keys("delete", "backspace")
+    await ui.type("+", "enter")
+    assert field.value == day(1)
+    other = ui.screen.query_one("#f-bill_number", Input)
+    other.focus()
+    await ui.settle()
+    await ui.type("2512+")
+    assert other.value == "2512+"  # only dates move
+
+
+async def test_plus_and_minus_move_the_day_in_boxes(ui):
+    await ui.go("2.1")
+    await ui.keys("f7")
+    start = ui.screen.query_one("#start", Input)
+    start.focus()
+    await ui.type("1.6.26-")
+    assert start.value == "31.05.2026"
+    await ui.keys("f2")
+    assert isinstance(ui.screen, ListScreen) and "31.05.2026" in ui.top()
+    await ui.keys("f12")
+    await ui.go("6.1")
+    await ui.keys("f7")
+    end = ui.screen.query_one("#end", Input)
+    end.value = "28.02.2028"
+    end.focus()
+    await ui.type("+")
+    assert end.value == "29.02.2028"
+
+
 # --- lists ---
 
 

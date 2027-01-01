@@ -39,6 +39,8 @@ HELP = {
 
 [b]Eingaben[/b]
   Datum    h heute, g gestern, +7, -3, 25, 2512, 25.12.26
+           m und e Anfang und Ende des Monats, j und r Anfang und Ende des Jahres
+           + und - gehen von dem Tag im Feld einen Tag weiter oder zurück
   Betrag   1.234,56 oder 1234.56, auch 700*0,95
            1.234 wird abgelehnt, weil es zwei Bedeutungen hat
   Auswahl  Kontonummer, Anfang oder Teil des Namens, oder F4
@@ -103,7 +105,9 @@ HELP = {
   Export and totals take only the marked rows if there are any.
 
 [b]Input[/b]
-  Date     t today, y yesterday, +7, -3, 25, 2512, 25/12/26 (day first), 2026-12-25
+  Date     t today, -1 yesterday, +7, -3, 25, 2512, 25/12/26 (day first), 2026-12-25
+           m and h first and last day of the month, y and r first and last day of the year
+           + and - move the day in the field by one
   Amount   1,234.56 or 1234.56, also 700*0.95
            1,234 is refused because it can mean two things
   Choice   account code, beginning or part of the name, or F4

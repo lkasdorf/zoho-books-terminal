@@ -35,7 +35,7 @@ from ..values import InputError, parse_date, show_date
 from ..writes import BOOKED, REFUSED, Batch, Outcome, Review
 from .base import BaseScreen, key
 from .booking import BREAK, UNSURE, PreviewScreen, one_line
-from .dialogs import ChoiceDialog, MenuDialog, TextDialog
+from .dialogs import ChoiceDialog, DayDialog, MenuDialog, TextDialog
 
 FIRST = 3  # column of the Monday, behind project, task and whether it is billed
 LAST = FIRST + len(DAYS) - 1
@@ -437,20 +437,12 @@ class WeekScreen(BaseScreen):
         self.app.push_screen(ChoiceDialog(t("Benutzer"), users), chosen)
 
     def choose_week(self) -> None:
-        def check(text: str) -> str:
-            try:
-                parse_date(text)
-            except InputError as exc:
-                return str(exc)
-            return ""
-
         def chosen(text: str | None) -> None:
             if text:
                 self.day = parse_date(text)
                 self.go_to(self.day)
 
-        dialog = TextDialog(t("Woche mit diesem Tag"), hint=t("TT.MM.JJJJ, h, +7, 2512"), check=check)
-        self.app.push_screen(dialog, chosen)
+        self.app.push_screen(DayDialog(t("Woche mit diesem Tag")), chosen)
 
     def action_more(self) -> None:
         if self.working or self.week is None or not self.take():

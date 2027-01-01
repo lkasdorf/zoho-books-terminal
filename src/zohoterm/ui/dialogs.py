@@ -20,7 +20,7 @@ from ..modules import Module
 from ..reports import periods
 from ..session import Query
 from ..values import InputError, clean_path, file_problem, parse_date, show_amount, show_date
-from .base import Dialog, Jobs, key, matching
+from .base import DateInput, Dialog, Jobs, key, matching
 
 
 class ChoiceDialog(Dialog):
@@ -256,6 +256,8 @@ class MenuDialog(Dialog):
 class TextDialog(Dialog):
     """One line of text."""
 
+    INPUT = Input
+
     def __init__(self, title: str, value: str = "", hint: str = "", check: Callable[[str], str] | None = None):
         super().__init__()
         self.title_text, self.value, self.hint, self.check = title, value, hint, check
@@ -263,7 +265,7 @@ class TextDialog(Dialog):
     def compose(self) -> ComposeResult:
         with Vertical(classes="box"):
             yield Label(escape(self.title_text), classes="box-title")
-            yield Input(self.value, compact=True)
+            yield self.INPUT(self.value, compact=True)
             yield Static(escape(self.hint or t("Enter übernimmt, F12 bricht ab")), classes="hint")
 
     def on_input_submitted(self, event: Input.Submitted) -> None:
@@ -272,6 +274,23 @@ class TextDialog(Dialog):
             self.query_one(".hint", Static).update(escape(problem))
         else:
             self.dismiss(event.value.strip())
+
+
+class DayDialog(TextDialog):
+    """One day."""
+
+    INPUT = DateInput
+
+    def __init__(self, title: str):
+        super().__init__(title, hint=t("TT.MM.JJJJ, h, +7, 2512"), check=self.problem)
+
+    @staticmethod
+    def problem(text: str) -> str:
+        try:
+            parse_date(text)
+        except InputError as exc:
+            return str(exc)
+        return ""
 
 
 class ReceiptDialog(Jobs, TextDialog):
@@ -348,7 +367,9 @@ class QueryDialog(Dialog):
                 for name, text, value in (("start", t("Von"), query.start), ("end", t("Bis"), query.end)):
                     with Horizontal(classes="row"):
                         yield Label(text, classes="label")
-                        yield Input(show_date(value), id=name, compact=True, placeholder=t("TT.MM.JJJJ, h, -30, 0106"))
+                        yield DateInput(
+                            show_date(value), id=name, compact=True, placeholder=t("TT.MM.JJJJ, h, -30, 0106")
+                        )
             if module.sorts:
                 with Horizontal(classes="row"):
                     yield Label(t("Sortieren"), classes="label")
@@ -410,7 +431,7 @@ class PeriodDialog(Dialog):
             for name, text, value in (("start", t("Von"), self.start), ("end", t("Bis"), self.end)):
                 with Horizontal(classes="row"):
                     yield Label(text, classes="label")
-                    yield Input(show_date(value), id=name, compact=True)
+                    yield DateInput(show_date(value), id=name, compact=True)
             yield Static(t("Enter wählt, F2 nimmt Von und Bis, F12 bricht ab"), classes="hint")
 
     def on_mount(self) -> None:

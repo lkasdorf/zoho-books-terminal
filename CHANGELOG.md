@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+### Added
+
+- Letters for dates as in QuickBooks: `m` and `h` for the first and the last day of the month, `y` and `r` for those of the year. In the German interface they are `m` and `e`, `j` and `r`.
+- `+` and `-` in a date field move the day that stands there by one. `+7` and `-3` still count from today, and in an empty field `+` alone is tomorrow and `-` alone is yesterday.
+
+### Changed
+
+- **`h` and `y` name other days in the English interface:** `h` was today and is now the last day of the month, `y` was yesterday and is now January 1. Use `t` for today and `-1` for yesterday. In the German interface `h` stays today and `g` yesterday, and `y` is no longer accepted there.
+
 ## [0.11.0] - 2026-12-31
 
 ### Added

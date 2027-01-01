@@ -121,7 +121,7 @@ The alternatives are for terminals that need a function key for themselves. Wind
 
 **Codes in front of the rows:** `2` edit, `3` copy, `4` delete, `5` show, `6` account overview (customers and vendors only), `7` send email (invoices, quotes, credit notes and purchase orders only), `8` receipts, `9` remind (open invoices only), `B` put into a report (employee expenses only), `E` refund (open credits) or reimburse (approved expense reports), `N` enter for the next month (journals only), `R` convert to invoice (quotes) or to bill (purchase orders), `V` apply credit (open credits only), `Z` match (open statement lines only), `X` mark. You can fill in several rows, and Enter works through them from the top. Totals and export take only the marked rows if there are any. Voided documents do not count in the totals.
 
-**Input:** dates as `t` (today), `y` (yesterday), `+7`, `-3`, `25`, `2512` or `25.12.26`. Amounts as `1,234.56` or `1.234,56`, also as a calculation (`700*0.95`). `1.234` is refused because it has two meanings.
+**Input:** dates as `t` (today), `+7`, `-3`, `25`, `2512` or `25.12.26`. As in QuickBooks, `m` and `h` are the first and the last day of the month, `y` and `r` those of the year, and `+` and `-` move the day in the field by one. So `m` and then `-` gives the last day of the month before. `+7` and `-3` count from today, and `-1` is yesterday. Amounts as `1,234.56` or `1.234,56`, also as a calculation (`700*0.95`). `1.234` is refused because it has two meanings.
 
 ### Language
 
@@ -130,13 +130,16 @@ F2 in the company selection or in the main menu switches between English and Ger
 | | English | German |
 |---|---|---|
 | Date | `2026-12-25` | `25.12.2026` |
+| Letters for today, yesterday | `t`, none (`-1`) | `h`, `g` |
+| Letters for the first and last day of the month | `m`, `h` | `m`, `e` |
+| Letters for the first and last day of the year | `y`, `r` | `j`, `r` |
 | Amount | `1,234.56` | `1.234,56` |
 | Confirm deleting | `MUSTER DELETE` | `MUSTER LÖSCHEN` |
 | Book despite a duplicate | `MUSTER DUPLICATE` | `MUSTER DOPPELT` |
 | Send an email | `MUSTER SEND` | `MUSTER SENDEN` |
 | CSV | comma, decimal point | semicolon, decimal comma |
 
-Input works the same in both languages. In `05/06/26` the day always comes first. Names and texts from Zoho stay as they are there, and so do the keywords in the settings file and in the booking log, which are German.
+Apart from that, input works the same in both languages. In `05/06/26` the day always comes first. Names and texts from Zoho stay as they are there, and so do the keywords in the settings file and in the booking log, which are German.
 
 ### Settings
 

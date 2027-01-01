@@ -5,7 +5,6 @@ A form only makes a Plan. Sending is the business of writes.py.
 
 from __future__ import annotations
 
-import calendar
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
@@ -31,6 +30,7 @@ from .values import (
     file_problem,
     is_linked,
     is_void,
+    month_end,
     parse_date,
     parse_mails,
     parse_number,
@@ -58,7 +58,7 @@ class FormField:
     required: bool = False
     lookup: str = ""  # list in masters.py
     choices: tuple[tuple[str, str], ...] = Text((), seconds)  # value and label
-    default: str = ""  # as typed: "h" for today
+    default: str = ""  # as typed, in a form that both languages read: "today"
     hint: str = Text("")
     only: tuple[str, ...] = ()  # another field and its values: this one is asked for only then
 
@@ -223,7 +223,7 @@ FORMS: dict[str, FormSpec] = {
             "Ausgabe",
             "expenses",
             (
-                FormField("date", "Datum", "date", True, default="h"),
+                FormField("date", "Datum", "date", True, default="today"),
                 FormField("paid_through", "Bezahlt über", "lookup", True, "money"),
                 FormField("vendor", "Lieferant", "lookup", lookup="vendors"),
                 FormField("payment_mode", "Zahlart", "choice", choices=PAYMENT_MODES),
@@ -249,7 +249,7 @@ FORMS: dict[str, FormSpec] = {
             (
                 FormField("vendor", "Lieferant", "lookup", True, "vendors"),
                 FormField("bill_number", "Nummer", required=True),
-                FormField("date", "Datum", "date", True, default="h"),
+                FormField("date", "Datum", "date", True, default="today"),
                 FormField("due_date", "Fällig", "date", hint="leer: sofort"),
                 CURRENCY,
                 RATE,
@@ -268,7 +268,7 @@ FORMS: dict[str, FormSpec] = {
             (
                 FormField("vendor", "Lieferant", "lookup", True, "vendors"),
                 FormField("purchaseorder_number", "Nummer", hint="leer: Zoho vergibt sie"),
-                FormField("date", "Datum", "date", True, default="h"),
+                FormField("date", "Datum", "date", True, default="today"),
                 FormField("delivery_date", "Liefertermin", "date", hint="leer: ohne Termin"),
                 CURRENCY,
                 RATE,
@@ -288,7 +288,7 @@ FORMS: dict[str, FormSpec] = {
             (
                 FormField("vendor", "Lieferant", "lookup", True, "vendors"),
                 FormField("vendor_credit_number", "Nummer", hint="leer: Zoho vergibt sie"),
-                FormField("date", "Datum", "date", True, default="h"),
+                FormField("date", "Datum", "date", True, default="today"),
                 CURRENCY,
                 RATE,
                 TAX_MODE,
@@ -304,7 +304,7 @@ FORMS: dict[str, FormSpec] = {
             "vendorpayments",
             (
                 FormField("vendor", "Lieferant", "lookup", True, "vendors"),
-                FormField("date", "Datum", "date", True, default="h"),
+                FormField("date", "Datum", "date", True, default="today"),
                 FormField("paid_through", "Bezahlt über", "lookup", True, "money"),
                 FormField("payment_mode", "Zahlart", "choice", True, choices=PAYMENT_MODES),
                 FormField("amount", "Betrag", "amount", hint="leer: Summe der Rechnungen"),
@@ -326,7 +326,7 @@ FORMS: dict[str, FormSpec] = {
             (
                 FormField("customer", "Kunde", "lookup", True, "customers"),
                 FormField("invoice_number", "Nummer", hint="leer: Zoho vergibt sie"),
-                FormField("date", "Datum", "date", True, default="h"),
+                FormField("date", "Datum", "date", True, default="today"),
                 FormField("due_date", "Fällig", "date", hint="leer: sofort"),
                 CURRENCY,
                 RATE,
@@ -347,7 +347,7 @@ FORMS: dict[str, FormSpec] = {
             (
                 FormField("customer", "Kunde", "lookup", True, "customers"),
                 FormField("creditnote_number", "Nummer", hint="leer: Zoho vergibt sie"),
-                FormField("date", "Datum", "date", True, default="h"),
+                FormField("date", "Datum", "date", True, default="today"),
                 CURRENCY,
                 RATE,
                 TAX_MODE,
@@ -365,7 +365,7 @@ FORMS: dict[str, FormSpec] = {
             (
                 FormField("customer", "Kunde", "lookup", True, "customers"),
                 FormField("estimate_number", "Nummer", hint="leer: Zoho vergibt sie"),
-                FormField("date", "Datum", "date", True, default="h"),
+                FormField("date", "Datum", "date", True, default="today"),
                 FormField("expiry_date", "Gültig bis", "date", hint="leer: ohne Frist"),
                 CURRENCY,
                 RATE,
@@ -443,7 +443,7 @@ FORMS: dict[str, FormSpec] = {
             "customerpayments",
             (
                 FormField("customer", "Kunde", "lookup", True, "customers"),
-                FormField("date", "Datum", "date", True, default="h"),
+                FormField("date", "Datum", "date", True, default="today"),
                 FormField("account", "Eingang auf", "lookup", True, "money"),
                 FormField("payment_mode", "Zahlart", "choice", True, choices=PAYMENT_MODES, default="Bank Transfer"),
                 FormField("amount", "Betrag", "amount", hint="leer: Summe der Rechnungen"),
@@ -464,7 +464,7 @@ FORMS: dict[str, FormSpec] = {
             "Journal",
             "journals",
             (
-                FormField("date", "Datum", "date", True, default="h"),
+                FormField("date", "Datum", "date", True, default="today"),
                 FormField("reference_number", "Referenz", required=True),
                 CURRENCY,
                 RATE,
@@ -483,7 +483,7 @@ FORMS: dict[str, FormSpec] = {
             "Umbuchung",
             "banktransactions",
             (
-                FormField("date", "Datum", "date", True, default="h"),
+                FormField("date", "Datum", "date", True, default="today"),
                 FormField("from_account", "Von Konto", "lookup", True, "money"),
                 FormField("to_account", "Nach Konto", "lookup", True, "money"),
                 FormField("amount", "Betrag", "amount", True),
@@ -498,7 +498,7 @@ FORMS: dict[str, FormSpec] = {
             "Andere Einnahme",
             "banktransactions",
             (
-                FormField("date", "Datum", "date", True, default="h"),
+                FormField("date", "Datum", "date", True, default="today"),
                 FormField(
                     "kind",
                     "Art",
@@ -527,7 +527,7 @@ FORMS: dict[str, FormSpec] = {
             "Privatentnahme",
             "banktransactions",
             (
-                FormField("date", "Datum", "date", True, default="h"),
+                FormField("date", "Datum", "date", True, default="today"),
                 FormField("from_account", "Von Konto", "lookup", True, "money"),
                 FormField("to_account", "Konto", "lookup", True, "accounts"),
                 FormField("amount", "Betrag", "amount", True),
@@ -542,7 +542,7 @@ FORMS: dict[str, FormSpec] = {
             "Auslage",
             "ze_expenses",
             (
-                FormField("date", "Datum", "date", True, default="h"),
+                FormField("date", "Datum", "date", True, default="today"),
                 FormField("report", "Bericht (Entwurf)", "lookup", True, "draft_reports"),
                 FormField("merchant", "Händler", "lookup", True, "merchants"),
                 FormField("payment_mode", "Zahlart", "choice", True, choices=PAYMENT_MODES),
@@ -664,7 +664,7 @@ def _refund(module: str, party: str, account: str, wrapper: str, account_key: st
         "Erstattung",
         module,
         (
-            FormField("date", "Datum", "date", True, default="h"),
+            FormField("date", "Datum", "date", True, default="today"),
             FormField("account", account, "lookup", True, "money"),
             FormField("payment_mode", "Zahlart", "choice", True, choices=PAYMENT_MODES, default="Bank Transfer"),
             FormField("amount", "Betrag", "amount", hint="leer: alles, was offen ist"),
@@ -839,10 +839,6 @@ def _due_by_terms(values: dict) -> date | None:
     if terms == -2:  # Zoho's number for "Due end of the month"
         return month_end(day)
     return day + timedelta(days=int(terms)) if terms >= 0 else None
-
-
-def month_end(day: date) -> date:
-    return day.replace(day=calendar.monthrange(day.year, day.month)[1])
 
 
 # --- from a record to a form ----------------------------------------------------

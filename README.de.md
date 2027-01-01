@@ -121,7 +121,7 @@ Die Ersatztasten sind für Terminals gedacht, die eine Funktionstaste selbst bra
 
 **Codes vor den Zeilen:** `2` Ändern, `3` Kopieren, `4` Löschen, `5` Anzeigen, `6` Kontoübersicht (nur bei Kunden und Lieferanten), `7` Mail senden (nur bei Rechnungen, Angeboten, Gutschriften für Kunden und Bestellungen), `8` Belege, `9` Erinnern (nur bei offenen Rechnungen), `B` In Bericht legen (nur bei Auslagen in Zoho Expense), `E` Erstatten (nur bei offenen Gutschriften und genehmigten Expense-Berichten), `N` für den nächsten Monat anlegen (nur bei Journalen), `R` in eine Rechnung (Angebote) oder Eingangsrechnung (Bestellungen) umwandeln, `V` Verrechnen (nur bei offenen Gutschriften), `Z` Zuordnen (nur bei offenen Bankumsätzen), `X` Markieren. Mehrere Zeilen lassen sich vorbelegen, Enter arbeitet sie von oben ab. Summen und Export nehmen nur die markierten Zeilen, wenn es welche gibt. Stornierte Belege zählen in den Summen nicht mit.
 
-**Eingaben:** Datum als `h` (heute), `g` (gestern), `+7`, `-3`, `25`, `2512` oder `25.12.26`. Beträge als `1.234,56` oder `1234.56`, auch als Rechnung (`700*0,95`). `1.234` wird abgelehnt, weil es zwei Bedeutungen hat.
+**Eingaben:** Datum als `h` (heute), `g` (gestern), `+7`, `-3`, `25`, `2512` oder `25.12.26`. `m` und `e` sind der erste und der letzte Tag des Monats, `j` und `r` die des Jahres. Wie in QuickBooks gehen `+` und `-` von dem Tag im Feld einen Tag weiter oder zurück, `m` und danach `-` ergibt also den letzten Tag des Vormonats. `+7` und `-3` zählen ab heute. Beträge als `1.234,56` oder `1234.56`, auch als Rechnung (`700*0,95`). `1.234` wird abgelehnt, weil es zwei Bedeutungen hat.
 
 ### Sprache
 
@@ -130,13 +130,16 @@ F2 in der Firmenauswahl oder im Hauptmenü wechselt zwischen Englisch und Deutsc
 | | Englisch | Deutsch |
 |---|---|---|
 | Datum | `2026-12-25` | `25.12.2026` |
+| Buchstaben für heute, gestern | `t`, keiner (`-1`) | `h`, `g` |
+| Buchstaben für Anfang und Ende des Monats | `m`, `h` | `m`, `e` |
+| Buchstaben für Anfang und Ende des Jahres | `y`, `r` | `j`, `r` |
 | Betrag | `1,234.56` | `1.234,56` |
 | Löschen bestätigen | `MUSTER DELETE` | `MUSTER LÖSCHEN` |
 | Trotz Dublette buchen | `MUSTER DUPLICATE` | `MUSTER DOPPELT` |
 | Mail senden | `MUSTER SEND` | `MUSTER SENDEN` |
 | CSV | Komma, Dezimalpunkt | Strichpunkt, Dezimalkomma |
 
-Eingaben gehen in beiden Sprachen gleich, bei `05/06/26` steht immer der Tag vorn. Für heute und gestern gelten auch `t` und `y`. Namen und Texte aus Zoho bleiben, wie sie dort stehen, ebenso die Schlüsselwörter in der Einstellungsdatei und im Buchungsprotokoll.
+Davon abgesehen gehen Eingaben in beiden Sprachen gleich, bei `05/06/26` steht immer der Tag vorn. Namen und Texte aus Zoho bleiben, wie sie dort stehen, ebenso die Schlüsselwörter in der Einstellungsdatei und im Buchungsprotokoll.
 
 ### Einstellungen
 
