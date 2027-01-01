@@ -3790,6 +3790,8 @@ def _ze_advance(form: FormSpec, values: dict, lines: list[dict], masters: Master
                 "genehmigt Zoho ihn sofort."
             )
         )
+    if had.get("status") == "rejected":
+        notes.append(t("Zoho kann den zurückgewiesenen Vorschuss beim Speichern sofort wieder genehmigen."))
     if through:
         other = through.data.get("currency_code")
         if other and other != currency.label:

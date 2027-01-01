@@ -2458,6 +2458,8 @@ ENGLISH: dict[str, str] = {
     "back to the person who submitted it. Zoho notifies them.",
     "für die Person, die ihn eingereicht hat": "for the person who submitted it",
     "Rückzahlung erfassen": "Record return",
+    "Zoho kann den zurückgewiesenen Vorschuss beim Speichern sofort wieder genehmigen.": "Zoho may approve the "
+    "rejected advance again as soon as it is saved.",
     "Vorschuss: Rückzahlung erfassen": "Advance: record return",
     "Zurück kommen": "Coming back",
     "Zoho kennt nur die Rückzahlung des ganzen Vorschusses. Er ist danach storniert.": "Zoho only knows the return "

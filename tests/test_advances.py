@@ -160,6 +160,14 @@ def test_a_change_empties_a_field_and_keeps_the_rest(writer, zoho):
     assert record["amount"] == 150001 and record["account_id"] == "" and record["customer_id"] == "K001"
 
 
+def test_changing_a_rejected_advance_warns_of_an_approval(writer, zoho):
+    stored(zoho, DRAFT)["status"] = "rejected"
+    old = advance(writer, DRAFT)
+    values, lines = load(FORMS["ze_advance"], old, writer.masters)
+    made = build(FORMS["ze_advance"], values | {"notes": "x"}, lines, writer.masters, writer.company, old)
+    assert any("sofort wieder genehmigen" in n for n in made.notes)
+
+
 def test_only_what_is_still_in_hand_is_changed_or_deleted(writer, zoho):
     for number, word in ((FREE, "genehmigt"), (WAITING, "eingereicht")):
         record = advance(writer, number)
