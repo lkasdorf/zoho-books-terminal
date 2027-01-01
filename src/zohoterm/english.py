@@ -864,6 +864,9 @@ ENGLISH: dict[str, str] = {
         "This bill belongs to a purchase order. Whether that is open again afterwards is not documented: please look "
         "there."
     ),
+    "Die Bestellung zu dieser Rechnung gilt in Zoho auch nach dem Stornieren als berechnet.": (
+        "In Zoho the purchase order of this bill counts as billed even after the bill is voided."
+    ),
     # credits
     "Gutschrift dazu erfassen": "Enter a credit for it",
     "Verrechnen": "Apply credit",
@@ -1651,6 +1654,11 @@ ENGLISH: dict[str, str] = {
     "Bitte in 5.5 nachsehen, bevor sie noch einmal abgerechnet werden.": (
         "This invoice contains recorded time. Whether Zoho lists it as open again afterwards is not documented. "
         "Please check in 5.5 before it is invoiced once more."
+    ),
+    "Diese Rechnung enthält erfasste Zeiten. Zoho führt sie auch nach dem Stornieren als abgerechnet, 5.5 bietet sie "
+    "dann nicht mehr an.": (
+        "This invoice contains recorded time. Zoho lists it as invoiced even after the invoice is voided, and 5.5 does "
+        "not offer it any more."
     ),
     # projects, their tasks, the people on them, and items
     "Aufgaben": "Tasks",

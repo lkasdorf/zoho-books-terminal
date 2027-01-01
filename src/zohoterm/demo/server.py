@@ -61,7 +61,7 @@ For statements it is a guess what Zoho says when there is none, that taking one 
 lines alone, and what it says to a reconciliation that is not the last one.
 That invoiced hours can be neither changed nor deleted is a guess, and so is what Zoho says then. The same goes for
 a draft that already takes its hours, for what Zoho refuses among them, and for hours that are open again once their
-invoice drops them, is voided or is deleted.
+invoice drops them or is deleted. Once it is voided they stay invoiced, as in the real Zoho.
 For items and projects it is a guess that the record names what an item is for, its accounts and what it costs, that a
 name is taken only once, that a changed project loses the tasks and people it is not sent with, that a task with its
 number is the same one as before, that a budget of hours comes back as it was sent, and that neither a project nor a
@@ -816,8 +816,6 @@ class Books:
         }[action]
         if path in OFFSETS and action == "void":
             self._release(path, record)
-        if path == "invoices" and action == "void":
-            self._bill_hours([], record_id)
         if path in ("bills", "invoices", "estimates", *OFFSETS) and action != "void":
             self._settle(path, record)
         if path == "bills":
@@ -827,10 +825,13 @@ class Books:
     # --- orders to vendors and the bills for them ---
 
     def open_lines(self, order: dict, but: str = "") -> list[tuple[dict, float]]:
-        """The lines of an order, each with what no bill has taken of it. The bill `but` does not count."""
+        """The lines of an order, each with what no bill has taken of it. The bill `but` does not count.
+
+        A void one does: the real Zoho leaves the order as billed.
+        """
         taken: dict[str, float] = {}
         for bill in self.table("books", "bills").values():
-            if bill["status"] == "void" or bill["bill_id"] == but:
+            if bill["bill_id"] == but:
                 continue
             for line in bill["line_items"]:
                 if key := line.get("purchaseorder_item_id"):

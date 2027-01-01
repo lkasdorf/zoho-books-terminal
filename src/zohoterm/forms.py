@@ -691,6 +691,11 @@ HOURS_NOTE = (
     "Diese Rechnung enthält erfasste Zeiten. Ob Zoho sie danach wieder als offen führt, ist nicht dokumentiert. "
     "Bitte in 5.5 nachsehen, bevor sie noch einmal abgerechnet werden."
 )
+VOID_HOURS_NOTE = (
+    "Diese Rechnung enthält erfasste Zeiten. Zoho führt sie auch nach dem Stornieren als abgerechnet, 5.5 bietet sie "
+    "dann nicht mehr an."
+)
+VOID_ORDER_NOTE = "Die Bestellung zu dieser Rechnung gilt in Zoho auch nach dem Stornieren als berechnet."
 ORDER_NOTE = (
     "Diese Rechnung gehört zu einer Bestellung. Ob die danach wieder offen ist, ist nicht dokumentiert: bitte dort "
     "nachsehen."
@@ -3871,10 +3876,10 @@ def status_plan(module: Module, action: StatusAction, record: dict, company: Com
         notes.append(t(SET_OFF_NOTE))
     if wanted == "void" and refunded(module, record):
         notes.append(t(REFUNDED_NOTE))
-    if wanted in ("void", "draft") and _bills_hours(module, record):
-        notes.append(t(HOURS_NOTE))
+    if wanted == "void" and _bills_hours(module, record):
+        notes.append(t(VOID_HOURS_NOTE))
     if wanted == "void" and module.key == "bills" and record.get("purchaseorder_ids"):
-        notes.append(t(ORDER_NOTE))
+        notes.append(t(VOID_ORDER_NOTE))
     return Plan(
         company.key,
         f"{module.single}: {action.title}",

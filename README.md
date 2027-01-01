@@ -317,7 +317,7 @@ Invoiced hours are grey and locked. If an entry has begin and end in Zoho, new h
 - **Text:** the line has the name of project and task or person and the first and last day, in the language of the program. The notes of the entries are added only if you choose so, because they are often not meant for the customer.
 - **Everything else** comes from the customer's last invoice, as with any new invoice. Account, tax and tags are taken over if its lines agree on them.
 
-The hours of all users count, but not those that are marked as not billable or whose timer is still running. The preview names the hours of each line and warns if you have changed the quantity, left hours out or if a tax is missing. Right before sending, the program checks that no entry has been changed or invoiced in the meantime. Afterwards it checks that Zoho lists each one as invoiced. Zoho does not document what becomes of the hours when their invoice is voided or deleted, so look into 5.5 before you invoice them again.
+The hours of all users count, but not those that are marked as not billable or whose timer is still running. The preview names the hours of each line and warns if you have changed the quantity, left hours out or if a tax is missing. Right before sending, the program checks that no entry has been changed or invoiced in the meantime. Afterwards it checks that Zoho lists each one as invoiced. If the invoice is voided, Zoho still lists its hours as invoiced, and 5.5 does not offer them again. What becomes of them when the invoice is deleted is not documented, so look into 5.5 then.
 
 Up to the form this costs one Zoho request per 200 open entries, one per project and up to three for the last invoices. The two checks take one each.
 
