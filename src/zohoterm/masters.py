@@ -33,6 +33,17 @@ SOURCE_TYPES = {
     "expense_refund": ("expense", "cost_of_goods_sold", "other_expense"),
 }
 
+# what the documentation allows for the depreciation of an asset, and where its sale can leave a gain or a loss
+COST_TYPES = ("expense", "other_expense")
+RESULT_TYPES = ("other_income", "income", "other_expense", "expense")
+SHORT_LISTS = (
+    "source_accounts",
+    "parent_accounts",
+    "asset_accounts",
+    "cost_accounts",
+    "result_accounts",
+)  # a help, Zoho decides
+
 # reports, advances and trips of Zoho Expense that are still, or again, in the hands of the person
 OPEN_REPORTS = ("draft", "recalled", "rejected")
 TRIP_OVER = ("closed", "cancelled", "rejected")
@@ -163,7 +174,7 @@ class Masters:
                 return hits[0]
             if hits:
                 raise InputError(t("'{}' ist nicht eindeutig ({} Treffer), F4 zeigt die Auswahl", text, len(hits)))
-        if kind in ("source_accounts", "parent_accounts"):  # the short list is a help, Zoho decides what it takes
+        if kind in SHORT_LISTS:
             return self.find("accounts", text)
         raise InputError(t("'{}' nicht gefunden, F4 zeigt die Auswahl", text))
 
@@ -192,6 +203,32 @@ class Masters:
         """Income first. The others stay below: travel costs charged on are often booked on their expense account."""
         rank = {"income": 0, "other_income": 1}
         return sorted(self.choices("accounts"), key=lambda c: rank.get(c.data.get("account_type"), 2))
+
+    def _load_asset_accounts(self) -> list[Choice]:
+        """For the asset itself and for what has been written off: Zoho keeps both under the fixed assets."""
+        return [c for c in self.choices("accounts") if c.data.get("account_type") == "fixed_asset"]
+
+    def _load_cost_accounts(self) -> list[Choice]:
+        return [c for c in self.choices("accounts") if c.data.get("account_type") in COST_TYPES]
+
+    def _load_result_accounts(self) -> list[Choice]:
+        """Where the gain or the loss of a sale can go, the accounts for what is out of the ordinary first."""
+        rows = [c for c in self.choices("accounts") if c.data.get("account_type") in RESULT_TYPES]
+        return sorted(rows, key=lambda c: RESULT_TYPES.index(c.data["account_type"]))
+
+    def _load_asset_types(self) -> list[Choice]:
+        rows = self._rows("fixedassettypes", "fixed_asset_types")
+        found = [Choice(str(r["fixed_asset_type_id"]), str(r.get("fixed_asset_type_name") or ""), r) for r in rows]
+        return sorted(found, key=lambda c: fold(c.label))
+
+    def _load_asset_fields(self) -> list[Choice]:
+        """The custom fields of the assets. That Zoho lists them under this name is not documented."""
+        try:
+            return self._own_fields("fixed_asset")
+        except ApiError as exc:
+            if not 400 <= (exc.status or 0) < 500:
+                raise
+            return []  # the form works without them, and Zoho says so if it wants one
 
     def _load_money(self) -> list[Choice]:
         rank = {"bank": 0, "cash": 0, "credit_card": 1}
@@ -401,7 +438,7 @@ class Masters:
         return [Choice(str(r["contact_id"]), str(r.get("currency_code") or "")) for r in rows]
 
     def last(self, doc: str, contact_id: str, count: int = 1) -> list[dict]:
-        """The newest bills of a vendor or invoices of a customer with their lines, void ones left out."""
+        """The newest bills of a vendor, or invoices or orders of a customer, with their lines, void ones left out."""
         path, party = f"{doc}s", "vendor_id" if doc == "bill" else "customer_id"
         rows, _ = self.client.page(path, path, {party: contact_id, "sort_column": "date", "sort_order": "D"}, size=50)
         rows = [r for r in rows if r.get("status") != "void" and str(r.get(party)) == contact_id]

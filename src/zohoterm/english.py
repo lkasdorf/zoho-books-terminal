@@ -6,6 +6,8 @@ ENGLISH: dict[str, str] = {
     "Rechnung": "Invoice",
     "Angebote": "Quotes",
     "Angebot": "Quote",
+    "Aufträge": "Sales orders",
+    "Auftrag": "Sales order",
     "Zahlungseingänge": "Payments received",
     "Zahlungseingang": "Payment received",
     "Gutschriften": "Credit notes",
@@ -235,12 +237,12 @@ ENGLISH: dict[str, str] = {
     "noch ein Entwurf": "still a draft",
     "{} per Mail senden": "Send {} by email",
     "{} {} per Mail senden": "Send {} {} by email",
-    "Per Mail gehen von hier nur Rechnungen, Angebote, Gutschriften und Bestellungen hinaus": (
-        "Only invoices, quotes, credit notes and purchase orders can be sent by email from here"
+    "Per Mail gehen von hier nur Rechnungen, Angebote, Aufträge, Gutschriften und Bestellungen hinaus": (
+        "Only invoices, quotes, sales orders, credit notes and purchase orders can be sent by email from here"
     ),
     "In Rechnung umwandeln": "Convert to invoice",
-    "In eine Rechnung umwandeln lassen sich nur Angebote und Bestellungen": (
-        "Only quotes and purchase orders can be converted to an invoice or a bill"
+    "In eine Rechnung umwandeln lassen sich nur Angebote, Aufträge und Bestellungen": (
+        "Only quotes, sales orders and purchase orders can be converted to an invoice or a bill"
     ),
     "Zoho bereitet die Mail vor ...": "Zoho prepares the email ...",
     "* Pflichtfeld. F4 Auswahl, F2 Vorschau. Der Text kommt aus der Vorlage in Zoho": "* required. F4 choice, "
@@ -361,6 +363,7 @@ ENGLISH: dict[str, str] = {
     "Angenommen": "Accepted",
     "Abgelehnt": "Declined",
     "Abgerechnet": "Invoiced",
+    "Teils abgerechnet": "Partially invoiced",
     "Abgelaufen": "Expired",
     "Aktiv": "Active",
     "Inaktiv": "Inactive",
@@ -811,6 +814,59 @@ ENGLISH: dict[str, str] = {
     "paid is open again.",
     "Der vorhandene Beleg wird ersetzt: {}": "The receipt that is there will be replaced: {}",
     "Ein Beleg mit diesem Namen hängt schon dran: {}": "A receipt with this name is already attached: {}",
+    # orders from customers and the invoices for them
+    "Auftrag {}": "Sales order {}",
+    "Zeile des Auftrags": "Line of the order",
+    "steht auf dem Auftrag, F4 für mehrere Zeilen": "shown on the order, F4 for several lines",
+    "Der Auftrag wird als Entwurf angelegt und nicht verschickt.": (
+        "The sales order is created as a draft and not sent."
+    ),
+    "Zu diesem Auftrag gibt es schon eine Rechnung.": "There is already an invoice for this sales order.",
+    "Zu diesem Auftrag gibt es schon eine Rechnung. Sie ändert sich nicht mit.": (
+        "There is already an invoice for this sales order. It does not change along."
+    ),
+    "Zu diesem Auftrag gibt es schon eine Rechnung. Abgerechnete Aufträge löscht Zoho nicht.": (
+        "There is already an invoice for this sales order. Zoho does not delete invoiced orders."
+    ),
+    "Der Auftrag geht damit nicht hinaus. Der Kunde erfährt davon nichts.": (
+        "This does not send the order. The customer is not told."
+    ),
+    "Ob sich ein stornierter Auftrag in Zoho wieder öffnen lässt, ist nicht dokumentiert. Der Kunde erfährt davon "
+    "nichts.": "Whether a voided sales order can be opened again in Zoho is not documented. The customer is not told.",
+    "Ein stornierter Auftrag wird nicht versendet": "A voided sales order is not sent",
+    "Der Auftrag ist noch ein Entwurf. Mit dem Versand ist er offen.": (
+        "The sales order is still a draft. Sending it opens it."
+    ),
+    "In Auftrag umwandeln": "Convert to sales order",
+    "In einen Auftrag umwandeln lassen sich nur Angebote": "Only quotes can be converted to a sales order",
+    "Auftrag {} ist noch ein Entwurf. Bitte zuerst per Mail senden oder mit F9 öffnen": (
+        "Sales order {} is still a draft. Please send it by email or open it with F9 first"
+    ),
+    "Auftrag {} ist schon abgerechnet": "Sales order {} has already been invoiced",
+    "Zu Auftrag {} gibt es keine Rechnung, sein Status: {}": "No invoice can be made for sales order {}, status: {}",
+    "Zoho nennt zu Auftrag {} keine offenen Positionen": "Zoho names no open lines for sales order {}",
+    "Auftrag {} gehört zu {}, der Kunde muss bleiben": "Sales order {} belongs to {}, the customer has to stay",
+    "Keine Position stammt noch aus Auftrag {}, so gehört die Rechnung nicht zu ihm": (
+        "No line comes from sales order {} any more, so the invoice does not belong to it"
+    ),
+    "Zeile {}: mehr, als an Auftrag {} noch offen ist. Zoho kann das ablehnen": (
+        "Line {}: more than is still open on sales order {}. Zoho may refuse this"
+    ),
+    "Auftrag {} ist schon teilweise abgerechnet, hier steht der Rest laut Zoho.": (
+        "Sales order {} has already been invoiced in part, this is the rest according to Zoho."
+    ),
+    "Auftrag {} ist schon teilweise abgerechnet, und Zoho nennt die Mengen nicht. Bitte jede prüfen.": (
+        "Sales order {} has already been invoiced in part, and Zoho does not name the quantities. Please check them."
+    ),
+    "Zu Auftrag {} gibt es schon: {}": "For sales order {} there is already: {}",
+    "Der Rest von Auftrag {} bleibt offen.": "The rest of sales order {} stays open.",
+    "Die Positionen weichen von Auftrag {} über {} ab": "The lines differ from sales order {} for {}",
+    "Nicht übernommen, weil vielleicht schon abgerechnet: {}": "Not taken over, as it may be invoiced already: {}",
+    "Diese Rechnung gehört zu einem Auftrag. Ob Zoho ihn danach wieder als offen führt, ist nicht dokumentiert. Bitte "
+    "in der Liste der Aufträge nachsehen.": (
+        "This invoice belongs to a sales order. Whether Zoho lists the order as open again afterwards is not "
+        "documented. Please look in the list of sales orders."
+    ),
     # orders to vendors and the bills for them
     "Bestellung {}": "Purchase order {}",
     "Liefertermin": "Delivery date",
@@ -1850,6 +1906,155 @@ ENGLISH: dict[str, str] = {
     "Steht der Steuersatz schon auf einem Beleg, lehnt Zoho das Löschen ab.": (
         "If the tax rate is already on a document, Zoho refuses to delete it."
     ),
+    # fixed assets
+    "Anlagenarten": "Asset types",
+    "Anlagenart": "Asset type",
+    "Anlagekonto": "Asset account",
+    "Anlagekonten": "Asset accounts",
+    "dem Anlagekonto": "the asset account",
+    "Aufwandskonten": "Expense accounts",
+    "Konten für Gewinn und Verlust": "Accounts for gains and losses",
+    "Aufwand auf": "Expense account",
+    "Wertberichtigung": "Depreciation account",
+    "Abgeschrieben": "Fully depreciated",
+    "Ausgebucht": "Written off",
+    "Verkauft": "Sold",
+    "Abgeschrieben bisher": "Depreciated so far",
+    "Startwert": "Starting value",
+    "Restwert": "Salvage value",
+    "Abschreibung": "Depreciation",
+    "Abschreibung ab": "Depreciation from",
+    "Satz in Prozent": "Rate in percent",
+    "Nutzungsdauer": "Useful life",
+    "Nutzungsdauer in Monaten": "Useful life in months",
+    "Berechnung": "Calculation",
+    "Zuletzt abgeschrieben": "Last depreciation",
+    "Seriennummer": "Serial number",
+    "Garantie bis": "Warranty until",
+    "Künftige Abschreibung nach Jahren": "Future depreciation by year",
+    "Jahr": "Year",
+    "Buchwert danach": "Book value after",
+    "Verlauf": "History",
+    "Vorgang": "Event",
+    "linear": "straight line",
+    "degressiv": "declining balance",
+    "degressiv, 200 %": "declining balance, 200 %",
+    "degressiv, 150 %": "declining balance, 150 %",
+    "monatlich": "monthly",
+    "jährlich": "yearly",
+    "zeitanteilig": "pro rata",
+    "nicht zeitanteilig": "not pro rata",
+    "Verkaufen": "Sell",
+    "Ausbuchen": "Write off",
+    "{} verkaufen": "Sell {}",
+    "{} ausbuchen": "Write off {}",
+    "Anlage verkaufen": "Sell fixed asset",
+    "Anlage ausbuchen": "Write off fixed asset",
+    "Abschreibung starten": "Start depreciation",
+    "Gekauft am": "Bought on",
+    "Anschaffungskosten": "Purchase cost",
+    "Ausgebucht am": "Written off on",
+    "Position": "Line",
+    "Gewinn oder Verlust auf": "Gain or loss to",
+    "Erlös": "Proceeds",
+    "Gewinn, etwa": "Gain, about",
+    "Verlust, etwa": "Loss, about",
+    "Abschreibung im Monat, etwa": "Depreciation per month, about",
+    "Kauf": "purchase",
+    "Monate, 60 = 5 Jahre": "months, 60 = 5 years",
+    "erster und letzter Zeitraum": "first and last period",
+    "füllt die Abschreibung aus, F4 Auswahl": "fills in the depreciation, F4 to choose",
+    "Konto, auf dem der Kauf steht": "account the purchase is booked on",
+    "in der Basiswährung": "in the base currency",
+    "leer: die Anschaffungskosten": "empty: the purchase cost",
+    "bleibt am Ende stehen": "what is left at the end",
+    "nimmt den Buchwert auf": "takes the book value",
+    "auf der Rechnung des Verkaufs, F4 Auswahl": "on the invoice of the sale, F4 to choose",
+    "Die Anlage ist {}. Ändern geht erst, wenn sie mit F9 wieder ein Entwurf ist": (
+        "The asset is {}. It can only be changed once F9 has made it a draft again"
+    ),
+    "Die Anlage ist {}. Zoho ändert nur Entwürfe, dafür müsste sie erst mit F9 storniert werden": (
+        "The asset is {}. Zoho only changes drafts, for that it would have to be cancelled with F9 first"
+    ),
+    "Die Anlage ist {}. Zoho löscht nur Entwürfe und stornierte. Bitte zuerst mit F9 stornieren": (
+        "The asset is {}. Zoho only deletes drafts and cancelled ones. Please cancel it with F9 first"
+    ),
+    "Die Anlage ist noch ein Entwurf. Bitte zuerst mit F9 die Abschreibung starten": (
+        "The asset is still a draft. Please start its depreciation with F9 first"
+    ),
+    "Die Anlage ist {}, sie steht nicht mehr in den Büchern": "The asset is {}, it is no longer in the books",
+    "Die Anschaffungskosten müssen größer als null sein": "The purchase cost must be greater than zero",
+    "Der Startwert darf höchstens die Anschaffungskosten betragen ({})": (
+        "The starting value must not exceed the purchase cost ({})"
+    ),
+    "Der Restwert muss kleiner sein als der Startwert": "The salvage value must be lower than the starting value",
+    "Die Abschreibung kann nicht vor dem Kauf beginnen": "Depreciation cannot start before the purchase",
+    "Der Satz muss über 0 und höchstens 100 Prozent sein": "The rate must be above 0 and no more than 100 percent",
+    "Der Tag liegt vor dem Kauf ({})": "The day is before the purchase ({})",
+    "Der Tag liegt in der Zukunft. Was Zoho dann tut, ist nicht dokumentiert.": (
+        "The day is in the future. What Zoho does then is not documented."
+    ),
+    "Die Anlage bleibt ein Entwurf, Zoho bucht noch nichts. Abgeschrieben wird erst nach F9, Abschreibung starten.": (
+        "The asset stays a draft, Zoho books nothing yet. It is depreciated only after F9, Start depreciation."
+    ),
+    "Der Kauf selbst wird hier nicht gebucht. Steht er auf einer Eingangsrechnung oder in einem Journal mit einem "
+    "Anlagekonto, hat Zoho dafür schon einen Entwurf angelegt: dann bitte diesen ändern.": (
+        "The purchase itself is not booked here. If it is on a bill or in a journal with an asset account, Zoho has "
+        "already created a draft for it: please change that one instead."
+    ),
+    "Anlagen, die es schon gibt, behalten ihre eigenen Angaben.": "Assets that exist already keep their own settings.",
+    "Der Kauf bleibt gebucht, denn er steht auf der Eingangsrechnung oder in einem Journal.": (
+        "The purchase stays booked, because it is on the bill or in a journal."
+    ),
+    "Gibt es schon Anlagen dieser Art, lehnt Zoho das Löschen ab.": (
+        "If there are assets of this type already, Zoho refuses to delete it."
+    ),
+    "Zoho schreibt die Anlage ab dem {} von selbst ab.": "Zoho depreciates the asset by itself from {} on.",
+    "Zoho bucht jetzt sofort alle Abschreibungen ab dem {} bis heute und danach jede weitere von selbst.": (
+        "Zoho now books all depreciation from {} up to today at once, and every further one by itself."
+    ),
+    "Ändern lässt sich die Anlage danach nicht mehr. Zurück geht es nur über Stornieren, und dabei löscht Zoho alle "
+    "ihre Abschreibungen.": (
+        "The asset cannot be changed after that. The only way back is to cancel it, and then Zoho deletes all of its "
+        "depreciation."
+    ),
+    "Zoho löscht dabei alle Abschreibungen dieser Anlage, auch die aus früheren Jahren. Gewinn und Bilanz dieser Jahre "
+    "ändern sich.": (
+        "Zoho deletes all depreciation of this asset, that of earlier years too. Profit and balance sheet of those "
+        "years change."
+    ),
+    "Was aus der Buchung des Verkaufs oder der Ausbuchung wird, ist nicht dokumentiert. Bitte danach im Kontoblatt "
+    "(6.5) nachsehen.": (
+        "What becomes of the booking of the sale or the write-off is not documented. Please check the account "
+        "ledger (6.5) afterwards."
+    ),
+    "Zurück geht es nur über Stornieren, und dabei löscht Zoho alle Abschreibungen der Anlage.": (
+        "The only way back is to cancel the asset, and then Zoho deletes all of its depreciation."
+    ),
+    "Die Abschreibungen bis zum {} bleiben. Was die Anlage dann noch wert ist, bucht Zoho als Aufwand auf {}.": (
+        "Depreciation up to {} stays. What the asset is still worth then, Zoho books as an expense to {}."
+    ),
+    "Die Abschreibungen nach diesem Tag, zuletzt am {}, löscht Zoho.": (
+        "Zoho deletes the depreciation after that day, the last one is of {}."
+    ),
+    "Als Tag des Verkaufs nimmt Zoho das Datum der Rechnung, {}. Bis dahin schreibt es die Anlage noch ab, deshalb "
+    "kann das Ergebnis etwas anders ausfallen.": (
+        "Zoho takes the date of the invoice, {}, as the day of the sale. Until then it still depreciates the asset, "
+        "so the result can differ a little."
+    ),
+    "Die Rechnung lässt sich danach in Zoho nicht mehr ändern. Bitte vorher prüfen, ob alles darauf stimmt.": (
+        "The invoice can no longer be changed in Zoho after that. Please check first that everything on it is right."
+    ),
+    "Die Anlage steht für {} Stück. Ob Zoho nur einen Teil davon verkaufen kann, ist nicht dokumentiert.": (
+        "The asset stands for {} pieces. Whether Zoho can sell only some of them is not documented."
+    ),
+    "Der Verkauf braucht eine Rechnung mit einer Position auf {}, und die gibt es noch nicht. Bitte in 1.1 erfassen "
+    "und als versendet markieren oder per Mail senden": (
+        "The sale needs an invoice with a line on {}, and there is none yet. Please enter one in 1.1 and mark it as "
+        "sent or send it by email"
+    ),
+    "Der Verlauf ließ sich nicht laden: {}": "The history could not be loaded: {}",
+    "Rechnungen zum Anlagekonto werden gesucht ...": "Looking for invoices on the asset account ...",
     # statements and reconciling
     "Kontoauszug einlesen": "Import statement",
     "Konto abstimmen": "Reconcile account",

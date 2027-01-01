@@ -38,6 +38,7 @@ from ..expense_reports import (
 )
 from ..forms import (
     FORMS,
+    OF_TYPE,
     OFFSETS,
     REFUNDS,
     TEXTS,
@@ -47,6 +48,7 @@ from ..forms import (
     attachment_plan,
     build,
     follow_up,
+    own_fields,
     read_field,
     refund_plan,
     set_off_plan,
@@ -91,6 +93,10 @@ LOOKUPS = {
     "open_advances": "Offene Vorschüsse",
     "open_bills": "Offene Eingangsrechnungen",
     "open_invoices": "Offene Rechnungen",
+    "asset_types": "Anlagenarten",
+    "asset_accounts": "Anlagekonten",
+    "cost_accounts": "Aufwandskonten",
+    "result_accounts": "Konten für Gewinn und Verlust",
 }
 
 # after a lost answer
@@ -172,6 +178,8 @@ class FieldSet:
             "payment_terms": ("vendor", "customer"),
             "end_date": ("start_date",),
         }
+        if self.form.key == "fixedasset":
+            moving |= {"depreciation_start_date": ("asset_purchase_date",), **dict.fromkeys(OF_TYPE, ("type",))}
         for name, movers in moving.items():
             if key in movers and self.values.get(name) == self.by_terms.get(name):
                 self.values.pop(name, None)
@@ -435,6 +443,8 @@ class FormScreen(FieldsMixin, BaseScreen):
         }
 
         def load() -> dict:
+            if self.form.key == "fixedasset":
+                self.form = own_fields(self.form, masters)
             masters.reload("draft_reports")  # somebody may just have created or submitted one
             for name in sorted(lists):
                 masters.choices(name)
@@ -516,7 +526,9 @@ class FormScreen(FieldsMixin, BaseScreen):
     def fetch_template(self) -> None:
         """Once per contact, and only while there are no lines the person entered."""
         doc = self.form.key if self.form.key in ("bill", "invoice") and not self.old else ""
-        if {"_estimate", "_order", "_hours"} & set(self.set_.values):  # the lines have come from somewhere else
+        if {"_estimate", "_order", "_sold", "_hours"} & set(
+            self.set_.values
+        ):  # the lines have come from somewhere else
             return
         who = self.set_.values.get("vendor" if doc == "bill" else "customer") if doc else None
         if who is None or who.id == self.template_for or self.working:

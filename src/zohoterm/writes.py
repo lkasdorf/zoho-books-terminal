@@ -35,6 +35,7 @@ LABELS = {
     "due_date": "Fällig",
     "expiry_date": "Gültig bis",
     "delivery_date": "Liefertermin",
+    "shipment_date": "Liefertermin",
     "total": "Gesamt",
     "amount": "Betrag",
     "vendor_id": "Lieferant",
@@ -43,6 +44,9 @@ LABELS = {
     "account_id": "Konto",
     "bill_number": "Rechnungsnummer",
     "estimate_number": "Nummer",
+    "salesorder_number": "Nummer",
+    "estimate_id": "Angebot",
+    "salesorder_item_id": "Zeile des Auftrags",
     "purchaseorder_number": "Nummer",
     "purchaseorder_ids": "Bestellungen",
     "creditnote_number": "Nummer",
@@ -134,6 +138,26 @@ LABELS = {
     "tax_name": "Name",
     "tax_percentage": "Prozent",
     "tax_type": "Art",
+    "asset_name": "Name",
+    "fixed_asset_type_id": "Anlagenart",
+    "fixed_asset_type_name": "Name",
+    "asset_account_id": "Anlagekonto",
+    "asset_cost": "Anschaffungskosten",
+    "asset_purchase_date": "Gekauft am",
+    "current_asset_value": "Buchwert",
+    "depreciation_method": "Abschreibung",
+    "depreciation_percentage": "Satz in Prozent",
+    "depreciation_frequency": "Turnus",
+    "total_life": "Nutzungsdauer",
+    "computation_type": "Berechnung",
+    "depreciation_start_date": "Abschreibung ab",
+    "dep_start_value": "Startwert",
+    "salvage_value": "Restwert",
+    "expense_account_id": "Aufwand auf",
+    "depreciation_account_id": "Wertberichtigung",
+    "serial_no": "Seriennummer",
+    "warranty_expiry_date": "Garantie bis",
+    "associated_transactions": "Belege",
 }
 
 
@@ -168,7 +192,8 @@ class Search:
 class Source:
     """The record a new one is made from, such as the quote behind an invoice or the credit behind a refund.
 
-    It must still be the same right before sending, and afterwards it has to show what became of it.
+    It must still be the same right before sending, and afterwards it has to show what became of it. Where the
+    documentation does not say what that is, `expect` is empty and the new record alone has to tell.
     """
 
     target: Target
@@ -620,6 +645,8 @@ class Gate:
             # bookings of the bank are documented with neither, then all that is about to be replaced counts
             wanted = plan.request.body or now
             known = [key for key in wanted if key in plan.before and key in now]
+        if not known:  # an asset names no time of its last change, but Zoho goes on writing it down
+            known = [key for key in ("status", "current_asset_value") if key in plan.before and key in now]
         # an invoice may have taken up the hours without touching the time of their last change
         known += [key for key in ("billed_status",) if key in plan.before and key in now]
         return any(plan.before[key] != now[key] for key in known)
@@ -653,7 +680,7 @@ class Gate:
                 outcome.check = t("in Zoho gefunden: ") + "; ".join(fresh) if fresh else missing
             else:
                 outcome.check = t("nicht prüfbar, bitte in Zoho nachsehen")
-            if plan.source:
+            if plan.source and plan.source.expect:
                 self._read_source(plan.source, outcome)
             if plan.taken:
                 self._read_taken(plan.taken, outcome)

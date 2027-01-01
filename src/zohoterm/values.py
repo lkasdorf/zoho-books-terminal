@@ -230,9 +230,12 @@ STATUS = {
     "declined": "abgelehnt",
     "expired": "abgelaufen",
     "invoiced": "abgerechnet",
+    "partially_invoiced": "teils abgerechnet",
     "billed": "berechnet",
     "partially_billed": "teils berechnet",
     "cancelled": "storniert",
+    "canceled": "storniert",
+    "cancel": "storniert",
     "issued": "offen",
     "active": "aktiv",
     "inactive": "inaktiv",
@@ -255,7 +258,8 @@ STATUS = {
     "manually_added": "manuell",
     "uncategorized": "nicht kategorisiert",
     "excluded": "ausgeschlossen",
-    "write_off": "abgegangen",
+    "write_off": "ausgebucht",
+    "sold": "verkauft",
     "fully_depreciated": "abgeschrieben",
     "unreported": "ohne Bericht",
     "pending": "offen",
@@ -340,9 +344,28 @@ TAX = {"tax": "einfach", "compound_tax": "zusammengesetzt"}
 TRAVEL = {"domestic": "Inland", "international": "Ausland"}
 LEG = {"flight": "Flug", "hotel": "Hotel", "car": "Auto", "train": "Zug", "bus": "Bus", "ferry": "Fähre"}
 LEG_NAMES = {"none": "hotel", "by_road": "car"}
+# how an asset is written down; the third and the fourth are for books in the USA and for the global edition
+METHOD = {
+    "straight_line": "linear",
+    "declining_method": "degressiv",
+    "200_declining_method": "degressiv, 200 %",
+    "150_declining_method": "degressiv, 150 %",
+}
+PACE = {"monthly": "monatlich", "yearly": "jährlich"}
+SHARE = {"prorata_basis": "zeitanteilig", "no_prorata": "nicht zeitanteilig"}
+COURSE = {
+    "acquisition": "Anschaffung",
+    "depreciation": "Abschreibung",
+    "sale": "Verkauf",
+    "write_off": "Ausbuchung",
+}
 WORDS = {
     "account": ACCOUNT_TYPE,
     "booking": BOOKING,
+    "method": METHOD,
+    "pace": PACE,
+    "share": SHARE,
+    "course": COURSE,
     "cycle": CYCLE,
     "billing": BILLING,
     "budget": BUDGET,
@@ -440,7 +463,12 @@ def is_linked(row: dict) -> bool:
 
 
 def is_void(record: dict) -> bool:
-    return str(record.get("status") or "").lower() in ("void", "cancelled")  # the second is what orders say
+    return str(record.get("status") or "").lower() in (
+        "void",
+        "cancelled",
+        "canceled",
+        "cancel",
+    )  # the last three: orders and assets
 
 
 def totals(rows: list[dict], key: str) -> dict[str, Decimal]:

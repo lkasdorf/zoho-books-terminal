@@ -54,6 +54,46 @@ def _accounts(base: str) -> list[dict]:
     ]
 
 
+def _asset_type(number: str, name: str, method: str, percent: float, months: int) -> dict:
+    return {
+        "fixed_asset_type_id": number,
+        "fixed_asset_type_name": name,
+        "depreciation_method": method,
+        "depreciation_percentage": percent,
+        "depreciation_frequency": "monthly",
+        "total_life": months,
+        "computation_type": "prorata_basis",
+        "expense_account_id": "A2070",
+        "expense_account_name": "2070_Abschreibung",
+        "depreciation_account_id": "A1510",
+        "depreciation_account_name": "1510_Abschreibung Fahrzeuge",
+    }
+
+
+def _asset(number: str, count: int, name: str, status: str, bought: str, cost: float, place: str) -> dict:
+    return {
+        **_asset_type("AT1", "Fahrzeuge", "straight_line", 0, 72),
+        "fixed_asset_id": number,
+        "asset_number": f"AN-{count}",
+        "asset_name": name,
+        "status": status,
+        "asset_account_id": "A1500",
+        "asset_account_name": "1500_Fahrzeuge",
+        "asset_purchase_date": bought,
+        "depreciation_start_date": bought,
+        "asset_cost": cost,
+        "dep_start_value": cost,
+        "salvage_value": 0,
+        "serial_no": "",
+        "warranty_expiry_date": "",
+        "description": "",
+        "notes": "",
+        "tags": [],
+        "custom_fields": [{"customfield_id": "AF1", "label": "Standort", "value": place}] if place else [],
+        "created_time": 1767225600000 + count,
+    }
+
+
 def exchange_rates(today: date, currency: dict) -> list[dict]:
     """The rates of a currency so far. The last one is what the list of currencies names."""
     if currency["is_base_currency"]:
@@ -300,6 +340,79 @@ def _orders(base: str, other: str, unit: float, rate: float, vat: str, today: da
             "billed": "".join(bill),
         }
         for n, (vendor, currency, back, status, lines, *bill) in enumerate(rows, 1)
+    ]
+
+
+def _sales_orders(base: str, other: str, unit: float, rate: float, vat: str, today: date) -> list[dict]:
+    """Orders from customers in every state. "billed" is the invoice for the first line."""
+
+    def day(back: int) -> str:
+        return (today - timedelta(days=back)).isoformat()
+
+    def line(name: str, text: str, price: float, quantity: float, item: str = "", **more) -> dict:
+        return {"item_id": item, "name": name, "description": text, "rate": price, "quantity": quantity} | more
+
+    tagged = {"tags": [dict(TAG)], "unit": "h", "project_id": "PR1"}
+    rows = [
+        ("K002", base, 104, 74, "open", [line("Beratung", "Kasse, Paket 8", unit * 1.5, 16, "I1")], "008"),
+        ("K003", other, 90, 60, "void", [line("Schulungstag", "Zwei Tage in Musterstadt", 900.0, 2, "I2")]),
+        (
+            "K001",
+            other,
+            74,
+            -20,
+            "open",
+            [
+                line("Beratung", "Umbau der Lagerverwaltung", 120.0, 40, "I1", **tagged),
+                line("Handbuch", "Druck und Bindung, je Stück", 18.5, 30),
+            ],
+            "010",
+        ),
+        ("K003", other, 33, 4, "open", [line("Schulungstag", "Grundkurs Lager", 900.0, 3, "I2")]),
+        (
+            "K002",
+            base,
+            8,
+            -14,
+            "open",
+            [
+                line("Beratung", "Wartung je Quartal", unit * 1.5, 12, "I1", tax_id=vat),
+                line("Ersatzteile", "Belegdrucker mit Kabel", unit * 4.8, 2, tax_id=vat),
+            ],
+        ),
+        (
+            "K001",
+            other,
+            1,
+            -45,
+            "draft",
+            [
+                line("Beratung", "Zweiter Standort", 120.0, 16, "I1", **tagged),
+                line("Reisekosten", "Pauschal", 350.0, 1, project_id="PR1"),
+            ],
+        ),
+    ]
+    return [
+        {
+            "customer_id": customer,
+            "salesorder_number": f"AU-{today.year}-{n:03}",
+            "date": day(back),
+            "shipment_date": day(until),
+            "currency_id": f"C-{currency}",
+            "exchange_rate": 1 if currency == base else rate,
+            "is_inclusive_tax": False,
+            "reference_number": f"Abruf {200 + n}" if n % 2 else "",
+            "notes": "Wir bestätigen Ihren Auftrag wie folgt.",
+            "terms": "Lieferung frei Haus, Zahlung 14 Tage nach Rechnung.",
+            "template_id": "V4",
+            "delivery_method": "Kurier" if n == 3 else "",
+            "status": status,
+            "is_emailed": status != "draft",
+            "documents": _files("auftrag-kilima.pdf") if n == 5 else [],
+            "line_items": lines,
+            "billed": "".join(f"RE-{today.year}-{one}" for one in billed),
+        }
+        for n, (customer, currency, back, until, status, lines, *billed) in enumerate(rows, 1)
     ]
 
 
@@ -727,6 +840,21 @@ def books(company: str, today: date) -> dict[str, list[dict]]:
                 "is_active": True,
             },
             {"field_id": "RF2", "label": "Prüfnummer", "data_type": "string", "entity": "invoice", "is_active": True},
+            {
+                "field_id": "AF1",
+                "label": "Standort",
+                "data_type": "dropdown",
+                "entity": "fixed_asset",
+                "is_active": True,
+                "values": [{"name": "Büro"}, {"name": "Lager"}],
+            },
+            {
+                "field_id": "AF2",
+                "label": "Kennzeichen",
+                "data_type": "string",
+                "entity": "fixed_asset",
+                "is_active": True,
+            },
         ],
         "chartofaccounts": _accounts(base),
         "contacts": contacts,
@@ -884,20 +1012,16 @@ def books(company: str, today: date) -> dict[str, list[dict]]:
                 "is_current_user": False,
             },
         ],
+        "fixedassettypes": [
+            _asset_type("AT1", "Fahrzeuge", "straight_line", 0, 72),
+            _asset_type("AT2", "Büroausstattung", "declining_method", 30, 60),
+        ],
         "fixedassets": []
         if company == "beispiel"
         else [
-            {
-                "fixed_asset_id": "F1",
-                "asset_number": "AN-1",
-                "asset_name": "Lieferwagen",
-                "status": "active",
-                "fixed_asset_type_name": "Fahrzeuge",
-                "asset_purchase_date": day(360),
-                "asset_cost": unit * 45,
-                "current_asset_value": unit * 38,
-                "depreciation_method": "straight_line",
-            }
+            # what has been written off so far is in the journals
+            _asset("F1", 1, "Lieferwagen", "active", day(360), unit * 45, "Lager"),
+            _asset("F2", 2, "Anhänger", "draft", day(20), unit * 6, ""),
         ],
         "estimates": _estimates(base, other, unit, rate, vat, today),
         "creditnotes": customers,
@@ -905,6 +1029,7 @@ def books(company: str, today: date) -> dict[str, list[dict]]:
         **_recurring(base, other, unit, vat, today),
         "projects/timeentries": _hours(today),
         "purchaseorders": _orders(base, other, unit, rate, vat, today),
+        "salesorders": _sales_orders(base, other, unit, rate, vat, today),
     }
 
 

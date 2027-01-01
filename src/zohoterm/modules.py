@@ -97,7 +97,8 @@ def _status(*values: str) -> tuple[tuple[str, dict], ...]:
              "Nonbillable": "Nicht berechenbar", "Reimbursed": "Erstattet", "Submitted": "Eingereicht",
              "Approved": "Genehmigt", "Rejected": "Zurückgewiesen", "TakenBack": "Zurückgeholt", "Uncategorized": "Nicht kategorisiert",
              "Categorized": "Kategorisiert", "ManuallyAdded": "Manuell", "Matched": "Zugeordnet",
-             "Excluded": "Ausgeschlossen", "Closed": "Geschlossen", "Billed": "Berechnet", "Cancelled": "Stornierte"}
+             "Excluded": "Ausgeschlossen", "PartiallyInvoiced": "Teils abgerechnet", "Closed": "Geschlossen", "Billed": "Berechnet", "Cancelled": "Stornierte",
+             "Cancel": "Stornierte", "FullyDepreciated": "Abgeschrieben", "WriteOff": "Ausgebucht", "Sold": "Verkauft"}
     return tuple((names[v], {"filter_by": f"Status.{v}"}) for v in values)
 
 
@@ -106,6 +107,11 @@ ALL = {"filter_by": "Status.All"}
 SALES_LINES = Section("line_items", "Positionen", (
     _c("name", "Bezeichnung", 22), _c("description", "Beschreibung", 34), _c("account_name", "Konto", 22),
     _c("quantity", "Menge", 9, "rate"), _c("rate", "Preis", 14, "amount"), _c("tax_name", "Steuer", 12),
+    _c("item_total", "Betrag", 16, "amount")))
+# no account is documented for these, and how much is invoiced only for the inventory of Zoho
+ORDERED_LINES = Section("line_items", "Positionen", (
+    _c("name", "Bezeichnung", 22), _c("description", "Beschreibung", 34), _c("quantity", "Menge", 9, "rate"),
+    _c("quantity_invoiced", "Abgerechnet", 11, "rate"), _c("rate", "Preis", 14, "amount"), _c("tax_name", "Steuer", 12),
     _c("item_total", "Betrag", 16, "amount")))
 BILL_LINES = Section("line_items", "Positionen", (
     _c("account_name", "Konto", 28), _c("description", "Beschreibung", 38), _c("quantity", "Menge", 9, "rate"),
@@ -132,6 +138,8 @@ PROFILE_ACTIONS = (
 # for master data that is no longer needed but stands on old documents
 PUT_BY = (StatusAction("active", "Aktivieren", "active", {"status": "active"}, ("inactive",)),
           StatusAction("inactive", "Stilllegen", "inactive", {"status": "inactive"}, ("active",)))
+CANCELLED = ("cancelled", "cancel", "canceled")  # which one an asset says is not documented
+IN_USE = ("active", "fully_depreciated")  # an asset that can still be sold or written off
 OPENED = ("open", "issued")  # what an order says that has gone to the vendor, the second with the inventory of Zoho
 DOCUMENTS = Section("documents", "Belege", (_c("file_name", "Datei", 60), _c("file_size_formatted", "Größe", 10)))
 
@@ -150,7 +158,9 @@ MODULES: dict[str, Module] = {m.key: m for m in (
                  _c("balance", "Offen", 0, "amount"), _c("is_emailed", "Per Mail versendet", 0),
                  _c("reminders_sent", "Erinnerungen", 0), _c("last_reminder_sent_date", "Zuletzt erinnert", 0, "date"),
                  _c("subject_content", "Betreff", 0), _c("notes", "Notiz", 0)),
-           sections=(SALES_LINES, DOCUMENTS), filters=_status("All", "Draft", "Sent", "Unpaid", "OverDue", "PartiallyPaid", "Paid", "Void"),
+           sections=(SALES_LINES, Section("salesorders", "Aufträge", (
+               _c("salesorder_number", "Nummer", 20), _c("salesorder_order_status", "Status", 18, "status"))), DOCUMENTS),
+           filters=_status("All", "Draft", "Sent", "Unpaid", "OverDue", "PartiallyPaid", "Paid", "Void"),
            dates="date", sorts=(("date", "Datum"), ("invoice_number", "Nummer"), ("customer_name", "Kunde"),
                                 ("due_date", "Fällig"), ("total", "Gesamt"), ("balance", "Offen")),
            order=("date", "D"), form="invoice", attachment="attachment", pdf=True, mail=True, deletable=True,
@@ -173,6 +183,30 @@ MODULES: dict[str, Module] = {m.key: m for m in (
            actions=(StatusAction("sent", "Als versendet markieren (ohne Mail)", "status/sent", {"status": "sent"}, ("draft",)),
                     StatusAction("accepted", "Als angenommen markieren", "status/accepted", {"status": "accepted"}, ("sent",)),
                     StatusAction("declined", "Als abgelehnt markieren", "status/declined", {"status": "declined"}, ("sent",)))),
+    # Zoho closes an order by itself once it is invoiced, there is no action for that
+    Module("salesorders", "Aufträge", "Auftrag", "salesorders", "salesorders", "salesorder", "salesorder_id", "salesorder_number",
+           (_c("date", "Datum", 10, "date"), _c("salesorder_number", "Nummer", 18), _c("customer_name", "Kunde", 30),
+            _c("reference_number", "Referenz", 14), _c("shipment_date", "Lieferung", 10, "date"),
+            _c("status", "Status", 17, "status"), _c("currency_code", "Whg", 4), _c("total", "Gesamt", 16, "amount")),
+           head=(_c("salesorder_number", "Nummer", 0), _c("customer_name", "Kunde", 0), _c("date", "Datum", 0, "date"),
+                 _c("shipment_date", "Liefertermin", 0, "date"), _c("status", "Status", 0, "status"),
+                 _c("reference_number", "Referenz", 0), _c("currency_code", "Währung", 0),
+                 _c("exchange_rate", "Kurs", 0, "rate"), _c("is_inclusive_tax", "Preise brutto", 0),
+                 _c("sub_total", "Netto", 0, "amount"), _c("tax_total", "Steuer", 0, "amount"),
+                 _c("total", "Gesamt", 0, "amount"), _c("is_emailed", "Per Mail versendet", 0),
+                 _c("delivery_method", "Versandart", 0), _c("notes", "Notiz", 0), _c("terms", "Bedingungen", 0)),
+           sections=(ORDERED_LINES, Section("invoices", "Rechnungen", (
+               _c("invoice_number", "Nummer", 20), _c("date", "Datum", 10, "date"), _c("status", "Status", 16, "status"),
+               _c("total", "Gesamt", 16, "amount"), _c("balance", "Offen", 16, "amount"))), DOCUMENTS),
+           filters=_status("All", "Draft", "Open", "OverDue", "PartiallyInvoiced", "Invoiced", "Closed", "Void"),
+           dates="date", sorts=(("date", "Datum"), ("salesorder_number", "Nummer"), ("customer_name", "Kunde"),
+                                ("shipment_date", "Lieferung"), ("total", "Gesamt")),
+           order=("date", "D"), form="salesorder", attachment="attachment", pdf=True, mail=True, deletable=True,
+           actions=(StatusAction("open", "Öffnen (ohne Mail)", "status/open", {"status": "open"}, ("draft",),
+                                 "Der Auftrag geht damit nicht hinaus. Der Kunde erfährt davon nichts."),
+                    StatusAction("void", "Stornieren", "status/void", {"status": "void"}, ("open", "overdue"),
+                                 "Ob sich ein stornierter Auftrag in Zoho wieder öffnen lässt, ist nicht dokumentiert. Der "
+                                 "Kunde erfährt davon nichts."))),
     Module("customerpayments", "Zahlungseingänge", "Zahlungseingang", "customerpayments", "customerpayments", "payment",
            "payment_id", "payment_number",
            (_c("date", "Datum", 10, "date"), _c("payment_number", "Nummer", 14), _c("customer_name", "Kunde", 30),
@@ -440,10 +474,50 @@ MODULES: dict[str, Module] = {m.key: m for m in (
             _c("effective_date", "Gültig ab", 10, "date"), _c("is_base_currency", "Basis", 6)),
            sections=(Section("rates", "Kurse", (_c("effective_date", "Gültig ab", 12, "date"), _c("rate", "Kurs", 18, "rate"))),),
            search=""),
-    Module("fixedassets", "Anlagen", "Anlage", "fixedassets", "fixedassets", "fixedasset", "fixed_asset_id", "asset_name",
+    Module("fixedassets", "Anlagen", "Anlage", "fixedassets", "fixedassets", "fixed_asset", "fixed_asset_id", "asset_name",
            (_c("asset_number", "Nummer", 12), _c("asset_name", "Anlage", 34), _c("fixed_asset_type_name", "Art", 22),
-            _c("asset_purchase_date", "Gekauft", 10, "date"), _c("status", "Status", 12, "status"),
-            _c("asset_cost", "Anschaffung", 16, "amount"), _c("current_asset_value", "Buchwert", 16, "amount")), search=""),
+            _c("asset_purchase_date", "Gekauft", 10, "date"), _c("status", "Status", 14, "status"),
+            _c("asset_cost", "Anschaffung", 16, "amount"), _c("current_asset_value", "Buchwert", 16, "amount")),
+           head=(_c("asset_number", "Nummer", 0), _c("asset_name", "Name", 0), _c("fixed_asset_type_name", "Anlagenart", 0),
+                 _c("status", "Status", 0, "status"), _c("asset_purchase_date", "Gekauft", 0, "date"),
+                 _c("asset_cost", "Anschaffung", 0, "amount"), _c("current_asset_value", "Buchwert", 0, "amount"),
+                 _c("accumulated_dep_value", "Abgeschrieben bisher", 0, "amount"),
+                 _c("dep_start_value", "Startwert", 0, "amount"), _c("salvage_value", "Restwert", 0, "amount"),
+                 _c("depreciation_method", "Abschreibung", 0, "method"), _c("depreciation_percentage", "Satz in Prozent", 0, "rate"),
+                 _c("depreciation_frequency", "Turnus", 0, "pace"), _c("total_life", "Nutzungsdauer in Monaten", 0, "number"),
+                 _c("computation_type", "Berechnung", 0, "share"), _c("depreciation_start_date", "Abschreibung ab", 0, "date"),
+                 _c("last_depreciation_date", "Zuletzt abgeschrieben", 0, "date"), _c("asset_account_name", "Anlagekonto", 0),
+                 _c("expense_account_name", "Aufwand auf", 0), _c("depreciation_account_name", "Wertberichtigung", 0),
+                 _c("serial_no", "Seriennummer", 0), _c("warranty_expiry_date", "Garantie bis", 0, "date"),
+                 _c("description", "Beschreibung", 0), _c("notes", "Notiz", 0)),
+           sections=(Section("associated_transactions", "Belege", (
+               _c("transaction_date", "Datum", 10, "date"), _c("transaction_number", "Nummer", 20),
+               _c("type", "Vorgang", 14, "course"), _c("amount", "Betrag", 16, "amount"), _c("status", "Status", 12, "status"))),
+                     Section("custom_fields", "Zusatzfelder", (_c("label", "Feld", 24), _c("value", "Wert", 40))),
+                     # the last two are lists of their own in Zoho
+                     Section("asset_forecast", "Künftige Abschreibung nach Jahren", (
+                         _c("year", "Jahr", 6), _c("depreciated_value", "Abschreibung", 16, "amount"),
+                         _c("current_value", "Buchwert danach", 16, "amount"))),
+                     Section("asset_history", "Verlauf", (
+                         _c("valuation_date", "Datum", 10, "date"), _c("type", "Vorgang", 14, "course"),
+                         _c("revise_value", "Änderung", 16, "amount"), _c("current_value", "Buchwert danach", 16, "amount"),
+                         _c("accumulated_value", "Abgeschrieben bisher", 20, "amount"), _c("description", "Beschreibung", 30)))),
+           filters=_status("All", "Draft", "Active", "FullyDepreciated", "WriteOff", "Sold", "Cancel"), search="",
+           sorts=(("asset_name", "Anlage"), ("asset_number", "Nummer"), ("asset_cost", "Anschaffung"),
+                  ("current_asset_value", "Buchwert"), ("created_time", "Angelegt")),
+           form="fixedasset", deletable=True,
+           actions=(StatusAction("active", "Abschreibung starten", "status/active", {"status": "active"}, ("draft",)),
+                    StatusAction("cancel", "Stornieren", "status/cancel", {"status": CANCELLED[0]},
+                                 (*IN_USE, "write_off", "sold")),
+                    StatusAction("draft", "Storno aufheben, wieder Entwurf", "status/draft", {"status": "draft"}, CANCELLED))),
+    # Zoho documents no request for a single one, so the list is all there is
+    Module("assettypes", "Anlagenarten", "Anlagenart", "fixedassettypes", "fixed_asset_types", "fixed_asset_type",
+           "fixed_asset_type_id", "fixed_asset_type_name",
+           (_c("fixed_asset_type_name", "Name", 28), _c("depreciation_method", "Abschreibung", 16, "method"),
+            _c("depreciation_percentage", "Prozent", 8, "rate"), _c("depreciation_frequency", "Turnus", 10, "pace"),
+            _c("total_life", "Monate", 7, "number"), _c("expense_account_name", "Aufwand auf", 28),
+            _c("depreciation_account_name", "Wertberichtigung", 28)),
+           search="", form="assettype", deletable=True, detail=False),
     # --- master data ---
     Module("projects", "Projekte", "Projekt", "projects", "projects", "project", "project_id", "project_name",
            (_c("project_name", "Projekt", 34), _c("customer_name", "Kunde", 30), _c("billing_type", "Abrechnung", 26, "billing"),
@@ -677,14 +751,16 @@ def _lists(*keys: str) -> list[tuple[str, str]]:
 MENU: tuple[tuple[str, tuple[Entry, ...]], ...] = (
     ("1 Verkauf", _numbered(1, _lists("invoices", "estimates", "customerpayments", "creditnotes", "recurringinvoices",
                                       "customers") + [("Kontoübersicht", "report:customeraccount"),
-                                                      ("Zahlungsverhalten", "report:payers")])),
+                                                      ("Zahlungsverhalten", "report:payers"),
+                                                      *_lists("salesorders")])),
     ("2 Einkauf", _numbered(2, _lists("bills", "expenses", "vendorpayments", "vendors", "vendorcredits", "purchaseorders",
                                       "recurringbills", "recurringexpenses", "moneyout", "noreceipt")
                             + [("Kontoübersicht", "report:vendoraccount")])),
     ("3 Bank", _numbered(3, [*_lists("bankaccounts", "banktransactions"), ("Umbuchung erfassen", "form:transfer"),
                               *_lists("due"), ("Kontoauszug", "report:statement"), *_lists("banklines"),
                               ("Kontoauszug einlesen", "do:import"), ("Konto abstimmen", "do:reconcile")])),
-    ("4 Buchhaltung", _numbered(4, _lists("journals", "chartofaccounts", "fixedassets", "taxes", "currencies"))),
+    ("4 Buchhaltung", _numbered(4, _lists("journals", "chartofaccounts", "fixedassets", "taxes", "currencies",
+                                          "assettypes"))),
     ("5 Zeiten und Stammdaten", _numbered(5, _lists("projects", "items", "users")
                                           + [("Zeiterfassung", "do:times"), ("Stunden abrechnen", "do:bill")])),
     ("6 Berichte", _numbered(6, [

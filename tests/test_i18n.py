@@ -19,6 +19,7 @@ from test_writes import bill, book, record_of
 from zohoterm import __main__ as cli
 from zohoterm import (
     advances,
+    assets,
     bank,
     cashflow,
     expense_reports,
@@ -99,7 +100,7 @@ def declared() -> set[str]:
     described += (expense_reports.ADD, expense_reports.SUBMIT, expense_reports.REJECT, expense_reports.REIMBURSE)
     described += (expense_reports.CANCEL, trips.SUBMIT, trips.REJECT, trips.CANCEL)
     described += (advances.SUBMIT, advances.REJECT, advances.GIVE_BACK, advances.APPLY)
-    described += (work.TASKS, projects.ONE_TASK, projects.PEOPLE)
+    described += (work.TASKS, projects.ONE_TASK, projects.PEOPLE, assets.WRITE_OFF, assets.SALE)
     tables = (screens.LogScreen, lists.SearchScreen, bank_screens.MatchScreen)
     tables += (statement.ImportScreen, statement.ReconciliationsScreen, statement.ReconcileScreen)
     for thing in (*described, *tables):

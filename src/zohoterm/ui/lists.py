@@ -14,6 +14,7 @@ from textual.widgets import DataTable, Static
 
 from .. import advances, trips
 from ..api import ApiError
+from ..assets import with_course
 from ..bank import exclude_plan, is_excluded, is_open, move_batch, release_batch, release_plan, restore_plan
 from ..cashflow import spans
 from ..expense_reports import (
@@ -38,12 +39,17 @@ from ..forms import (
     FormSpec,
     credit_for,
     delete_plan,
+    disposable,
     for_month,
     form_for,
     from_estimate,
     from_order,
+    from_salesorder,
     load,
+    order_from_estimate,
     order_to_bill,
+    order_to_invoice,
+    own_fields,
     payment_for,
     people_of,
     refund_record,
@@ -68,7 +74,7 @@ from ..masters import (
     report_label,
     trip_label,
 )
-from ..modules import GLOBAL_SEARCH, LISTS, MODULES, Column, Module, label_of, module_of, parts_of
+from ..modules import GLOBAL_SEARCH, IN_USE, LISTS, MODULES, Column, Module, label_of, module_of, parts_of
 from ..months import Month, spoken
 from ..rates import with_rates
 from ..session import Listing, Query, load_next, load_page, load_record, load_rest
@@ -90,6 +96,7 @@ from ..values import (
     unpaid,
 )
 from ..writes import Batch, Outcome, Plan
+from .assets import sell, write_off
 from .base import BaseScreen, TAccounts, append_rows, count, fill_table, key
 from .booking import (
     AddExpensesScreen,
@@ -127,11 +134,12 @@ CODES = {
     "B": "In Bericht legen",
     "E": "Erstatten",
     "N": "Nächster Monat",
+    "A": "In Auftrag umwandeln",
     "R": "In Rechnung umwandeln",
     "V": "Verrechnen",
     "Z": "Zuordnen",
 }
-STEPS = {  # with what belongs to a project or to a currency
+STEPS = {  # of a project, a currency or an asset
     "task": add_task,
     "task2": change_task,
     "task4": delete_task,
@@ -139,6 +147,8 @@ STEPS = {  # with what belongs to a project or to a currency
     "rate": add_rate,
     "rate2": change_rate,
     "rate4": delete_rate,
+    "sell": sell,
+    "writeoff": write_off,
 }
 NEW_BELOW = {"projects": "Neue Aufgabe", "currencies": "Neuer Kurs"}  # what F6 adds to a record
 EXPENSE_STEPS = ("submit", "approve", "reject", "back", "cancel")  # of an advance or a trip
@@ -220,13 +230,23 @@ class RecordActions:
             self.say(why_not or t("Erinnern lässt sich nur an offene Rechnungen"), "warn")
             after(None)
         elif code == "7":
-            what = t("Per Mail gehen von hier nur Rechnungen, Angebote, Gutschriften und Bestellungen hinaus")
-            self.say(what, "warn")
+            self.say(
+                t("Per Mail gehen von hier nur Rechnungen, Angebote, Aufträge, Gutschriften und Bestellungen hinaus"),
+                "warn",
+            )
             after(None)
-        elif code == "R" and module.key == "estimates" and row.get("status") == "invoiced":
+        elif code in ("A", "R") and module.key == "estimates" and row.get("status") == "invoiced":
             self.say(t("Angebot {} ist schon abgerechnet", row.get("estimate_number")), "warn")
             after(None)
-        elif code == "R" and module.key == "estimates":
+        elif code == "A" and module.key == "estimates":
+            self.to_order(module, row, after)
+        elif code == "A":
+            self.say(t("In einen Auftrag umwandeln lassen sich nur Angebote"), "warn")
+            after(None)
+        elif code == "R" and module.key == "salesorders" and (problem := order_to_invoice(row)):
+            self.say(problem, "warn")
+            after(None)
+        elif code == "R" and module.key in ("estimates", "salesorders"):
             self.to_invoice(module, row, after)
         elif code == "R" and module.key == "purchaseorders" and (problem := order_to_bill(row)):
             self.say(problem, "warn")
@@ -234,7 +254,7 @@ class RecordActions:
         elif code == "R" and module.key == "purchaseorders":
             self.to_bill(module, row, after)
         elif code == "R":
-            self.say(t("In eine Rechnung umwandeln lassen sich nur Angebote und Bestellungen"), "warn")
+            self.say(t("In eine Rechnung umwandeln lassen sich nur Angebote, Aufträge und Bestellungen"), "warn")
             after(None)
         elif code == "V" and module.key in OFFSETS and unpaid(row):
             self.set_off(module, row, after)
@@ -630,17 +650,33 @@ class RecordActions:
         self.job(prepare, ready, t("Auswahllisten werden geladen ..."))
 
     def to_invoice(self, module: Module, row: dict, after: Callable) -> None:
-        """The invoice form with this quote in it."""
+        """The invoice form with this quote in it, or with what is still open of this order."""
         session = self.session
 
         def prepare() -> tuple[dict, tuple[dict, list[dict]]]:
             record = load_record(session, module, row)
             before = session.masters.last("invoice", str(record.get("customer_id")), 2)
-            return record, from_estimate(record, before, session.masters)
+            make = from_salesorder if module.key == "salesorders" else from_estimate
+            return record, make(record, before, session.masters)
 
         def ready(found: tuple[dict, tuple[dict, list[dict]]]) -> None:
             record, (values, lines) = found
             self.app.push_screen(FormScreen("invoice", values, lines, origin=origin_of(module, record)), after)
+
+        self.job(prepare, ready, t("Auswahllisten werden geladen ..."))
+
+    def to_order(self, module: Module, row: dict, after: Callable) -> None:
+        """The form of a sales order with this quote in it."""
+        session = self.session
+
+        def prepare() -> tuple[dict, tuple[dict, list[dict]]]:
+            record = load_record(session, module, row)
+            before = session.masters.last("salesorder", str(record.get("customer_id")))
+            return record, order_from_estimate(record, before, session.masters)
+
+        def ready(found: tuple[dict, tuple[dict, list[dict]]]) -> None:
+            record, (values, lines) = found
+            self.app.push_screen(FormScreen("salesorder", values, lines, origin=origin_of(module, record)), after)
 
         self.job(prepare, ready, t("Auswahllisten werden geladen ..."))
 
@@ -838,10 +874,14 @@ class RecordActions:
             after(None)
             return
 
+        def fetch() -> tuple[dict, list[dict]]:
+            whole = own_fields(form, session.masters) if form.key == "fixedasset" else form
+            return load(whole, record, session.masters, copy)
+
         def open_form(loaded: tuple[dict, list[dict]]) -> None:
             self.app.push_screen(form_screen(form.key, *loaded, old=None if copy else record), after)
 
-        self.job(lambda: load(form, record, session.masters, copy), open_form, t("Auswahllisten werden geladen ..."))
+        self.job(fetch, open_form, t("Auswahllisten werden geladen ..."))
 
     def status_code(self, name: str, row: dict, after: Callable) -> None:
         module = module_of(self.module, row)
@@ -926,6 +966,8 @@ class RecordActions:
             if row.get("tasks", True):
                 out += [("task2", t("Aufgabe ändern")), ("task4", t("Aufgabe löschen"))]
             out.append(("people", t("Mitarbeiter und Sätze")))
+        if module.key == "fixedassets" and row.get("status") in IN_USE:
+            out += [("sell", t("Verkaufen")), ("writeoff", t("Ausbuchen"))]
         if module.key == "currencies" and not row.get("is_base_currency"):
             out += [("rate", t("Neuer Kurs")), ("rate2", t("Kurs ändern")), ("rate4", t("Kurs löschen"))]
         out += [(a.key, a.title) for a in module.actions if a.fits(row)]
@@ -948,6 +990,8 @@ class RecordActions:
         if module.mail and not is_void(row):
             out.append(("7", t(CODES["7"])))
         if module.key == "estimates" and row.get("status") != "invoiced":
+            out += [("A", t(CODES["A"])), ("R", t(CODES["R"]))]
+        if module.key == "salesorders" and (not row or not order_to_invoice(row)):
             out.append(("R", t(CODES["R"])))
         if module.key == "purchaseorders" and (not row or not order_to_bill(row)):
             out.append(("R", t("In Eingangsrechnung umwandeln")))
@@ -957,7 +1001,10 @@ class RecordActions:
             out.append(("9", t("Zahlungserinnerung senden")))
         # among the bookings of the bank only what has a form here belongs to this list
         partly = module.key in ("banktransactions", "ze_reports", "ze_advances", "ze_trips", "taxes")
-        if module.deletable and (not partly or self.has_form(module, row)):
+        can_go = not partly or self.has_form(module, row)
+        if module.key == "fixedassets" and row:
+            can_go = disposable(row)
+        if module.deletable and can_go:
             out.append(("4", t("Löschen")))
         return out
 
@@ -1630,6 +1677,8 @@ class RecordScreen(RecordActions, BaseScreen):
                     return {**record, "users": people_of(record, session.masters)}, ""
                 except ApiError as exc:
                     return record, t("Die Mitarbeiter ließen sich nicht laden: {}", exc)
+            if module.key == "fixedassets":
+                return with_course(record, session.client)
             if module.key == "currencies":
                 try:
                     return with_rates(session.client, record), ""

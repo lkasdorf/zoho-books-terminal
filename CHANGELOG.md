@@ -8,12 +8,18 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Added
 
+- Sales orders (1.9): enter, change, copy and delete them, open a draft without an email, void an order, send it by email and get its PDF. Zoho must have sales orders switched on in its settings, which takes the Professional plan or a higher one.
+- From quote to sales order: code `A` in list 1.2, or F9, opens the form of the sales order with the lines of the quote. Zoho links the two.
+- From sales order to invoice: code `R` in list 1.9, or F9, opens the invoice form with what is still open on the order. An order can be invoiced in parts. The view of an invoice names its order.
 - Chart of accounts (4.2): accounts can be entered, edited, copied and deleted, and F9 makes them inactive or activates them again. The preview says what Zoho does not allow for accounts with transactions and for those it has created itself.
 - Currencies (4.5): the view of a currency lists its exchange rates. F6 enters a new one, F9 changes or deletes one. The preview warns if a rate is more than 10 % off the one before it.
 - Settings (8.8): the word that confirms bookings can be chosen for each company, for example `GO`. Without a choice it is the short word of the company, as before. `DELETE`, `DUPLICATE` and `SEND` are still added, and `zoho-terminal release` still asks for the short word. If you choose a word of your own, the preview names the company in front of it.
 - The header of the main menu shows the version of the program and the Zoho user the login belongs to, as far as the window has room.
 - A website in English and German: <https://lkasdorf.github.io/zoho-books-terminal/>. It is built from `site/` with every change to `main`.
 - Tax rates (4.4): enter, change, copy and delete them. A change also asks whether drafts and recurring documents take over the new rate. If Zoho makes the old rate inactive and creates a new one in its place, the result says so. Tax groups are still edited in Zoho itself.
+- Fixed assets (4.3): enter, change, copy and delete them, start their depreciation, sell them with an invoice, write them off, cancel them and make a cancelled one a draft again. The preview names what Zoho books or deletes by itself. The form includes the custom fields of the company.
+- Asset types (4.6): a new list, with entering, changing, copying and deleting.
+- The view of an asset shows its history and the future depreciation by year.
 - Advances in Zoho Expense (7.5): enter, change, copy, delete, submit, recall, approve and reject them, and record that an advance has been returned. Zoho only knows the return of the whole advance.
 - Code `V` applies advances to an expense report that is not submitted, from the list of reports as well as from that of advances. F9 removes them again. Zoho does not document how an advance gets into a report, so the request is the one of Zoho's own web page.
 - Trips in Zoho Expense (7.6): enter, change, copy and delete them with their flights, hotels, cars, trains, buses and ferries, submit, recall, approve, reject, close, open again and cancel them, and enter an advance for a trip. Zoho does not document submitting, recalling and opening again, nor the parts of a new trip. These requests are also those of its web page.
@@ -29,6 +35,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 - Tax rates with decimals were shown rounded in the choices, 7.5 % as 8 %. They now appear as they are in Zoho. The program always calculated with the exact rate.
 - A document with a tax rate that is inactive in Zoho keeps its percentage when you open it here. Before, the preview calculated its total without tax.
+- The view of an asset showed only what the list already says. It now has everything Zoho keeps about it.
 - If Zoho reports a success but names errors beside it, the result is now “unclear” and shows them.
 
 ## [0.12.0] - 2027-01-01
