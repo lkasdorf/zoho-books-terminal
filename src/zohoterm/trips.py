@@ -56,7 +56,8 @@ def parts(trip: dict) -> tuple[tuple[str, ...], ...]:
     columns, rows = TRIPS.sections[0].columns, [r for r in trip.get("itineraries") or [] if isinstance(r, dict)]
     if not rows:
         return ()
-    return (tuple(c.title for c in columns), *(tuple(show(dig(row, c.key), c.kind) for c in columns) for row in rows))
+    table = [[c.title, *(show(dig(row, c.key), c.kind) for row in rows)] for c in columns]
+    return tuple(zip(*(column for column in table if any(column[1:])), strict=True))  # nothing under an empty title
 
 
 def _own_word() -> str:
