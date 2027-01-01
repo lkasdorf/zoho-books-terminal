@@ -46,6 +46,12 @@ It copies what is known about the real one:
   stand in a list below it, as the tasks do as well, and only that of the people names rates and budgets
 - a project needs a name, a customer, a way of billing and somebody who works on it
 - what Zoho would put on a bill for an order stands below bills/editpage, and the bill names the order and its lines
+- a new asset is a draft, and only a draft can be changed; once it is active it is written down at once from its first
+  day up to today; only drafts and cancelled ones can be deleted, and what was written off is gone once it is cancelled
+- an asset is sold with a line of an invoice on its account, on the day of that invoice, which then cannot be changed
+- the record of an asset lacks last_modified_time and its list the accounts; history and forecast are lists below it,
+  and what is done to an asset is answered with a message only
+- there is no request for a single type of assets
 - the record of a single account comes without "chart_of_account" around it, a changed or a new one with it; accounts
   have no status but is_active, and one that is booked on can neither be deleted nor become another kind
 - the record of a single currency lacks its rate and the day of it; the rates stand in a list below it, a new one is
@@ -81,6 +87,10 @@ deleted, and what Zoho says when it refuses. For rates it is a guess that a day 
 base currency takes none, and that the list of currencies names the newest one that is not in the future.
 For tax rates it is a guess that a change of the name alone happens in place, that the answer names the new rate, that
 two active ones cannot share a name, and what Zoho says when one on a document is to be deleted.
+For assets it is a guess how much is written off when, what a cancelled one says and shows, that one with an invoice
+behind it is let go when it is cancelled, which bookings a sale and a write-off leave in the ledger and what they are
+called there, that the name of a type is taken only once, what Zoho says when it refuses, and that there is a forecast
+for a draft.
 Faults can be switched on for the tests, see Fault.
 """
 
@@ -103,6 +113,7 @@ from ..config import Company
 from ..modules import MODULES
 from ..months import Month
 from ..secrets import Credentials
+from ..values import month_end
 from . import data
 
 LOGOS = str(Path(__file__).parent) + "/"
@@ -206,6 +217,26 @@ MOVED = {
     "recurringexpenses": "update_recurring_expense",
 }
 SALES = "A4000"  # for the lines of an invoice or a credit note that name no account
+# what the list says of an asset, and what its record does not
+ASSET_ROW = (
+    "fixed_asset_id",
+    "asset_number",
+    "asset_name",
+    "asset_account_name",
+    "fixed_asset_type_name",
+    "asset_purchase_date",
+    "asset_cost",
+    "current_asset_value",
+    "dep_start_value",
+    "depreciation_method",
+    "depreciation_frequency",
+    "depreciation_start_date",
+    "computation_type",
+    "total_life",
+    "status",
+    "created_time",
+)
+ASSET_HIDDEN = ("history", "booked", "last_modified_time")
 CUSTOM = {"CF1": "Control Number"}  # custom fields of an expense in Zoho Expense
 HOURS = "projects/timeentries"  # the only records below another list, and not a list of the menu
 BILLED = ("fixed_cost_for_project", "based_on_project_hours", "based_on_staff_hours", "based_on_task_hours")
@@ -393,6 +424,11 @@ class Books:
                         self.files[(path, record[ids[(product, path)]])] = [
                             (d["file_name"], PDF) for d in record["documents"]
                         ]
+        for asset in self.table("books", "fixedassets").values():
+            self._worth(asset, [])
+            if asset["status"] == "active":
+                asset["booked"] = False  # by the journals
+                self._write_down(asset)
         self.rates: dict[str, list[dict]] = {}  # by currency
         for currency in self.table("books", "settings/currencies").values():
             for row in data.exchange_rates(today, currency):
@@ -786,6 +822,8 @@ class Books:
 
     def change(self, product: str, path: str, record_id: str, body: dict) -> dict:
         old = self.record(product, path, record_id)
+        if path == "invoices":
+            self._not_sold_with(record_id)
         record = self._shape(product, path, dict(body), old)
         if path == TAXES and record["tax_percentage"] != old["tax_percentage"]:
             return self._replace_rate(old, body)
@@ -817,6 +855,14 @@ class Books:
             raise Refusal(400, 36023, "Bills are recorded for this purchase order. It cannot be deleted.")
         if path == "salesorders" and any(left < line["quantity"] for line, left in self.open_lines(record, path)):
             raise Refusal(400, 36024, "Invoiced sales order cannot be deleted.")
+        if path == "invoices":
+            self._not_sold_with(record_id)
+        if path == "fixedassets" and record["status"] not in ("draft", "cancelled"):
+            raise Refusal(400, 120006, f"This asset is {record['status']}. It cannot be deleted.")
+        if path == "fixedassettypes" and any(
+            asset["fixed_asset_type_id"] == record_id for asset in self.table("books", "fixedassets").values()
+        ):
+            raise Refusal(400, 120011, "Fixed assets are recorded for this type. It cannot be deleted.")
         if path == "items" and self._sells(record_id):
             raise Refusal(400, 2006, "Items which are a part of other transactions cannot be deleted.")
         if path == TAXES and self._taxed(record_id):
@@ -856,6 +902,8 @@ class Books:
         record = self.record("books", path, record_id)
         if path in OFFSETS and action == "void":
             self._must_be_whole(path, record)
+        if path == "invoices":
+            self._not_sold_with(record_id)
         if path == "chartofaccounts":
             if record["is_system_account"]:
                 raise Refusal(400, 11010, "Default accounts cannot be marked as inactive.")
@@ -1381,10 +1429,12 @@ class Books:
             "projects": self._project,
             "chartofaccounts": self._account,
             TAXES: self._tax,
+            "fixedassets": self._asset,
+            "fixedassettypes": self._asset_type,
         }.get(path)
         if maker is None:
             raise Refusal(400, 5, "Invalid URL Passed")
-        if path in (HOURS, "items", "projects", "chartofaccounts", TAXES):
+        if path in (HOURS, "items", "projects", "chartofaccounts", TAXES, "fixedassets", "fixedassettypes"):
             return maker(body, old)
         currency = body.get("currency_id") or f"C-{self.base}"
         self._known("settings/currencies", currency, "Currency")
@@ -2083,6 +2133,193 @@ class Books:
             "non_billable_hours": spent(*free),
         }
 
+    # --- assets ---
+
+    def _how(self, body: dict) -> None:
+        """What assets and their types have in common."""
+        if body.get("depreciation_percentage") and not 0 <= _num(body["depreciation_percentage"]) <= 100:
+            raise Refusal(400, 4, "Invalid value passed for depreciation_percentage")
+        for key in ("expense_account_id", "depreciation_account_id", "asset_account_id"):
+            self._known("chartofaccounts", body.get(key), "Account")
+            if body.get(key):
+                body[f"{key[:-3]}_name"] = self._name("chartofaccounts", body[key], "account_name")
+
+    def _asset_type(self, body: dict, old: dict | None) -> dict:
+        self._must(body, "fixed_asset_type_name")
+        self._only("fixedassettypes", "fixed_asset_type_name", body["fixed_asset_type_name"], old)
+        self._how(body)
+        return body
+
+    def _asset(self, body: dict, old: dict | None) -> dict:
+        must = ("asset_name", "fixed_asset_type_id", "asset_account_id", "asset_cost", "asset_purchase_date")
+        self._must(body, *must)
+        self._known("fixedassettypes", body["fixed_asset_type_id"], "Fixed asset type")
+        if old and old["status"] != "draft":
+            raise Refusal(400, 120005, f"This asset is {old['status']}. It cannot be edited.")
+        self._how(body)
+        for key, usual in (
+            ("depreciation_start_date", body["asset_purchase_date"]),
+            ("dep_start_value", body["asset_cost"]),
+            ("salvage_value", 0),
+            ("total_life", 0),
+            ("depreciation_percentage", 0),
+            ("serial_no", ""),
+            ("warranty_expiry_date", ""),
+            ("description", ""),
+            ("notes", ""),
+            ("tags", []),
+        ):
+            body[key] = body.get(key) or usual
+        body["fixed_asset_type_name"] = self._name(
+            "fixedassettypes", body["fixed_asset_type_id"], "fixed_asset_type_name"
+        )
+        body["custom_fields"] = self._own_fields(body, "fixed_asset")
+        body["status"] = "draft"
+        body["asset_number"] = (old or {}).get("asset_number") or f"AN-{self._number('fixedassets')}"
+        self._worth(body, [])
+        return body
+
+    @staticmethod
+    def _worth(asset: dict, history: list[dict]) -> None:
+        """What an asset says of itself after these steps."""
+        last = history[-1]["current_value"] if history else asset["dep_start_value"]
+        written = [row["valuation_date"] for row in history if row["type"] == "depreciation"]
+        over = bool(history) and history[-1]["type"] in ("sale", "write_off")
+        asset.update(
+            history=history,
+            current_asset_value=last,
+            accumulated_dep_value=0 if over else round(asset["asset_cost"] - last, 2),
+            last_depreciation_date=written[-1] if written else "",
+            current_quantity=0 if over else 1,
+            total_life_basis="months",
+        )
+        asset.setdefault("associated_transactions", [])
+
+    @staticmethod
+    def _step(asset: dict, day: date, kind: str, before: float, after: float, *parts: tuple[str, float]) -> dict:
+        return {
+            "valuation_id": f"{asset['asset_number']}-{day.isoformat()}-{kind}",
+            "valuation_date": day.isoformat(),
+            "type": kind,
+            "description": "",
+            "depreciated_value": round(before - after, 2) if kind == "depreciation" else 0,
+            "revise_value": round(after - before, 2),
+            "current_value": round(after, 2),
+            "accumulated_value": round(asset["asset_cost"] - after, 2) if kind == "depreciation" else 0,
+            "is_journal_posted": kind != "acquisition",
+            "parts": parts if asset.get("booked", True) else (),
+        }
+
+    def _course(self, asset: dict, until: date, exact: bool = False) -> list[dict]:
+        """What is written off by the end of each month or year, or also up to this very day."""
+        start = date.fromisoformat(asset["depreciation_start_date"])
+        value, rest, life = _num(asset["dep_start_value"]), _num(asset["salvage_value"]), int(asset["total_life"] or 0)
+        whole, by_rate, out = value - rest, asset["depreciation_method"] == "declining_method", []
+        yearly, shared = asset["depreciation_frequency"] == "yearly", asset.get("computation_type") == "prorata_basis"
+        told, first, number = value, start if shared else start.replace(day=1), 0
+        while value > rest + 0.005 and number < 600:
+            number += 1
+            end = month_end(first)
+            last = min(end, until)
+            if last < first or (last < end and not exact):
+                break
+            share = ((last - first).days + 1) / end.day
+            full = value * _num(asset["depreciation_percentage"]) / 1200 if by_rate else whole / (life or 60)
+            value = round(max(value - full * share, rest), 2)
+            if life and number >= life + (start.day > 1 and shared):
+                value = rest  # its time is over
+            if not yearly or end.month == 12 or last < end or value <= rest:
+                parts = (asset["expense_account_id"], told - value), (asset["depreciation_account_id"], value - told)
+                out.append(self._step(asset, last, "depreciation", told, value, *parts))
+                told = value
+            first = end + timedelta(days=1)
+        return out
+
+    def _write_down(self, asset: dict) -> None:
+        bought = date.fromisoformat(asset["asset_purchase_date"])
+        start = self._step(asset, bought, "acquisition", 0, asset["dep_start_value"])
+        self._worth(asset, [start, *self._course(asset, self.today)])
+        done = asset["current_asset_value"] <= _num(asset["salvage_value"]) + 0.005
+        asset["status"] = "fully_depreciated" if done else "active"
+
+    def asset_lists(self, asset: dict, name: str) -> list[dict]:
+        """What was written off so far, the last first, or what will be."""
+        if name == "history":
+            return [{k: v for k, v in row.items() if k != "parts"} for row in reversed(asset["history"])]
+        known = {row["valuation_date"] for row in asset["history"]}
+        rows = self._course(asset, self.today.replace(year=self.today.year + 50, day=1))
+        left_out = ("parts", "type", "valuation_id", "description", "revise_value", "is_journal_posted")
+        return [
+            {k: v for k, v in row.items() if k not in left_out} for row in rows if row["valuation_date"] not in known
+        ]
+
+    def move_asset(self, asset: dict, action: str, body: dict) -> str:
+        in_use = ("active", "fully_depreciated")
+        before = {
+            "status/active": ("draft",),
+            "status/cancel": (*in_use, "sold", "write_off"),
+            "status/draft": ("cancelled",),
+            "writeoff": in_use,
+            "sell": in_use,
+        }
+        if action not in before:
+            raise Refusal(404, 5, "Invalid URL Passed")
+        if asset["status"] not in before[action]:
+            raise Refusal(400, 120007, f"This asset is {asset['status']}.")
+        if action == "status/active":
+            self._must(asset, "expense_account_id", "depreciation_account_id", "depreciation_method")
+            self._write_down(asset)
+            return "The asset has been marked as active."
+        if action in ("status/cancel", "status/draft"):
+            asset["associated_transactions"], asset["booked"] = [], True
+            self._worth(asset, [])
+            asset["status"] = "cancelled" if action == "status/cancel" else "draft"
+            return f"The asset has been marked as {asset['status']}."
+        self._must(body, "expense_account_id", "reason", *(("date",) if action == "writeoff" else ()))
+        self._known("chartofaccounts", body["expense_account_id"], "Account")
+        if action == "writeoff":
+            day, brought, kind = date.fromisoformat(body["date"]), 0.0, "write_off"
+        else:
+            self._must(body, "invoice_id", "line_item_id")
+            invoice = self.record("books", "invoices", str(body["invoice_id"]))
+            line = next((ln for ln in invoice["line_items"] if ln["line_item_id"] == body["line_item_id"]), None)
+            if (
+                invoice["status"] in ("draft", "void")
+                or line is None
+                or line["account_id"] != asset["asset_account_id"]
+            ):
+                raise Refusal(400, 120008, "The invoice does not sell this asset.")
+            self._not_sold_with(invoice["invoice_id"])
+            day, kind = date.fromisoformat(invoice["date"]), "sale"
+            brought = round(line["item_total"] * _num(invoice["exchange_rate"]), 2)
+            asset["associated_transactions"] = [
+                {
+                    "transaction_id": invoice["invoice_id"],
+                    "transaction_item_id": line["line_item_id"],
+                    "entity_type": "invoice",
+                    "transaction_number": invoice["invoice_number"],
+                    "transaction_date": invoice["date"],
+                    "amount": line["item_total"],
+                    "status": invoice["status"],
+                    "type": "sale",
+                }
+            ]
+        rows = [asset["history"][0], *self._course(asset, day, exact=kind == "sale")]
+        value, cost = rows[-1]["current_value"], asset["asset_cost"]
+        parts = (
+            (asset["asset_account_id"], brought - cost),
+            (asset["depreciation_account_id"], cost - value),
+            (body["expense_account_id"], value - brought),
+        )
+        self._worth(asset, [*rows, self._step(asset, day, kind, value, 0, *parts)])
+        asset["status"] = "sold" if kind == "sale" else kind
+        return "The asset has been sold." if kind == "sale" else "The asset has been written off."
+
+    def _not_sold_with(self, invoice_id: str) -> None:
+        for asset in self.table("books", "fixedassets").values():
+            if any(row["transaction_id"] == invoice_id for row in asset["associated_transactions"]):
+                raise Refusal(400, 120009, "This invoice is associated with a fixed asset.")
+
     def _hours(self, body: dict, old: dict | None) -> dict:
         """One entry of the timesheet."""
         self._may_change_hours(old)
@@ -2482,6 +2719,10 @@ class Books:
                     (r["account_id"], -_num(r.get("bank_charges"))),
                 ],
             )
+        for asset in self.table("books", "fixedassets").values():
+            for row in asset["history"]:
+                if row["parts"]:
+                    post(asset, row["valuation_date"], "fixed_asset", asset["asset_number"], "", list(row["parts"]))
         for report in self.table("expense", "expensereports").values():
             for r in report.get("reimbursements") or []:
                 if account := r.get("account_id"):
@@ -2893,7 +3134,7 @@ class _Handler(BaseHTTPRequestHandler):
                 self._own_number(module, params, body or {}, None)
                 record = books.create(product, module.path, body or {})
                 answer = {"expenses": [record]} if product == "expense" else {module.wrapper: record}
-                if module.path == "expensereports":
+                if module.path in ("expensereports", "fixedassets", "fixedassettypes"):
                     answer = {module.wrapper: self._detail(books, module, record)}
                 return 201, {**ok, **answer}, ""
             raise Refusal(405, 5, "Method not allowed")
@@ -2903,6 +3144,8 @@ class _Handler(BaseHTTPRequestHandler):
             rows = [r for r in books.refunds(module.path) if wanted in ("", r["contact_id"])]
             return 200, {**ok, **self._refund_list(books, module.path, rows, params)}, ""
         record = books.record(product, module.path, record_id)
+        if module.path == "fixedassettypes" and self.command == "GET":
+            raise Refusal(405, 5, "Method not allowed")
         if self.command == "GET" and not action:
             if params.get("accept") == "pdf":
                 return 200, PDF, f"{record.get(module.name_field)}.pdf"
@@ -2914,6 +3157,8 @@ class _Handler(BaseHTTPRequestHandler):
             record = books.change(product, module.path, record_id, body or {})
             if module.path == "recurringbills":
                 return 200, {**ok, "message": "Recurring Bill information has been updated."}, ""
+            if module.path in ("fixedassets", "fixedassettypes"):
+                record = self._detail(books, module, record)
             return 200, {**ok, module.wrapper: record}, ""
         if self.command == "DELETE" and not action:
             books.delete(product, module.path, record_id)
@@ -2926,6 +3171,12 @@ class _Handler(BaseHTTPRequestHandler):
             return 200, {**ok, "expense_report_reimbursed": self._detail(books, module, record)}, ""
         if module.path == "expensereports" and self.command == "POST":
             return 200, {**ok, "message": books.handle_report(record, action, body or {}, self._is_form())}, ""
+        if module.path == "fixedassets" and self.command == "GET" and action == "history":
+            return 200, {**ok, **self._page(books.asset_lists(record, action), "asset_history", params)}, ""
+        if module.path == "fixedassets" and self.command == "GET" and action == "forecast":
+            return 200, {**ok, "data": books.asset_lists(record, action)}, ""
+        if module.path == "fixedassets" and self.command == "POST":
+            return 200, {**ok, "message": books.move_asset(record, action, body or {})}, ""
         if module.path == "invoices" and action == "email":
             if self.command == "GET":
                 return 200, {**ok, "data": books.mail_draft(record)}, ""
@@ -3228,6 +3479,10 @@ class _Handler(BaseHTTPRequestHandler):
             return {**named, **said, "closing_balance": books._balances("", "9").get(number, 0.0)}
         if module.path == TAXES:
             return {k: v for k, v in record.items() if k not in TAX_UNNAMED}
+        if module.path == "fixedassettypes":
+            return {k: v for k, v in record.items() if k not in ("created_time", "last_modified_time", "documents")}
+        if module.path == "fixedassets":
+            return {k: v for k, v in record.items() if k not in ASSET_HIDDEN}
         if module.path == "projects":
             named = {k: v for k, v in record.items() if k not in ("last_modified_time", "documents")}
             tasks = [{**row, **books.worked("task_id", row["task_id"])} for row in record.get("tasks") or []]
@@ -3342,6 +3597,7 @@ class _Handler(BaseHTTPRequestHandler):
                 "partiallyinvoiced": "partially_invoiced",
                 "takenback": "recalled",
             }
+            said |= {"fullydepreciated": "fully_depreciated", "writeoff": "write_off", "cancel": "cancelled"}
             name = said.get(wanted[7:].lower(), wanted[7:].lower())
             if name == "unpaid":
                 rows = [r for r in rows if r.get("status") in ("sent", "overdue", "partially_paid")]
@@ -3366,6 +3622,10 @@ class _Handler(BaseHTTPRequestHandler):
         slim = [{k: v for k, v in r.items() if k not in left_out} for r in rows]
         if module.path == "recurringexpenses":
             slim = [_spelled(row) for row in slim]
+        if module.path == "fixedassets":
+            slim = [{k: v for k, v in row.items() if k in ASSET_ROW} for row in slim]
+        if module.path == "fixedassettypes":
+            slim = [self._detail(books, module, row) for row in slim]
         if module.key == "ze_expenses":  # the text of the only line stands in the list as well
             slim = [{**row, "description": _only_text(r)} for row, r in zip(slim, rows, strict=True)]
         if module.key in ("bills", "expenses", "invoices", "purchaseorders", "salesorders"):

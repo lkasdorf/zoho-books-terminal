@@ -208,6 +208,12 @@ CASES = {
         (),
     ),
     "tax": ({"tax_name": "VAT reduced", "tax_percentage": "7,5", "tax_type": "einfach"}, ()),
+    "fixedasset": (
+        {"asset_name": "Gabelstapler", "type": "Fahrzeuge", "asset_account": "1500", "asset_purchase_date": "1.3.26"}
+        | {"asset_cost": "36.000,00", "salvage_value": "3600", "serial_no": "GS 17", "warranty_expiry_date": "28.2.28"}
+        | {"description": "Zwei Tonnen", "notes": "Gebraucht"},
+        (),
+    ),
 }
 
 
@@ -236,8 +242,8 @@ def test_every_form_books_and_reads_back(writer, zoho, key):
     assert outcome.status == BOOKED, outcome.message
     assert outcome.differences == [] and outcome.record, outcome.check
     assert len(zoho.writes()) == 1 and made.preview
-    # those two only change what is there, see test_projects.py and test_taxes.py
-    assert set(CASES) == set(FORMS) - {"project_head", "tax_change"}
+    # two only change what is there, of the third there is no record to read, see test_projects, test_taxes, test_assets
+    assert set(CASES) == set(FORMS) - {"project_head", "tax_change", "assettype"}
 
 
 # --- traps of the real Zoho ---
