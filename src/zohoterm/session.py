@@ -12,7 +12,7 @@ from pathlib import Path
 from .ahead import Ahead
 from .api import ApiError, ZohoClient
 from .config import LOCKED, WRITE, Company, ConfigError, Settings
-from .forms import MOVES
+from .forms import MOVES, target_of
 from .i18n import t
 from .journal import BookingLog
 from .masters import Masters
@@ -20,7 +20,7 @@ from .modules import Module, parts_of
 from .secrets import read_credentials
 from .token import TokenSource
 from .values import dig
-from .writes import Gate
+from .writes import Gate, booked_record
 
 
 class Locked(ConfigError):
@@ -330,8 +330,8 @@ def load_record(session: Session, module: Module, row: dict) -> dict:
             if str(exc.code) in ("1002", "1045"):
                 return row
         raise
-    record = body.get(module.wrapper)
-    if not isinstance(record, dict):
+    record = booked_record(body, target_of(module))
+    if not record:
         return row
     # some records lack what the list row has
     return {**{k: v for k, v in row.items() if k not in record}, **record}
