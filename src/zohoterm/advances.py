@@ -36,7 +36,7 @@ GIVE_BACK = FormSpec(
     "Rückzahlung",
     "ze_advances",
     (
-        FormField("date", "Datum", "date", True, default="today"),
+        FormField("date", "Zurückgezahlt am", "date", True, default="today"),
         FormField("account", "Eingang auf", "lookup", True, "money"),
         FormField("refund_notes", "Grund", required=True, hint="Zoho verlangt ihn"),
         FormField("refund_reference_number", "Referenz"),

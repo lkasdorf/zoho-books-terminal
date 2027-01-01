@@ -265,6 +265,10 @@ def test_a_whole_advance_is_given_back(writer, zoho):
         p for p in zoho.of("muster").postings() if p["transaction_type"] == "advance_refund" and p["debit_amount"]
     ]
     assert (row["account_id"], row["debit_amount"]) == ("A1003", 30000.0)
+    assert record["advance_status"] == "unreported" and owed(record)["advance_status"] is None
+    assert dict(made.preview)["Zurückgezahlt am"] == "12.06.2026"
+    still = Query(filter_index=next(i for i, (title, _) in enumerate(ADVANCES.filters) if title == "Nicht verrechnet"))
+    assert FREE not in [r["advance_payment_id"] for r in load_page(writer, ADVANCES, still).rows]
     with pytest.raises(InputError, match="Der Vorschuss ist storniert"):
         give_back(writer)
 

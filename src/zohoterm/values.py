@@ -505,7 +505,10 @@ def owed(record: dict) -> dict:
     if (back := to_decimal(record.get("amount_to_be_refunded"))) is not None:
         rest = "amount_to_be_reimbursed" if back > 0 else "amount_to_be_refunded"
         record = {**record, rest: None}
-    return {**record, "balance": 0} if is_void(record) and record.get("balance") else record
+    if is_void(record):
+        gone = {"balance": 0, "advance_status": None}  # a void advance is not waiting for a report any more
+        record = {**record, **{key: value for key, value in gone.items() if record.get(key)}}
+    return record
 
 
 def without_receipt(record: dict) -> bool:

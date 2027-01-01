@@ -19,7 +19,7 @@ from .masters import Masters, TodaysRates, asset_type
 from .modules import Module, parts_of
 from .secrets import read_credentials
 from .token import TokenSource
-from .values import dig
+from .values import dig, is_void
 from .writes import Gate, booked_record
 
 
@@ -319,6 +319,8 @@ def _fits(module: Module, query: Query, row: dict) -> bool:
     wanted = module.filters[query.filter_index][1].get("status") if module.filters else None
     said = [str(row[key]).lower() for key in ("status", "advance_status") if row.get(key)]
     if wanted and said and not {wanted, CALLED.get(wanted)} & set(said):
+        return False
+    if wanted in CALLED and is_void(row):  # the second status of a void advance stays what it was
         return False
     if query.text and not module.search:
         needle = query.text.casefold()

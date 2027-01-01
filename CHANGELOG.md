@@ -47,7 +47,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - The amount before advances is now called “Reimbursable” and no longer “To reimburse” in expense reports (7.2), and the preview of submitting one names the applied advance.
 - An expense report (7.2) that is reimbursed no longer shows the amount as “Still to reimburse”.
 - If an advance is larger than its expense report (7.2), the report now shows under “To be paid back” what the person owes, where it showed a negative amount to reimburse.
-- The filter “Not applied” in the list of advances (7.5) stayed empty.
+- The filter “Not applied” in the list of advances (7.5) stayed empty. An advance that was returned no longer says that it waits for a report, and the preview of a return calls its day “Returned on”.
 - A new advance (7.5) without an account was reported as different, because Zoho puts in an account by itself. The preview now says so.
 - Advances (7.5) of a company without approvals could not be changed or deleted, because Zoho approves them at once. Now they can be, as long as they are in no report.
 - The view of a sold asset called the sale “Sales”. The amount next to its invoice is now headed “Asset value”, because Zoho names the book value there and not the amount of the invoice.
