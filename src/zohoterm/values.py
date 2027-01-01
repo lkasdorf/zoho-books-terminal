@@ -295,6 +295,7 @@ BOOKING = {
     "vendor_credit": "Lieferantengutschrift",
     "creditnote": "Gutschrift",
     "write_off": "Ausbuchung",
+    "fixed_asset_depreciation": "Abschreibung",
 }
 
 
@@ -399,7 +400,9 @@ def show(value, kind: str = "text") -> str:
         text = str(value or "")
         return text.lower().replace("_", " ") if language() == "en" else STATUS.get(text.lower(), text)
     if kind in WORDS:
-        return t(WORDS[kind].get(str(value or "").lower(), str(value or "")))
+        text = str(value or "")
+        # Zoho lists its kinds of bookings nowhere, an unknown one is at least readable
+        return t(WORDS[kind].get(text.lower(), text.replace("_", " ") if kind == "booking" else text))
     if isinstance(value, bool):
         return t("ja") if value else t("nein")
     if value is None:

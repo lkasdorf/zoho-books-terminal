@@ -10,7 +10,7 @@ from zohoterm.modules import MODULES, Column
 from zohoterm.reports import REPORTS, periods, run
 from zohoterm.session import Query, load_page
 from zohoterm.tables import Table, from_records
-from zohoterm.values import show_amount
+from zohoterm.values import show, show_amount
 
 START, END = date(2026, 1, 1), date(2026, 5, 31)
 VENDOR, CUSTOMER = ("K013", "Hafenblick Immobilien"), ("K002", "Kilima Handels Ltd")
@@ -185,6 +185,13 @@ def test_another_period_is_refused(muster, monkeypatch):
 def test_an_unnamed_period_is_announced(muster, monkeypatch):
     monkeypatch.setattr(muster.client, "get", lambda path, params: {"code": 0, "cash_flow": []})
     assert any("nennt den Zeitraum" in n for n in run(muster.client, "cashflow", START, END).notes)
+
+
+def test_the_account_sheet_names_its_bookings_in_words(muster):
+    table = run(muster.client, "account", START, END, "A2070", "2070_Abschreibung")
+    assert "Journal" in {show(row[1], table.columns[1].kind) for row in table.rows}
+    assert show("fixed_asset_depreciation", table.columns[1].kind) == "Abschreibung"
+    assert show("fixed_asset_something", "booking") == "fixed asset something"  # a kind Zoho has not shown us yet
 
 
 def test_account_sheet(muster):

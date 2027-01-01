@@ -138,7 +138,7 @@ PROFILE_ACTIONS = (
 # for master data that is no longer needed but stands on old documents
 PUT_BY = (StatusAction("active", "Aktivieren", "active", {"status": "active"}, ("inactive",)),
           StatusAction("inactive", "Stilllegen", "inactive", {"status": "inactive"}, ("active",)))
-CANCELLED = ("cancelled", "cancel", "canceled")  # which one an asset says is not documented
+CANCELLED = ("cancelled", "cancel", "canceled")  # an asset says the first, which is not documented
 IN_USE = ("active", "fully_depreciated")  # an asset that can still be sold or written off
 OPENED = ("open", "issued")  # what an order says that has gone to the vendor, the second with the inventory of Zoho
 DOCUMENTS = Section("documents", "Belege", (_c("file_name", "Datei", 60), _c("file_size_formatted", "Größe", 10)))

@@ -159,6 +159,7 @@ PDF = b"%PDF-1.4\n% Demo\n%%EOF\n"
 NUMBERS = {
     "vendor_payment": "payment_id",
     "customer_payment": "payment_id",
+    **dict.fromkeys(("fixed_asset_depreciation", "fixed_asset_sale", "fixed_asset_write_off"), "fixed_asset_id"),
     **dict.fromkeys(
         (
             "transfer_fund",
@@ -2960,7 +2961,8 @@ class Books:
         for asset in self.table("books", "fixedassets").values():
             for row in asset["history"]:
                 if row["parts"]:
-                    post(asset, row["valuation_date"], "fixed_asset", asset["asset_number"], "", list(row["parts"]))
+                    kind = f"fixed_asset_{row['type']}"
+                    post(asset, row["valuation_date"], kind, asset["asset_number"], "", list(row["parts"]))
         for report in self.table("expense", "expensereports").values():
             for r in report.get("reimbursements") or []:
                 if account := r.get("account_id"):
