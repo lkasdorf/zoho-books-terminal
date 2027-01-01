@@ -1964,7 +1964,18 @@ async def test_help_and_connection_check(ui):
     assert isinstance(ui.screen, TextView)
     await ui.keys("f12")
     await ui.go("8.4")
-    assert "Verbindung steht" in ui.message()
+    assert "Verbindung steht: Muster" in ui.message()
+
+
+async def test_connection_check_names_the_open_company(ui, zoho, muster):
+    """One login can belong to several companies, and Zoho then names them all."""
+    other = {"organization_id": "4711", "name": "Andere Firma"}
+    zoho.organizations = [other, {"organization_id": muster.company.org_id, "name": "Muster in Zoho"}]
+    await ui.go("8.4")
+    assert "Verbindung steht: Muster in Zoho" in ui.message()
+    zoho.organizations = [other]
+    await ui.go("8.4")
+    assert "kennt die Organisation" in ui.message() and "Andere Firma" not in ui.message()
 
 
 def test_every_module_is_reachable():

@@ -1328,6 +1328,7 @@ ENGLISH: dict[str, str] = {
     "Verbindung steht: {}. Token noch {} Minuten gültig, {} Token-Anfragen in zehn Minuten, noch {} Abrufe heute. "
     "Protokoll: {}": "Connected: {}. Token valid for {} more minutes, {} token requests in ten minutes, {} calls left "
     "today. Log: {}",
+    "Dieser Zugang kennt die Organisation {} ({}) nicht": "This login does not belong to the organization {} ({})",
     "Die Sprache gilt nur für diesen Lauf, sie ließ sich nicht speichern: {}": "The language is only for this run, it "
     "could not be saved: {}",
     "Eine Erfassung ist offen. Mit F12 verlassen, dann F3": "A form is open. Leave it with F12, then F3",

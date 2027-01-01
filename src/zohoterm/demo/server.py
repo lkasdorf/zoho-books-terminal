@@ -3158,6 +3158,7 @@ class FakeZoho:
         self.tokens: dict[str, str] = {}  # access token to company
         self.token_requests = 0
         self.token_answer: tuple[int, dict] | None = None
+        self.organizations: list[dict] | None = None  # what every login belongs to, instead of its one company
         self.remaining = 4500
         self.stopped = False
         self.books = {c.org_id: Books(key, self.today) for key, c in COMPANIES.items()}
@@ -3323,7 +3324,8 @@ class _Handler(BaseHTTPRequestHandler):
         books = zoho.books[org]
         ok = {"code": 0, "message": "success"}
         if path == "organizations":
-            return 200, {**ok, "organizations": [{"organization_id": org, "name": COMPANIES[company].name}]}, ""
+            own = [{"organization_id": org, "name": COMPANIES[company].name}]
+            return 200, {**ok, "organizations": own if zoho.organizations is None else zoho.organizations}, ""
         if path.startswith("reports/"):
             return 200, {**ok, **books.report(path.split("/")[1], params)}, ""
         if path == "bankaccounts":
