@@ -260,6 +260,16 @@ ASSET_ROW = (
     "status",
     "created_time",
 )
+TYPE_ROW = (
+    "fixed_asset_type_id",
+    "fixed_asset_type_name",
+    "depreciation_method",
+    "expense_account_id",
+    "expense_account_name",
+    "depreciation_account_id",
+    "depreciation_account_name",
+    "created_time",
+)
 ASSET_HIDDEN = ("history", "booked", "last_modified_time")
 CUSTOM = {"CF1": "Control Number"}  # custom fields of an expense in Zoho Expense
 HOURS = "projects/timeentries"  # the only records below another list, and not a list of the menu
@@ -2187,6 +2197,9 @@ class Books:
     def _asset_type(self, body: dict, old: dict | None) -> dict:
         self._must(body, "fixed_asset_type_name")
         self._only("fixedassettypes", "fixed_asset_type_name", body["fixed_asset_type_name"], old)
+        for key in ("depreciation_frequency", "total_life", "computation_type"):
+            if old and key in old:
+                body.setdefault(key, old[key])  # the real one keeps what it is not told
         self._how(body)
         return body
 
@@ -3356,6 +3369,10 @@ class _Handler(BaseHTTPRequestHandler):
             return 200, {**ok, "fields": rows}, ""
         if product == "expense" and path == "users" and self.command == "GET":
             return 200, {**ok, **self._page(list(books.table(product, path).values()), "users", params)}, ""
+        if path == "fixedassettypes/editpage" and self.command == "GET":  # not documented, the web page uses it
+            record = books.record(product, "fixedassettypes", params.get("fixed_asset_type_id", ""))
+            named = self._detail(books, MODULES["assettypes"], record)
+            return 200, {**ok, "fixed_asset_type": {"total_life_basis": "months", **named}}, ""
         if path == "bills/editpage/frompurchaseorders" and self.command == "GET":
             return 200, {**ok, **books.bill_proposal(params.get("purchaseorder_ids", ""))}, ""
         module, rest = self._module(product, path)
@@ -3903,7 +3920,7 @@ class _Handler(BaseHTTPRequestHandler):
         if module.path == "fixedassets":
             slim = [{k: v for k, v in row.items() if k in ASSET_ROW} for row in slim]
         if module.path == "fixedassettypes":
-            slim = [self._detail(books, module, row) for row in slim]
+            slim = [{k: v for k, v in row.items() if k in TYPE_ROW} for row in slim]
         if module.key == "ze_expenses":  # the text of the only line stands in the list as well
             slim = [{**row, "description": _only_text(r)} for row, r in zip(slim, rows, strict=True)]
         if module.key in ("bills", "expenses", "invoices", "purchaseorders", "salesorders"):

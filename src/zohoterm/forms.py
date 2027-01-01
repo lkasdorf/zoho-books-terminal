@@ -22,6 +22,7 @@ from .masters import (
     Choice,
     Masters,
     advance_label,
+    asset_type,
     expense_label,
     own_name,
     report_label,
@@ -66,6 +67,7 @@ from .values import (
     unpaid,
 )
 from .writes import (
+    LABELS,
     Plan,
     Receipt,
     Search,
@@ -1090,7 +1092,17 @@ def form_for(module: Module, record: dict, copy: bool = False) -> FormSpec:
         raise InputError(
             t("Die Anlage ist {}. Zoho ändert nur Entwürfe, dafür müsste sie erst mit F9 storniert werden", status)
         )
+    if module.key in ("fixedassets", "assettypes"):
+        if (method := record.get("depreciation_method")) and method not in METHOD:  # without any, for one
+            raise InputError(t("Die Abschreibung '{}' ist hier unbekannt, bitte in Zoho selbst bearbeiten", method))
+        if in_days(record):
+            raise InputError(t("Die Nutzungsdauer zählt hier in Tagen, bitte in Zoho selbst bearbeiten"))
     return form
+
+
+def in_days(record: dict) -> bool:
+    """Whether an asset or a type of assets counts its life in days. The forms and the documentation know months."""
+    return bool(to_decimal(record.get("total_life"))) and (record.get("total_life_basis") or "months") != "months"
 
 
 def single(tax: dict) -> None:
@@ -1406,19 +1418,17 @@ def _paid(form: FormSpec, payment: dict, values: dict, masters: Masters) -> tupl
 
 
 def _depreciation(record: dict, masters: Masters) -> dict:
-    """How an asset or a type of assets is written down."""
-    by_rate, life = record.get("depreciation_method") == BY_RATE, to_decimal(record.get("total_life"))
+    """How an asset or a type of assets is written down, as far as the forms can say it."""
+    method, life = record.get("depreciation_method"), to_decimal(record.get("total_life"))
     accounts = {
         name: masters.by_id(kind, record.get(f"{name}_id"), record.get(f"{name}_name") or "")
         for name, kind in (("expense_account", "cost_accounts"), ("depreciation_account", "asset_accounts"))
     }
     return {
-        **{
-            key: record.get(key) or None
-            for key in ("depreciation_method", "depreciation_frequency", "computation_type")
-        },
-        "depreciation_percentage": to_decimal(record.get("depreciation_percentage")) if by_rate else None,
-        "total_life": life or None,
+        "depreciation_method": method if method in METHOD else None,
+        **{key: record.get(key) or None for key in ("depreciation_frequency", "computation_type")},
+        "depreciation_percentage": to_decimal(record.get("depreciation_percentage")) if method == BY_RATE else None,
+        "total_life": None if in_days(record) else life or None,
         **accounts,
     }
 
@@ -4776,6 +4786,8 @@ def _asset(form: FormSpec, values: dict, lines: list[dict], masters: Masters, ol
         **{key: _told(text) for key, text in texts.items()},
         **_told_numbers({**how, "dep_start_value": _num(start), "salvage_value": _num(rest)}),
     }
+    if life:
+        expect["total_life_basis"] = _told("months")  # the type may count in days, which cannot be said here
     if body["custom_fields"]:
         expect["custom_fields"] = _still_there(body["custom_fields"])
     extra = [(t("Währung"), masters.base_currency().label)]
@@ -4819,12 +4831,15 @@ def _asset_type(form: FormSpec, values: dict, lines: list[dict], masters: Master
         lambda row: same_text(row.get("fixed_asset_type_name"), name),
         lambda row: str(row.get("fixed_asset_type_name")),
     )
+    notes = [t("Anlagen, die es schon gibt, behalten ihre eigenen Angaben.")] if old else []
+    if old and "total_life" not in old:
+        notes.append(t("Turnus, Nutzungsdauer und Berechnung nennt Zoho hier nicht. Was leer ist, bleibt, wie es ist."))
     return _Draft(
         {"fixed_asset_type_name": name, **how},
         expect,
         [],
         search,
-        (t("Anlagen, die es schon gibt, behalten ihre eigenen Angaben."),) if old else (),
+        tuple(notes),
         trace=_in_list(module, old, lambda row: same_text(row.get("fixed_asset_type_name"), name), expect),
     )
 
@@ -4848,7 +4863,8 @@ def _in_list(
         if not old:  # one of the same name may be there already, the preview has said so
             before.update(str(row.get(module.id_field)) for row in there)
             return ""
-        if any(mine(row) and all(row.get(key) == old[key] for key in old) for row in there):
+        now = next((asset_type(client, row) for row in there if mine(row)), {})
+        if now and all(now.get(key) == old[key] for key in old):
             return ""
         return t("Der Datensatz wurde in Zoho inzwischen geändert. Bitte neu laden.")
 
@@ -4862,9 +4878,12 @@ def _in_list(
             )
         if not found:
             return Traced(False, t("in Zoho nicht gefunden, bitte dort nachsehen, bevor neu gebucht wird"))
-        problems = differences(expect, found[0])
+        record = asset_type(client, found[0])
+        problems = differences(expect, record)
         text = ", ".join(problems) or t("zurückgelesen, stimmt überein")
-        return Traced(not problems, text, str(found[0].get(module.id_field) or ""))
+        if unnamed := [t(LABELS[key]) for key in expect if key not in record]:
+            text += ". " + t("Von Zoho nicht genannt und deshalb nicht geprüft: {}", ", ".join(unnamed))
+        return Traced(not problems, text, str(record.get(module.id_field) or ""))
 
     return Trace(ready, look)
 

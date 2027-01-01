@@ -343,7 +343,7 @@ Sind Stunden auf ein Projekt gebucht, bleibt sein Kunde, und es lässt sich nur 
 
 Die Ansicht einer Anlage zeigt ihren Verlauf und die künftige Abschreibung nach Jahren. Eine einzelne Abschreibung von Hand buchen, die Nummer einer Anlage wählen oder eine Anlage ohne Abschreibung erfassen: Dafür bietet Zoho von außen keinen Weg. Das geht nur in Zoho selbst, ebenso das Anlagenverzeichnis. Anlagen gibt es in Zoho ab dem Tarif Premium, und eine neue Firma muss sie erst in den Einstellungen von Zoho unter „General“ einschalten.
 
-**Anlagenarten (4.6):** womit neue Anlagen beginnen, also Methode, Dauer und Konten. F6 erfasst eine, der Code `2` ändert sie, der Code `4` löscht sie. Anlagen, die es schon gibt, behalten ihre eigenen Angaben.
+**Anlagenarten (4.6):** womit neue Anlagen beginnen, also Methode, Dauer und Konten. F6 erfasst eine, der Code `2` ändert sie, der Code `4` löscht sie. Anlagen, die es schon gibt, behalten ihre eigenen Angaben. Turnus, Dauer und Berechnung nennt Zoho nur beim einzelnen Datensatz, Enter zeigt sie. Arten ohne Abschreibung oder mit einer Dauer in Tagen bitte in Zoho selbst bearbeiten.
 
 **Zeiterfassung (5.4):** eine Woche von Montag bis Sonntag als Tabelle, wie die Wochenansicht in Zoho Books. Jedes Projekt mit seiner Aufgabe hat eine Zeile, jeder Tag eine Spalte, dazu kommen die Summen.
 

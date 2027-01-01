@@ -1937,7 +1937,20 @@ ENGLISH: dict[str, str] = {
     "Abschreibung ab": "Depreciation from",
     "Satz in Prozent": "Rate in percent",
     "Nutzungsdauer": "Useful life",
-    "Nutzungsdauer in Monaten": "Useful life in months",
+    "Gezählt in": "Counted in",
+    "Nutzungsdauer gezählt in": "Useful life counted in",
+    "Monaten": "months",
+    "Tagen": "days",
+    "Die Abschreibung '{}' ist hier unbekannt, bitte in Zoho selbst bearbeiten": (
+        "The depreciation method '{}' is unknown here, please edit it in Zoho itself"
+    ),
+    "Die Nutzungsdauer zählt hier in Tagen, bitte in Zoho selbst bearbeiten": (
+        "The useful life counts in days here, please edit it in Zoho itself"
+    ),
+    "Turnus, Nutzungsdauer und Berechnung nennt Zoho hier nicht. Was leer ist, bleibt, wie es ist.": (
+        "Zoho does not name frequency, useful life and calculation here. What is empty stays as it is."
+    ),
+    "Von Zoho nicht genannt und deshalb nicht geprüft: {}": "Not named by Zoho and therefore not checked: {}",
     "Berechnung": "Calculation",
     "Zuletzt abgeschrieben": "Last depreciation",
     "Seriennummer": "Serial number",

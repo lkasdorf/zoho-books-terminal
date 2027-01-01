@@ -352,6 +352,7 @@ METHOD = {
     "150_declining_method": "degressiv, 150 %",
 }
 PACE = {"monthly": "monatlich", "yearly": "jährlich"}
+SPAN = {"months": "Monaten", "days": "Tagen"}
 SHARE = {"prorata_basis": "zeitanteilig", "no_prorata": "nicht zeitanteilig"}
 COURSE = {
     "acquisition": "Anschaffung",
@@ -362,9 +363,10 @@ COURSE = {
 WORDS = {
     "account": ACCOUNT_TYPE,
     "booking": BOOKING,
-    "method": METHOD,
+    "method": {**METHOD, "non_depreciable": "keine"},
     "pace": PACE,
     "share": SHARE,
+    "span": SPAN,
     "course": COURSE,
     "cycle": CYCLE,
     "billing": BILLING,

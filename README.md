@@ -343,7 +343,7 @@ Once hours are recorded on a project, its customer stays and it can only be made
 
 The view of an asset shows its history and the future depreciation by year. Zoho offers no way to book a single depreciation by hand from outside, to choose the number of an asset or to enter one that is not depreciated. This is left to Zoho itself, and so is its register of fixed assets. Zoho has fixed assets from the Premium plan on, and a new company has to switch them on first in the settings of Zoho, under “General”.
 
-**Asset types (4.6):** what new assets start with, that is method, period and accounts. F6 enters one, code `2` changes it, code `4` deletes it. Assets that exist already keep their own settings.
+**Asset types (4.6):** what new assets start with, that is method, period and accounts. F6 enters one, code `2` changes it, code `4` deletes it. Assets that exist already keep their own settings. Zoho names frequency, period and calculation only for the single type, Enter shows them. Please edit types without depreciation or with a period in days in Zoho itself.
 
 **Timesheet (5.4):** one week from Monday to Sunday as a grid, like the weekly log of Zoho Books. Each project and task has a row, each day a column, with totals for both.
 

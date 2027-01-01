@@ -460,6 +460,27 @@ def types(session):
     return list(session.client.pages(TYPES.path, TYPES.list_key))
 
 
+def one_type(session, name="Büroausstattung"):
+    """As the program opens it: the row of the list and what Zoho tells its web page."""
+    return load_record(session, TYPES, next(r for r in types(session) if r["fixed_asset_type_name"] == name))
+
+
+def kept_type(zoho, number):
+    return zoho.of("muster").table("books", "fixedassettypes")[number]
+
+
+def without_details(monkeypatch, writer):
+    """Zoho refuses the request of its web page, which is not documented."""
+    get = writer.client.get
+
+    def refusing(path, *more, **named):
+        if path.startswith("fixedassettypes/"):
+            raise ApiError("Invalid URL Passed", 404, 5)
+        return get(path, *more, **named)
+
+    monkeypatch.setattr(writer.client, "get", refusing)
+
+
 def test_a_type_is_entered_changed_and_deleted(writer, zoho):
     made = plan(writer, "assettype", {"fixed_asset_type_name": "Werkzeug", "depreciation_method": "linear"})
     assert made.request.body == {"fixed_asset_type_name": "Werkzeug", "depreciation_method": "straight_line"}
@@ -479,10 +500,10 @@ def test_a_type_is_entered_changed_and_deleted(writer, zoho):
 
 
 def test_a_type_somebody_else_has_changed(writer, zoho):
-    old = types(writer)[0]
-    made = changed(writer, TYPES, old, total_life="24")
+    old = one_type(writer)
+    made = changed(writer, TYPES, old, depreciation_frequency="jährlich")
     review = writer.gate.review(made)
-    zoho.of("muster").table("books", "fixedassettypes")[old["fixed_asset_type_id"]]["total_life"] = 12
+    kept_type(zoho, old["fixed_asset_type_id"])["total_life"] = 12
     with pytest.raises(GateError, match="inzwischen geändert"):
         writer.gate.execute(made, review, review.word)
     assert not zoho.writes()
@@ -502,6 +523,59 @@ def test_a_type_that_zoho_keeps_otherwise_is_noticed(writer, zoho, monkeypatch):
     made = plan(writer, "assettype", {"fixed_asset_type_name": "Werkzeug", "total_life": "36"})
     outcome = book(writer, made)
     assert outcome.status == BOOKED and "Nutzungsdauer" in str(outcome.differences)
+
+
+def test_the_form_of_a_type_shows_what_the_list_leaves_out(writer):
+    assert not {"total_life", "depreciation_frequency", "computation_type"} & set(types(writer)[0])
+    values, _ = load(FORMS["assettype"], one_type(writer, "Fahrzeuge"), writer.masters)
+    assert (values["total_life"], values["depreciation_frequency"], values["computation_type"]) == (
+        72,
+        "monthly",
+        "prorata_basis",
+    )
+    made = changed(writer, TYPES, one_type(writer, "Fahrzeuge"), total_life="60")
+    assert dict(made.preview)["Nutzungsdauer bisher"] == "72"
+    outcome = book(writer, made)
+    assert outcome.check == "zurückgelesen, stimmt überein" and outcome.record_id == "AT1"
+
+
+def test_what_zoho_does_not_name_of_a_type_is_not_called_checked(writer, zoho, monkeypatch):
+    without_details(monkeypatch, writer)
+    made = plan(writer, "assettype", {"fixed_asset_type_name": "Werkzeug", "total_life": "36"})
+    outcome = book(writer, made)
+    assert outcome.status == BOOKED and not outcome.differences
+    assert outcome.check.endswith("nicht geprüft: Nutzungsdauer")
+    made = changed(writer, TYPES, one_type(writer, "Werkzeug"), depreciation_method="linear")
+    assert "total_life" not in made.request.body and "bleibt, wie es ist" in " ".join(made.notes)
+    assert book(writer, made).status == BOOKED and kept_type(zoho, outcome.record_id)["total_life"] == 36
+
+
+def test_a_zoho_that_does_not_answer_is_no_type_without_details(writer, monkeypatch):
+    row = types(writer)[0]
+
+    def busy(path, *more, **named):
+        raise ApiError("too many requests", 429)
+
+    monkeypatch.setattr(writer.client, "get", busy)
+    with pytest.raises(ApiError):
+        load_record(writer, TYPES, row)
+
+
+def test_a_life_in_days_is_not_taken_for_months(writer, zoho, monkeypatch):
+    kept_type(zoho, "AT1").update(total_life=730, total_life_basis="days")
+    with pytest.raises(InputError, match="in Tagen"):
+        form_for(TYPES, one_type(writer, "Fahrzeuge"))
+    with pytest.raises(InputError, match="Nutzungsdauer fehlt"):
+        plan(writer, "fixedasset", LIFT)  # the type fills in all but this
+    made = plan(writer, "fixedasset", {**LIFT, "total_life": "24"})
+    monkeypatch.setattr(zoho.of("muster"), "_worth", lambda asset, steps: asset.update(total_life_basis="days"))
+    assert "gezählt in" in str(book(writer, made).differences)
+
+
+def test_a_type_without_depreciation_belongs_to_zoho(writer, zoho):
+    kept_type(zoho, "AT1")["depreciation_method"] = "non_depreciable"
+    with pytest.raises(InputError, match="'non_depreciable' ist hier unbekannt"):
+        form_for(TYPES, one_type(writer, "Fahrzeuge"))
 
 
 # --- on the screen ---
@@ -576,6 +650,10 @@ async def test_types_of_assets(writing, zoho):  # noqa: F811
     ui = writing  # noqa: F811
     await ui.go("4.6")
     assert len(ui.rows()) == 2, ui.message()
+    at(ui, "Büroausstattung")
+    await ui.keys("enter")
+    assert isinstance(ui.screen, RecordScreen) and "monatlich" in ui.shown("#head"), ui.message()
+    await ui.keys("escape")
     at(ui, "Büroausstattung")
     await ui.keys("f9")
     await choose(ui, "Ändern")

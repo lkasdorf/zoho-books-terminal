@@ -10,7 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import date
 
-from .api import ApiError, ZohoClient
+from .api import ApiError, QuotaReached, ZohoClient
 from .i18n import t
 from .values import InputError, show, show_amount, show_date, show_percent, to_decimal, unpaid
 
@@ -151,6 +151,23 @@ def day_of(row: dict) -> str:
 def in_force(rows: list[dict], day: date) -> dict | None:
     """The rate that counts on this day."""
     return next((row for row in rows if day_of(row) <= day.isoformat()), None)
+
+
+def asset_type(client: ZohoClient, row: dict) -> dict:
+    """A type of assets with all it says. The list of Zoho names neither how long nor how often it writes down.
+
+    The request is the one of the web page and not documented. If Zoho refuses it, the row is all there is.
+    """
+    if "total_life" in row:
+        return row
+    try:
+        body = client.get("fixedassettypes/editpage", {"fixed_asset_type_id": str(row["fixed_asset_type_id"])})
+    except ApiError as exc:
+        if isinstance(exc, QuotaReached) or exc.status in (0, 429) or exc.status >= 500:
+            raise
+        return row
+    found = body.get("fixed_asset_type")
+    return {**row, **found} if isinstance(found, dict) else row
 
 
 class TodaysRates:
@@ -301,7 +318,7 @@ class Masters:
         return sorted(rows, key=lambda c: RESULT_TYPES.index(c.data["account_type"]))
 
     def _load_asset_types(self) -> list[Choice]:
-        rows = self._rows("fixedassettypes", "fixed_asset_types")
+        rows = [asset_type(self.client, row) for row in self._rows("fixedassettypes", "fixed_asset_types")]
         found = [Choice(str(r["fixed_asset_type_id"]), str(r.get("fixed_asset_type_name") or ""), r) for r in rows]
         return sorted(found, key=lambda c: fold(c.label))
 

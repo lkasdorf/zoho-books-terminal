@@ -15,7 +15,7 @@ from .config import LOCKED, WRITE, Company, ConfigError, Settings
 from .forms import MOVES, target_of
 from .i18n import t
 from .journal import BookingLog
-from .masters import Masters, TodaysRates
+from .masters import Masters, TodaysRates, asset_type
 from .modules import Module, parts_of
 from .secrets import read_credentials
 from .token import TokenSource
@@ -324,7 +324,7 @@ def _fits(module: Module, query: Query, row: dict) -> bool:
 
 def load_record(session: Session, module: Module, row: dict) -> dict:
     if not module.detail:
-        return row
+        return asset_type(session.client, row) if module.key == "assettypes" else row
     try:
         body = session.client.get(module.record_path().format(id=row[module.id_field]), product=module.product)
     except ApiError as exc:
