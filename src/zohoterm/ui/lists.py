@@ -13,6 +13,7 @@ from textual.containers import VerticalScroll
 from textual.widgets import DataTable, Static
 
 from ..api import ApiError
+from ..assets import with_course
 from ..bank import exclude_plan, is_excluded, is_open, move_batch, release_batch, release_plan, restore_plan
 from ..cashflow import spans
 from ..expense_reports import (
@@ -36,12 +37,14 @@ from ..forms import (
     FormSpec,
     credit_for,
     delete_plan,
+    disposable,
     for_month,
     form_for,
     from_estimate,
     from_order,
     load,
     order_to_bill,
+    own_fields,
     payment_for,
     people_of,
     refund_record,
@@ -57,7 +60,7 @@ from ..forms import (
 from ..i18n import language, t
 from ..mail import CREDIT_MAIL, MAIL, REMINDER, fetch_draft, no_reminder
 from ..masters import OPEN_REPORTS, Choice, expense_label, report_label
-from ..modules import GLOBAL_SEARCH, LISTS, MODULES, Column, Module, label_of, module_of, parts_of
+from ..modules import GLOBAL_SEARCH, IN_USE, LISTS, MODULES, Column, Module, label_of, module_of, parts_of
 from ..months import Month, spoken
 from ..rates import with_rates
 from ..session import Listing, Query, load_next, load_page, load_record, load_rest
@@ -78,6 +81,7 @@ from ..values import (
     unpaid,
 )
 from ..writes import Batch, Outcome, Plan
+from .assets import sell, write_off
 from .base import BaseScreen, TAccounts, append_rows, count, fill_table, key
 from .booking import (
     AddExpensesScreen,
@@ -118,7 +122,7 @@ CODES = {
     "V": "Verrechnen",
     "Z": "Zuordnen",
 }
-STEPS = {  # with what belongs to a project or to a currency
+STEPS = {  # of a project, a currency or an asset
     "task": add_task,
     "task2": change_task,
     "task4": delete_task,
@@ -126,6 +130,8 @@ STEPS = {  # with what belongs to a project or to a currency
     "rate": add_rate,
     "rate2": change_rate,
     "rate4": delete_rate,
+    "sell": sell,
+    "writeoff": write_off,
 }
 NEW_BELOW = {"projects": "Neue Aufgabe", "currencies": "Neuer Kurs"}  # what F6 adds to a record
 ACCOUNTS = {"vendors": "vendoraccount", "customers": "customeraccount"}
@@ -666,10 +672,14 @@ class RecordActions:
             after(None)
             return
 
+        def fetch() -> tuple[dict, list[dict]]:
+            whole = own_fields(form, session.masters) if form.key == "fixedasset" else form
+            return load(whole, record, session.masters, copy)
+
         def open_form(loaded: tuple[dict, list[dict]]) -> None:
             self.app.push_screen(form_screen(form.key, *loaded, old=None if copy else record), after)
 
-        self.job(lambda: load(form, record, session.masters, copy), open_form, t("Auswahllisten werden geladen ..."))
+        self.job(fetch, open_form, t("Auswahllisten werden geladen ..."))
 
     def status_code(self, name: str, row: dict, after: Callable) -> None:
         module = module_of(self.module, row)
@@ -748,6 +758,8 @@ class RecordActions:
             if row.get("tasks", True):
                 out += [("task2", t("Aufgabe ändern")), ("task4", t("Aufgabe löschen"))]
             out.append(("people", t("Mitarbeiter und Sätze")))
+        if module.key == "fixedassets" and row.get("status") in IN_USE:
+            out += [("sell", t("Verkaufen")), ("writeoff", t("Ausbuchen"))]
         if module.key == "currencies" and not row.get("is_base_currency"):
             out += [("rate", t("Neuer Kurs")), ("rate2", t("Kurs ändern")), ("rate4", t("Kurs löschen"))]
         out += [(a.key, a.title) for a in module.actions if a.fits(row)]
@@ -779,7 +791,10 @@ class RecordActions:
             out.append(("9", t("Zahlungserinnerung senden")))
         # among the bookings of the bank only what has a form here belongs to this list
         partly = module.key in ("banktransactions", "ze_reports", "taxes")
-        if module.deletable and (not partly or self.has_form(module, row)):
+        can_go = not partly or self.has_form(module, row)
+        if module.key == "fixedassets" and row:
+            can_go = disposable(row)
+        if module.deletable and can_go:
             out.append(("4", t("Löschen")))
         return out
 
@@ -1421,6 +1436,8 @@ class RecordScreen(RecordActions, BaseScreen):
                     return {**record, "users": people_of(record, session.masters)}, ""
                 except ApiError as exc:
                     return record, t("Die Mitarbeiter ließen sich nicht laden: {}", exc)
+            if module.key == "fixedassets":
+                return with_course(record, session.client)
             if module.key == "currencies":
                 try:
                     return with_rates(session.client, record), ""

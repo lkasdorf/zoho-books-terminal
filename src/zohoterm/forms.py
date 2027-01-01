@@ -26,7 +26,7 @@ from .masters import (
     report_label,
     tax_active,
 )
-from .modules import MODULES, OPENED, SOURCES, Module, StatusAction
+from .modules import CANCELLED, IN_USE, MODULES, OPENED, SOURCES, Module, StatusAction
 from .months import Month, move, strays
 from .taccounts import of_lines
 from .values import (
@@ -35,7 +35,10 @@ from .values import (
     BUDGET,
     CYCLE,
     ITEM_USE,
+    METHOD,
+    PACE,
     PRODUCT,
+    SHARE,
     TAX,
     InputError,
     clean_path,
@@ -282,6 +285,44 @@ TAX_MOVES = FormField(
     choices=(("no", "nichts"), ("yes", "Entwürfe und Wiederkehrendes")),
     hint="was den geänderten Steuersatz mit übernimmt",
 )
+# how an asset is written down; its type brings all of this along
+BY_RATE, BY_LIFE = "declining_method", "straight_line"
+DEPRECIATION = (
+    FormField("depreciation_method", "Abschreibung", "choice", True, choices=tuple(METHOD.items())),
+    FormField("depreciation_percentage", "Satz in Prozent", "number", True, only=("depreciation_method", BY_RATE)),
+    FormField("depreciation_frequency", "Turnus", "choice", True, choices=tuple(PACE.items())),
+    FormField("total_life", "Nutzungsdauer", "count", hint="Monate, 60 = 5 Jahre"),
+    FormField(
+        "computation_type", "Berechnung", "choice", choices=tuple(SHARE.items()), hint="erster und letzter Zeitraum"
+    ),
+    FormField("expense_account", "Aufwand auf", "lookup", True, "cost_accounts"),
+    FormField("depreciation_account", "Wertberichtigung", "lookup", True, "asset_accounts"),
+)
+ASSET = (
+    FormField("asset_name", "Name", required=True),
+    FormField("type", "Anlagenart", "lookup", True, "asset_types", hint="füllt die Abschreibung aus, F4 Auswahl"),
+    FormField("asset_account", "Anlagekonto", "lookup", True, "asset_accounts", hint="Konto, auf dem der Kauf steht"),
+    FormField("asset_purchase_date", "Gekauft am", "date", True),
+    FormField("asset_cost", "Anschaffungskosten", "amount", True, hint="in der Basiswährung"),
+    *DEPRECIATION[:5],
+    FormField("depreciation_start_date", "Abschreibung ab", "date", True),
+    FormField("dep_start_value", "Startwert", "amount", hint="leer: die Anschaffungskosten"),
+    FormField("salvage_value", "Restwert", "amount", hint="bleibt am Ende stehen"),
+    *DEPRECIATION[5:],
+    FormField("serial_no", "Seriennummer"),
+    FormField("warranty_expiry_date", "Garantie bis", "date"),
+    FormField("description", "Beschreibung"),
+    FormField("notes", "Notiz"),
+)
+# of a type they are only what its assets start with, so none of them is a must
+ASSET_TYPE = (
+    FormField("fixed_asset_type_name", "Name", required=True),
+    *(
+        FormField(f.key, vars(f)["label"], f.kind, False, f.lookup, vars(f)["choices"], "", vars(f)["hint"], f.only)
+        for f in DEPRECIATION
+    ),
+)
+OF_TYPE = tuple(f.key for f in DEPRECIATION)
 
 FORMS: dict[str, FormSpec] = {
     f.key: f
@@ -664,6 +705,8 @@ FORMS: dict[str, FormSpec] = {
         FormSpec("project_head", "Projekt", "projects", PROJECT),
         FormSpec("tax", "Steuersatz", "taxes", TAX_RATE),
         FormSpec("tax_change", "Steuersatz", "taxes", (*TAX_RATE, TAX_MOVES)),
+        FormSpec("fixedasset", "Anlage", "fixedassets", ASSET),
+        FormSpec("assettype", "Anlagenart", "assettypes", ASSET_TYPE),
     )
 }
 
@@ -872,8 +915,14 @@ def follow_up(form: FormSpec, key: str, values: dict, masters: Masters) -> dict:
     if form.key in ("bill", "invoice") and key in ("vendor", "customer", "date") and not values.get("due_date"):
         if due := _due_by_terms(values):
             out["due_date"] = due
+    if form.key == "fixedasset" and key == "asset_purchase_date" and chosen:
+        if not values.get("depreciation_start_date"):
+            out["depreciation_start_date"] = chosen
     if not isinstance(chosen, Choice):
         return out
+    if form.key == "fixedasset" and key == "type":
+        usual = _depreciation(chosen.data, masters)
+        out |= {name: value for name, value in usual.items() if value and values.get(name) in (None, "")}
     if key in ("vendor", "customer") and TERMS in form.fields and values.get("payment_terms") is None:
         terms = to_decimal(chosen.data.get("payment_terms"))
         if terms is not None and terms >= 0:  # Zoho has negative numbers for "end of the month" and the like
@@ -949,6 +998,13 @@ def form_for(module: Module, record: dict, copy: bool = False) -> FormSpec:
     if module.key == "taxes":
         single(record)
         return form if copy else FORMS["tax_change"]
+    if module.key == "fixedassets" and not copy and record.get("status") != "draft":
+        status = show(record.get("status"), "status")
+        if record.get("status") in CANCELLED:
+            raise InputError(t("Die Anlage ist {}. Ändern geht erst, wenn sie mit F9 wieder ein Entwurf ist", status))
+        raise InputError(
+            t("Die Anlage ist {}. Zoho ändert nur Entwürfe, dafür müsste sie erst mit F9 storniert werden", status)
+        )
     return form
 
 
@@ -1036,6 +1092,8 @@ def load(form: FormSpec, record: dict, masters: Masters, copy: bool = False) -> 
             values[spec.key] = to_decimal(record[spec.key])
         if spec.kind in ("days", "count") and (number := to_decimal(record.get(spec.key))) is not None and number >= 0:
             values[spec.key] = number  # of payment terms: Zoho uses negative ones for "end of the month" and the like
+        if spec.key.startswith(OWN):
+            values[spec.key] = _own_value(record, spec.key.removeprefix(OWN))
     lines: list[dict] = []
     rows = record.get("line_items") or []
     if form.key in ("customer", "vendor"):
@@ -1069,6 +1127,16 @@ def load(form: FormSpec, record: dict, masters: Masters, copy: bool = False) -> 
     elif form.module == "taxes":
         percent = to_decimal(record.get("tax_percentage"))
         values.update(tax_percentage=percent, tax_type=record.get("tax_type") or "tax", moves="no")
+    elif form.key in ("fixedasset", "assettype"):
+        if _same_amount(record, "dep_start_value", to_decimal(record.get("asset_cost")) or ZERO):
+            values.pop("dep_start_value", None)  # left empty it follows the cost
+        values.update(
+            _depreciation(record, masters),
+            type=look("asset_types", record.get("fixed_asset_type_id"), record.get("fixed_asset_type_name") or ""),
+            asset_account=look(
+                "asset_accounts", record.get("asset_account_id"), record.get("asset_account_name") or ""
+            ),
+        )
     elif form.key == "item":
         values.update(
             product_type=record.get("product_type"),
@@ -1176,12 +1244,16 @@ def load(form: FormSpec, record: dict, masters: Masters, copy: bool = False) -> 
             "account_name",
             "account_code",
             "tax_name",
+            "serial_no",
+            "fixed_asset_type_name",
+            "dep_start_value",  # what another asset was worth when its depreciation began
         )
         for key in (*numbers, *OWN_FIELDS):
             values.pop(key, None)
         if "date" in values:
             values["date"] = date.today()
-        for key in ("due_date", "expiry_date", "delivery_date", "start_date", "end_date"):
+        days = ("asset_purchase_date", "depreciation_start_date", "warranty_expiry_date")
+        for key in ("due_date", "expiry_date", "delivery_date", "start_date", "end_date", *days):
             values.pop(key, None)
     known = {f.key for f in form.fields} | {"_paid"}
     return {k: v for k, v in values.items() if k in known and v not in (None, "")}, lines
@@ -1201,6 +1273,61 @@ def _paid(form: FormSpec, payment: dict, values: dict, masters: Masters) -> tupl
         choice = known.get(key) or Choice(key, str(row.get(f"{doc}_number") or key))
         lines.append({doc: choice, "amount_applied": to_decimal(row.get("amount_applied")), "_line": row})
     return paid, lines
+
+
+def _depreciation(record: dict, masters: Masters) -> dict:
+    """How an asset or a type of assets is written down."""
+    by_rate, life = record.get("depreciation_method") == BY_RATE, to_decimal(record.get("total_life"))
+    accounts = {
+        name: masters.by_id(kind, record.get(f"{name}_id"), record.get(f"{name}_name") or "")
+        for name, kind in (("expense_account", "cost_accounts"), ("depreciation_account", "asset_accounts"))
+    }
+    return {
+        **{
+            key: record.get(key) or None
+            for key in ("depreciation_method", "depreciation_frequency", "computation_type")
+        },
+        "depreciation_percentage": to_decimal(record.get("depreciation_percentage")) if by_rate else None,
+        "total_life": life or None,
+        **accounts,
+    }
+
+
+OWN = "own_"  # in front of the id of a custom field, as the key of its field in the form
+OWN_TEXTS = ("string", "text", "text_box", "number", "decimal", "amount", "percent", "date", "url", "email", "phone")
+
+
+def own_fields(form: FormSpec, masters: Masters) -> FormSpec:
+    """The form of an asset with the custom fields of this company, as far as they can be typed.
+
+    What choices Zoho names for one is not documented. Without any it is typed as the web page shows it.
+    """
+    found = []
+    for choice in masters.choices("asset_fields"):
+        kind, values = str(choice.data.get("data_type") or "string"), ()
+        if kind == "dropdown":
+            rows = choice.data.get("values") or choice.data.get("options") or []
+            names = [row.get("name") or row.get("value") if isinstance(row, dict) else row for row in rows]
+            values = tuple((str(name), str(name)) for name in names if name)
+        elif kind not in OWN_TEXTS:
+            continue  # it stays as it is
+        must = choice.data.get("is_mandatory") is True
+        found.append(FormField(OWN + choice.id, choice.label, "choice" if values else "text", must, choices=values))
+    return FormSpec(form.key, vars(form)["title"], form.module, (*form.fields, *found))
+
+
+def _own_value(record: dict, field_id: str) -> str:
+    rows = record.get("custom_fields") or []
+    return next((str(f.get("value") or "") for f in rows if str(f.get("customfield_id")) == field_id), "")
+
+
+def _own_values(form: FormSpec, values: dict, old: dict | None) -> list[dict] | None:
+    """The custom fields of the form for the request, with those that it does not show."""
+    shown = {f.key.removeprefix(OWN): values.get(f.key) or "" for f in form.fields if f.key.startswith(OWN)}
+    kept = [f for f in _custom_fields(old or {}) or [] if str(f.get("customfield_id")) not in shown]
+    # an empty text takes away what stood there
+    typed = [{"customfield_id": k, "value": v} for k, v in shown.items() if v or _own_value(old or {}, k)]
+    return kept + typed or None
 
 
 def _project_values(project: dict, masters: Masters) -> dict:
@@ -3967,6 +4094,185 @@ def _about_billing(old: dict, billing: str) -> list[str]:
     return notes
 
 
+def _same_asset(row: dict, name: str, cost: Decimal, day: date) -> bool:
+    return same_text(row.get("asset_name"), name) or (
+        _same_amount(row, "asset_cost", cost) and _within(row, day, 7, "asset_purchase_date")
+    )
+
+
+def asset_title(row: dict) -> str:
+    """An asset in one line."""
+    words = (row.get("asset_number"), row.get("asset_name"), show_date(row.get("asset_purchase_date")))
+    return ", ".join(
+        str(w) for w in (*words, show_amount(row.get("asset_cost")), show(row.get("status"), "status")) if w
+    )
+
+
+def _depreciation_body(values: dict, old: dict | None) -> dict:
+    """What a form says about the depreciation. Nothing typed is nothing sent, unless something stood there."""
+    old, rate, life = old or {}, values.get("depreciation_percentage"), values.get("total_life")
+    if rate is not None and not 0 < rate <= 100:
+        raise InputError(t("Der Satz muss über 0 und höchstens 100 Prozent sein"))
+    accounts = {f"{key}_id": values.get(key) for key in ("expense_account", "depreciation_account")}
+    return {
+        **{
+            key: values.get(key) or ("" if old.get(key) else None)
+            for key in ("depreciation_method", "depreciation_frequency", "computation_type")
+        },
+        "depreciation_percentage": _num(rate)
+        if rate is not None
+        else (0 if old.get("depreciation_percentage") else None),
+        "total_life": _num(life) if life else (0 if old.get("total_life") else None),
+        **{key: one.id if one else ("" if old.get(key) else None) for key, one in accounts.items()},
+    }
+
+
+def _told_numbers(body: dict) -> dict:
+    """For the read-back. How Zoho writes a number that is zero is not documented, so that one is left out."""
+    return {
+        key: _told(Decimal(str(value)) if isinstance(value, (int, float)) else value)
+        for key, value in body.items()
+        if value != 0
+    }
+
+
+def _asset(form: FormSpec, values: dict, lines: list[dict], masters: Masters, old: dict | None) -> _Draft:
+    """A fixed asset. Zoho keeps it as a draft and books nothing before its depreciation is started."""
+    not_negative(form.fields, values)
+    name, cost = " ".join(values["asset_name"].split()), values["asset_cost"]
+    start, rest = values.get("dep_start_value") or cost, values.get("salvage_value") or ZERO
+    bought, begin = values["asset_purchase_date"], values["depreciation_start_date"]
+    method, life = values["depreciation_method"], values.get("total_life")
+    if cost <= 0:
+        raise InputError(t("Die Anschaffungskosten müssen größer als null sein"))
+    if start > cost:
+        raise InputError(t("Der Startwert darf höchstens die Anschaffungskosten betragen ({})", show_amount(cost)))
+    if rest >= start:
+        raise InputError(t("Der Restwert muss kleiner sein als der Startwert"))
+    if begin < bought:
+        raise InputError(t("Die Abschreibung kann nicht vor dem Kauf beginnen"))
+    if method != BY_RATE and not life:
+        raise InputError(t("{} fehlt", t("Nutzungsdauer")))
+    day = values.get("warranty_expiry_date")
+    texts = {key: values.get(key) or "" for key in ("serial_no", "description", "notes")}
+    texts["warranty_expiry_date"] = day.isoformat() if day else ""
+    how = _clean(_depreciation_body(values, old))
+    body = {
+        "asset_name": name,
+        "fixed_asset_type_id": values["type"].id,
+        "asset_account_id": values["asset_account"].id,
+        "asset_cost": _num(cost),
+        "asset_purchase_date": bought.isoformat(),
+        **how,
+        "depreciation_start_date": begin.isoformat(),
+        "dep_start_value": _num(start),
+        "salvage_value": _num(rest),
+        **{key: text if text or (old or {}).get(key) else None for key, text in texts.items()},
+        "tags": _tags(old or {}),
+        "custom_fields": _own_values(form, values, old),
+    }
+    expect = {
+        "asset_name": name,
+        "asset_cost": cost,
+        "asset_purchase_date": bought.isoformat(),
+        "status": status_in("draft"),
+        **{key: _told(body[key]) for key in ("fixed_asset_type_id", "asset_account_id", "depreciation_start_date")},
+        **{key: _told(text) for key, text in texts.items()},
+        **_told_numbers({**how, "dep_start_value": _num(start), "salvage_value": _num(rest)}),
+    }
+    if body["custom_fields"]:
+        expect["custom_fields"] = _still_there(body["custom_fields"])
+    extra = [(t("Währung"), masters.base_currency().label)]
+    if method == BY_LIFE:
+        extra.append((t("Abschreibung im Monat, etwa"), show_amount((start - rest) / life)))
+    notes = [
+        t(
+            "Die Anlage bleibt ein Entwurf, Zoho bucht noch nichts. Abgeschrieben wird erst nach F9, "
+            "Abschreibung starten."
+        )
+    ]
+    if not old:
+        notes.append(
+            t(
+                "Der Kauf selbst wird hier nicht gebucht. Steht er auf einer Eingangsrechnung oder in einem Journal "
+                "mit einem Anlagekonto, hat Zoho dafür schon einen Entwurf angelegt: dann bitte diesen ändern."
+            )
+        )
+    search = Search(
+        "fixedassets",
+        "fixedassets",
+        {"filter_by": "Status.All"},
+        lambda row: _same_asset(row, name, cost, bought),
+        asset_title,
+    )
+    return _Draft(_clean(body), expect, extra, search, tuple(notes))
+
+
+def _asset_type(form: FormSpec, values: dict, lines: list[dict], masters: Masters, old: dict | None) -> _Draft:
+    """What the assets of one kind start with."""
+    module, name = MODULES[form.module], " ".join(values["fixed_asset_type_name"].split())
+    how = _clean(_depreciation_body(values, old))
+    expect = {
+        "fixed_asset_type_name": name,
+        **_told_numbers(how),
+    }
+    search = Search(
+        module.path,
+        module.list_key,
+        {},
+        lambda row: same_text(row.get("fixed_asset_type_name"), name),
+        lambda row: str(row.get("fixed_asset_type_name")),
+    )
+    return _Draft(
+        {"fixed_asset_type_name": name, **how},
+        expect,
+        [],
+        search,
+        (t("Anlagen, die es schon gibt, behalten ihre eigenen Angaben."),) if old else (),
+        trace=_in_list(module, old, lambda row: same_text(row.get("fixed_asset_type_name"), name), expect),
+    )
+
+
+def _in_list(
+    module: Module, old: dict | None, fits: Callable[[dict], bool] = lambda row: False, expect: dict | None = None
+) -> Trace:
+    """For records that Zoho shows in their list only. Without `expect` it is about one that is deleted."""
+    number = str(old[module.id_field]) if old else ""
+
+    def rows(client: ZohoClient) -> list[dict]:
+        return list(client.pages(module.path, module.list_key, module.params, module.product))
+
+    def mine(row: dict) -> bool:
+        return str(row.get(module.id_field)) == number if number else fits(row)
+
+    before: set[str] = set()
+
+    def ready(client: ZohoClient) -> str:
+        there = rows(client)
+        if not old:  # one of the same name may be there already, the preview has said so
+            before.update(str(row.get(module.id_field)) for row in there)
+            return ""
+        if any(mine(row) and all(row.get(key) == old[key] for key in old) for row in there):
+            return ""
+        return t("Der Datensatz wurde in Zoho inzwischen geändert. Bitte neu laden.")
+
+    def look(client: ZohoClient) -> Traced:
+        found = [row for row in rows(client) if mine(row) and str(row.get(module.id_field)) not in before]
+        if expect is None:
+            return (
+                Traced(False, t("in Zoho noch vorhanden"))
+                if found
+                else Traced(True, t("gelöscht, in Zoho nicht mehr vorhanden"))
+            )
+        if not found:
+            return Traced(False, t("in Zoho nicht gefunden, bitte dort nachsehen, bevor neu gebucht wird"))
+        problems = differences(expect, found[0])
+        text = ", ".join(problems) or t("zurückgelesen, stimmt überein")
+        return Traced(not problems, text, str(found[0].get(module.id_field) or ""))
+
+    return Trace(ready, look)
+
+
 BUILDERS: dict[str, Callable[..., _Draft]] = {
     "customer": _contact,
     "vendor": _contact,
@@ -3995,6 +4301,8 @@ BUILDERS: dict[str, Callable[..., _Draft]] = {
     "project_head": project_draft,
     "tax": _tax,
     "tax_change": _tax,
+    "fixedasset": _asset,
+    "assettype": _asset_type,
 }
 
 
@@ -4037,7 +4345,7 @@ def build(
             Request("POST", module.path, module.product, draft.params, draft.body),
             preview,
             table_of(form, lines),
-            target_of(module),
+            target_of(module) if module.detail else None,
             expect=draft.expect,
             search=draft.search,
             notes=draft.notes,
@@ -4046,6 +4354,7 @@ def build(
             source=draft.source,
             taken=draft.taken,
             entries=entries,
+            trace=draft.trace,
         )
     record_id = str(old[module.id_field])
     was, was_lines = load(form, old, masters)
@@ -4058,7 +4367,7 @@ def build(
         Request("PUT", f"{module.path}/{record_id}", module.product, draft.params, draft.body),
         (*preview, *changed),
         table_of(form, lines),
-        target_of(module),
+        target_of(module) if module.detail else None,
         record_id,
         draft.expect,
         old,
@@ -4136,18 +4445,69 @@ def delete_plan(module: Module, record: dict, company: Company) -> Plan:
             notes.append(t("Die Aufgaben des Projekts verschwinden mit ihm."))
     if module.key in RECURRING:
         notes.append(t("Gelöscht wird nur die Vorlage. Belege, die Zoho daraus schon angelegt hat, bleiben."))
+    if module.key == "fixedassets":
+        if not disposable(record):
+            status = show(record.get("status"), "status")
+            raise InputError(
+                t("Die Anlage ist {}. Zoho löscht nur Entwürfe und stornierte. Bitte zuerst mit F9 stornieren", status)
+            )
+        notes.append(t("Der Kauf bleibt gebucht, denn er steht auf der Eingangsrechnung oder in einem Journal."))
+    if module.key == "assettypes":
+        notes.append(t("Gibt es schon Anlagen dieser Art, lehnt Zoho das Löschen ab."))
     return Plan(
         company.key,
         t("{} löschen", module.single),
         Request("DELETE", f"{module.path}/{record_id}", module.product),
         _headline(module, record),
         (),
-        target_of(module),
+        target_of(module) if module.detail else None,
         record_id,
         before=record,
         notes=tuple(notes),
         deletes=True,
+        trace=None if module.detail else _in_list(module, record),
     )
+
+
+def disposable(asset: dict) -> bool:
+    """Whether Zoho deletes this asset."""
+    return asset.get("status") in ("draft", *CANCELLED)
+
+
+def _asset_notes(wanted: str, asset: dict) -> list[str]:
+    """What Zoho books when an asset changes its status."""
+    if wanted == "active":
+        begin = str(asset.get("depreciation_start_date") or "")[:10]
+        if begin and begin >= date.today().isoformat():
+            first = t("Zoho schreibt die Anlage ab dem {} von selbst ab.", show_date(begin))
+        else:
+            first = t(
+                "Zoho bucht jetzt sofort alle Abschreibungen ab dem {} bis heute und danach jede weitere von selbst.",
+                show_date(begin) or t("Kauf"),
+            )
+        return [
+            first,
+            t(
+                "Ändern lässt sich die Anlage danach nicht mehr. Zurück geht es nur über Stornieren, und dabei löscht "
+                "Zoho alle ihre Abschreibungen."
+            ),
+        ]
+    if wanted not in CANCELLED:
+        return []
+    notes = [
+        t(
+            "Zoho löscht dabei alle Abschreibungen dieser Anlage, auch die aus früheren Jahren. Gewinn und Bilanz "
+            "dieser Jahre ändern sich."
+        )
+    ]
+    if asset.get("status") not in IN_USE:
+        notes.append(
+            t(
+                "Was aus der Buchung des Verkaufs oder der Ausbuchung wird, ist nicht dokumentiert. Bitte danach im "
+                "Kontoblatt (6.5) nachsehen."
+            )
+        )
+    return notes
 
 
 def status_plan(module: Module, action: StatusAction, record: dict, company: Company) -> Plan:
@@ -4163,6 +4523,10 @@ def status_plan(module: Module, action: StatusAction, record: dict, company: Com
     if isinstance(wanted, bool):
         reached = switched(wanted)
     notes = [action.note] if action.note else []
+    if module.key == "fixedassets":
+        notes += _asset_notes(wanted, record)
+        # one that is old enough is written down completely at once
+        reached = status_in(*{"active": IN_USE, "draft": ("draft",)}.get(wanted, CANCELLED))
     if module.key == "chartofaccounts" and not wanted:
         notes += _zohos_own(record)
         if left := to_decimal(record.get("closing_balance")):
