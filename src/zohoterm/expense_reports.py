@@ -133,17 +133,22 @@ def _table(rows: list[dict]) -> tuple[tuple[str, ...], ...]:
     )
 
 
-def _plan(report: dict, action: str, path: str, body: dict, company: Company, **more) -> Plan:
-    number = str(report["report_id"])
+def _plan(report: dict, action: str, path: str, body: dict | None, company: Company, **more) -> Plan:
+    number, params = str(report["report_id"]), more.pop("params", {})
     return Plan(
         company.key,
         action,
-        Request("POST", f"{REPORTS.path}/{number}/{path}", REPORTS.product, body=body),
+        Request("POST", f"{REPORTS.path}/{number}/{path}", REPORTS.product, params, body),
         target=target_of(REPORTS),
         record_id=number,
         before=report,
         **more,
     )
+
+
+def in_address(numbers: list[str]) -> dict:
+    """Zoho reads them from the address. Its documentation shows them in the content, where it refuses them."""
+    return {"expense_ids": ",".join(numbers)}
 
 
 def add_plan(report: dict, lines: list[dict], company: Company) -> Plan:
@@ -162,8 +167,9 @@ def add_plan(report: dict, lines: list[dict], company: Company) -> Plan:
         report,
         t("Auslagen in den Bericht legen"),
         "addexpenses",
-        {"expense_ids": numbers},
+        None,
         company,
+        params=in_address(numbers),
         preview=(
             *about(report),
             (t("Bisher im Bericht"), worth(had)),
@@ -184,8 +190,9 @@ def remove_plan(report: dict, expense: dict, company: Company) -> Plan:
         report,
         t("Auslage aus dem Bericht nehmen"),
         "removeexpenses",
-        {"expense_ids": [number]},
+        None,
         company,
+        params=in_address([number]),
         preview=(*about(report), (t("Danach im Bericht"), worth(rest))),
         table=_table([expense]),
         expect={"expenses": hold([str(row["expense_id"]) for row in rest], (number,))},

@@ -2018,16 +2018,15 @@ class Books:
             if row["total"] > 23000 and not row["documents"]
         ]
 
-    def handle_report(self, report: dict, action: str, body: dict) -> str:
+    def handle_report(self, report: dict, action: str, params: dict, body: dict) -> str:
         """One of the requests below a report. What it answers is a message only."""
         status, rows = report["status"], self.in_report(report["report_id"])
         if action in ("addexpenses", "removeexpenses", "submit") and status not in ("draft", "recalled"):
             raise Refusal(400, 3013, f"This report is {status}.")
         if action in ("addexpenses", "removeexpenses"):
-            self._must(body, "expense_ids")
-            if not isinstance(body["expense_ids"], list):  # as the real Zoho, whatever its documentation says
+            if not (numbers := params.get("expense_ids")):  # the real Zoho does not look for them in the content
                 raise Refusal(400, 4, "Invalid value passed for expense_ids")
-            picked = self._picked(body["expense_ids"], report["report_id"])
+            picked = self._picked(numbers.split(","), report["report_id"])
             self._put_into(report if action == "addexpenses" else None, picked)
             said = "The expenses have been added." if action == "addexpenses" else "The expenses have been removed."
         elif action == "submit":
@@ -2666,7 +2665,7 @@ class _Handler(BaseHTTPRequestHandler):
             books.reimburse(record, body or {})
             return 200, {**ok, "expense_report_reimbursed": self._detail(books, module, record)}, ""
         if module.path == "expensereports" and self.command == "POST":
-            return 200, {**ok, "message": books.handle_report(record, action, body or {})}, ""
+            return 200, {**ok, "message": books.handle_report(record, action, params, body or {})}, ""
         if module.path == "invoices" and action == "email":
             if self.command == "GET":
                 return 200, {**ok, "data": books.mail_draft(record)}, ""

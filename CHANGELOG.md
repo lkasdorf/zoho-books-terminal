@@ -18,6 +18,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 - A receipt chosen in a form is attached right after the booking and needs no second preview and confirmation. The preview of the booking names the file, and the result shows both steps.
 - Employee expenses (7.1): the list also shows the text of an expense and has more room for the name of its report. The view of a report shows reference and text of its expenses.
+- F11 in a preview also shows what a request carries in its address.
 - A mail only asks about receipts to send along if the invoice, quote or order has any. Before, a "yes" without receipts stopped at the preview.
 - Lists: after a booking the bar goes to the record that was booked, and F5 keeps it on the same record. Before, it stayed in its place and could stand on another record.
 - Lists: F9 takes the row marked with `X`, and only without a mark the one under the bar. Before, it always took the row under the bar, which moves on when you mark one.
@@ -35,7 +36,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - Projects (5.1): changing a project that nobody works on stopped with "Project does not exist".
 - Trial balance (6.3): the last line said "Total Total".
 - Reports of Zoho Expense (7.2): "Undo the reimbursement" now asks for the reason. Zoho insists on one and refused without it.
-- Reports of Zoho Expense (7.2): Zoho refused to take expenses out of a report ("Invalid value passed for expense_ids"). The program now sends the numbers as a list, also when it puts expenses into a report.
+- Reports of Zoho Expense (7.2): Zoho refused to take expenses out of a report ("Invalid value passed for expense_ids"). The program now sends the numbers in the address of the request, also when it puts expenses into a report.
 
 ## [0.11.0] - 2026-12-31
 
