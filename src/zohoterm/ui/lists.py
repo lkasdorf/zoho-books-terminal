@@ -13,7 +13,7 @@ from textual.containers import VerticalScroll
 from textual.widgets import DataTable, Static
 
 from ..api import ApiError
-from ..bank import exclude_plan, is_excluded, is_open, release_plan, restore_plan
+from ..bank import exclude_plan, is_excluded, is_open, move_batch, release_batch, release_plan, restore_plan
 from ..cashflow import spans
 from ..expense_reports import (
     add_plan,
@@ -76,10 +76,11 @@ from ..values import (
     totals,
     unpaid,
 )
-from ..writes import Outcome, Plan
+from ..writes import Batch, Outcome, Plan
 from .base import BaseScreen, TAccounts, append_rows, count, fill_table, key
 from .booking import (
     AddExpensesScreen,
+    BatchPreview,
     ExpenseReportScreen,
     FormScreen,
     MailScreen,
@@ -1285,8 +1286,44 @@ class ListScreen(Sortable, RecordActions, BaseScreen):
         self.app.push_screen(QueryDialog(self.module, self.query_), chosen)
 
     def action_actions(self) -> None:
+        """For the marked rows, else for the one under the bar."""
+        marked = sorted(i for i, code in self.codes.items() if code == "X")
+        if len(marked) > 1:
+            self.open_together([self.rows[i] for i in marked])
+            return
+        if marked:  # marking moves the bar on, and the row below is not the one that is meant
+            self.query_one("#table", DataTable).move_cursor(row=marked[0])
         if (row := self.current()) is not None:
             self.open_actions(row, self.after_one)
+
+    def open_together(self, rows: list[dict]) -> None:
+        """What several rows can have done to them with one confirmation."""
+        actions, session, module = [], self.session, self.module
+        if all(is_open(row) for row in rows):
+            actions.append(("exclude", t("Ausschließen")))
+        if all(is_excluded(row) for row in rows):
+            actions.append(("restore", t("Wieder öffnen")))
+        if module.key == "banktransactions" and all(is_linked(row) for row in rows):
+            actions.append(("release", t("Zuordnung zum Bankumsatz lösen")))
+        if not actions:
+            self.say(t("Für die markierten Zeilen zusammen gibt es keine Aktion. Mit X nur eine markieren"), "warn")
+            return
+
+        def prepare(code: str) -> Batch:
+            if code == "release":
+                return release_batch(
+                    rows, lambda row: load_record(session, module, row), session.client, session.company
+                )
+            return move_batch(rows, session.company, code)
+
+        def preview(batch: Batch) -> None:
+            self.app.push_screen(BatchPreview(batch), self.after_one)
+
+        def chosen(code: str | None) -> None:
+            if code:
+                self.job(lambda: prepare(code), preview)
+
+        self.app.push_screen(MenuDialog(t("{} markierte Zeilen", len(rows)), actions), chosen)
 
     def action_receipts(self) -> None:
         if (row := self.current()) is not None:

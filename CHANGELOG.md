@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - Letters for dates as in QuickBooks: `m` and `h` for the first and the last day of the month, `y` and `r` for those of the year. In the German interface they are `m` and `e`, `j` and `r`.
 - `+` and `-` in a date field move the day that stands there by one. `+7` and `-3` still count from today, and in an empty field `+` alone is tomorrow and `-` alone is yesterday.
 - Booking log (8.3): F10 or Ctrl+C copies the steps of a booking to the clipboard, or only the part marked with the mouse.
+- Several statement lines at once: mark bookings with `X` in 3.2, and F9 unmatches them with one preview and one confirmation. The same works for excluding lines and opening them again in 3.6. Each one is sent and read back on its own, and the first that does not go through cleanly stops the rest.
 - Invoices (1.1): F9 makes a voided invoice a draft again. Together with "Void" this takes back an invoice that was marked as sent by mistake.
 - The preview asks back if you mark an invoice or a quote as sent, or send a document by email, that is dated in the future.
 
@@ -19,7 +20,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **`h` and `y` name other days in the English interface:** `h` was today and is now the last day of the month, `y` was yesterday and is now January 1. Use `t` for today and `-1` for yesterday. In the German interface `h` stays today and `g` yesterday, and `y` is no longer accepted there.
 - A mail only asks about receipts to send along if the invoice, quote or order has any. Before, a "yes" without receipts stopped at the preview.
 - Lists: after a booking the bar goes to the record that was booked, and F5 keeps it on the same record. Before, it stayed in its place and could stand on another record.
+- Lists: F9 takes the row marked with `X`, and only without a mark the one under the bar. Before, it always took the row under the bar, which moves on when you mark one.
 - The preview for voiding an invoice with hours, or a bill with a purchase order, now says what Zoho does: the hours stay invoiced and the order stays billed. Before, it only said that this is not documented.
+- The preview for deleting a bill with a purchase order says that Zoho lists the order as open again as soon as no bill for it is left.
 - Payment reminder (code `9`) on a draft invoice now says what to do first: send it or mark it as sent.
 
 ### Fixed

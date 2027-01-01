@@ -227,7 +227,7 @@ class Plan:
 
 @dataclass(frozen=True)
 class Batch:
-    """Several bookings that belong together, such as the hours of a week: one preview, one confirmation."""
+    """Several bookings, such as the hours of a week or marked rows: one preview, one confirmation."""
 
     action: str
     plans: tuple[Plan, ...]

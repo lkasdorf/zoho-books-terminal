@@ -57,7 +57,7 @@ from zohoterm.modules import MENU, Column
 from zohoterm.tables import Table
 from zohoterm.ui import app as screens
 from zohoterm.ui import bank as bank_screens
-from zohoterm.ui import booking, lists, statement, week
+from zohoterm.ui import booking, lists, statement
 from zohoterm.ui.app import CompanyScreen, MenuScreen, ZohoTerminal
 from zohoterm.ui.booking import FormScreen, PreviewScreen
 from zohoterm.ui.dialogs import TextView
@@ -105,7 +105,7 @@ def declared() -> set[str]:
         found.update(texts.values())
     found.update(cashflow.MONTHS)
     found.update((*bank.COLUMNS, *statements.FIELDS.values(), *statements.STATES))
-    found.update((*times.DAYS, times.NEW, times.CHANGED, times.DELETED, week.HELD))
+    found.update((*times.DAYS, times.NEW, times.CHANGED, times.DELETED, booking.HELD))
     found.update((booking.UNSURE, booking.UNSENT, SET_OFF_NOTE, SETTLED_NOTE, REFUNDED_NOTE, HOURS_NOTE, ORDER_NOTE))
     found.update((VOID_HOURS_NOTE, VOID_ORDER_NOTE))
     return found - {""}
