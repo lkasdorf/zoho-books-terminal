@@ -120,6 +120,7 @@ def test_the_trial_balance_shows_closing_balances(muster):
     """Whatever the start: each account has the balance it has in the balance sheet."""
     table = run(muster.client, "trialbalance", date(2026, 5, 1), END)
     assert table.rows == run(muster.client, "trialbalance", START, END).rows and "Stand 31.05.2026" in table.subtitle
+    assert (table.rows[0][0], table.rows[-1][0]) == ("Total", "Summe")  # Zoho calls the root "Total", without a label
     sheet = {r[0]: r[2] for r in run(muster.client, "balancesheet", START, END).rows if r[1]}
     listed = {r[0]: abs((r[2] or 0) - (r[3] or 0)) for r in table.rows if r[1]}
     assert len(sheet) > 5 and all(listed[name] == abs(total) for name, total in sheet.items())

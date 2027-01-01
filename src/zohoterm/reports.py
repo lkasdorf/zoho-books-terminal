@@ -284,7 +284,8 @@ def _walk(nodes: list[dict], columns: tuple[Column, ...], level: int = 0) -> Ite
             yield level, [name, "", *[None] * len(amounts)], 0
         yield from _walk(children, columns, inner)
         if any(t is not None for t in totals):
-            label = str(node.get("total_label") or (t("Summe {}", name) if name else t("Summe")))
+            bare = not name or name.casefold() == "total"  # the trial balance calls its root "Total"
+            label = str(node.get("total_label") or (t("Summe") if bare else t("Summe {}", name)))
             yield level, [label, "", *totals], 0
 
 

@@ -29,6 +29,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - Projects (5.1): a new task stopped at the preview with "answer without 'tasks'". The program now looks for a task of the same name in the project itself.
 - A new project (5.1) had nobody working on it in Zoho, so Zoho refused hours on it ("This staff is not associated with this project"). The chosen person is now put on the project.
 - Projects (5.1): changing a project that nobody works on stopped with "Project does not exist".
+- Trial balance (6.3): the last line said "Total Total".
 
 ## [0.11.0] - 2026-12-31
 

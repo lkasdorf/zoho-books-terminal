@@ -2352,7 +2352,7 @@ class Books:
             return {
                 "trialbalance": [
                     {
-                        "name": "Summe Saldenliste",
+                        "name": "Total",  # as the real one, without total_label
                         "net_debit_total": round(sum(max(v, 0) for v in sums.values()), 2),
                         "net_credit_total": round(sum(max(-v, 0) for v in sums.values()), 2),
                         "account_transactions": [{"name": k, "account_transactions": v} for k, v in groups.items()],
