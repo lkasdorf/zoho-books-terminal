@@ -15,11 +15,22 @@ from pathlib import Path
 from .api import Request, Upload, ZohoClient
 from .config import Company
 from .i18n import Text, seconds, t
-from .masters import OPEN_REPORTS, OWN_FIELDS, Choice, Masters, expense_label, own_name, report_label, tax_active
+from .masters import (
+    OPEN_REPORTS,
+    OWN_FIELDS,
+    SOURCE_TYPES,
+    Choice,
+    Masters,
+    expense_label,
+    own_name,
+    report_label,
+    tax_active,
+)
 from .modules import MODULES, OPENED, SOURCES, Module, StatusAction
 from .months import Month, move, strays
 from .taccounts import of_lines
 from .values import (
+    ACCOUNT_TYPE,
     BILLING,
     BUDGET,
     CYCLE,
@@ -218,6 +229,27 @@ FIRST_PERSON = (
     FormField("user", "Mitarbeiter", "lookup", True, "users", hint="weitere danach mit F9, F4 Auswahl"),
     FormField("user_rate", "Stundensatz", "number", True, only=("billing_type", "based_on_staff_hours")),
     FormField("user_hours", "Budget in Stunden", "number", only=("budget_type", "hours_per_staff")),
+)
+# Zoho keeps these for its banking module, they stand neither above nor below another account
+ALONE = ("bank", "credit_card", "payment_clearing")
+# what the balance sheet shows can be kept in another currency
+KEPT_IN = tuple(
+    kind for kind in ACCOUNT_TYPE if kind not in (*SOURCE_TYPES["other_income"], *SOURCE_TYPES["expense_refund"])
+)
+ACCOUNT = (
+    FormField("account_name", "Name", required=True),
+    FormField("account_type", "Art", "choice", True, choices=tuple(ACCOUNT_TYPE.items())),
+    FormField("account_code", "Code", hint="Kontonummer, gibt es in Zoho nur einmal"),
+    FormField(
+        "parent",
+        "Übergeordnet",
+        "lookup",
+        lookup="parent_accounts",
+        hint="ein Konto derselben Art, leer: keines",
+        only=("account_type", *(kind for kind in ACCOUNT_TYPE if kind not in ALONE)),
+    ),
+    FormField("currency", "Währung", "lookup", True, "currencies", only=("account_type", *KEPT_IN)),
+    FormField("description", "Beschreibung"),
 )
 YES_NO = (("yes", "ja"), ("no", "nein"))
 TASK = (
@@ -626,6 +658,7 @@ FORMS: dict[str, FormSpec] = {
         # a change leaves the expenses alone, they come and go by requests of their own
         FormSpec("ze_report_head", "Expense-Bericht", "ze_reports", REPORT),
         FormSpec("item", "Artikel", "items", ITEM),
+        FormSpec("account", "Konto", "chartofaccounts", ACCOUNT),
         FormSpec("project", "Projekt", "projects", (*PROJECT[:-1], *FIRST_PERSON, PROJECT[-1]), TASK, "Aufgaben"),
         # a change leaves tasks and people alone, F9 has steps of their own for them
         FormSpec("project_head", "Projekt", "projects", PROJECT),
@@ -1049,6 +1082,11 @@ def load(form: FormSpec, record: dict, masters: Masters, copy: bool = False) -> 
             vendor=look("vendors", record.get("vendor_id"), record.get("vendor_name") or ""),
             tax=look("all_taxes", record.get("tax_id"), record.get("tax_name") or ""),
         )
+    elif form.key == "account":
+        values["account_type"] = record.get("account_type")
+        values["currency"] = values["currency"] or masters.base_currency()
+        name = record.get("parent_account_name") or ""
+        values["parent"] = look("accounts", record.get("parent_account_id"), name)
     elif form.module == "projects":
         values.update(_project_values(record, masters))
         if form.lines:
@@ -1135,6 +1173,8 @@ def load(form: FormSpec, record: dict, masters: Masters, copy: bool = False) -> 
             "project_name",
             "name",  # of an item
             "sku",
+            "account_name",
+            "account_code",
             "tax_name",
         )
         for key in (*numbers, *OWN_FIELDS):
@@ -1720,6 +1760,15 @@ def status_in(*good: str, kind: str = "status") -> Callable[[object], str]:
         return t("{} erwartet, {} gefunden", show(good[0], kind), show(found, kind) or t("leer"))
 
     return reached
+
+
+def switched(wanted: bool) -> Callable[[object], str]:
+    """For the read-back: yes or no, in the words of the person."""
+
+    def same(found) -> str:
+        return "" if bool(found) is wanted else t("{} erwartet, {} gefunden", show(wanted), show(bool(found)))
+
+    return same
 
 
 def _told(wanted) -> Callable[[object], str]:
@@ -3482,6 +3531,65 @@ def _item(form: FormSpec, values: dict, lines: list[dict], masters: Masters, old
     )
 
 
+def _account(form: FormSpec, values: dict, lines: list[dict], masters: Masters, old: dict | None) -> _Draft:
+    name, kind = " ".join(values["account_name"].split()), values["account_type"]
+    code = short(t("Code"), " ".join((values.get("account_code") or "").split()), 50)
+    text, parent, was = values.get("description") or "", values.get("parent"), old or {}
+    if parent and parent.id == str(was.get("account_id")):
+        raise InputError(t("Ein Konto kann nicht sich selbst übergeordnet sein"))
+    notes = []
+    if parent and (other := parent.data.get("account_type")) and other != kind:
+        notes.append(
+            t(
+                "Das übergeordnete Konto hat eine andere Art ({}). Ob Zoho das annimmt, ist nicht dokumentiert.",
+                show(other, "account"),
+            )
+        )
+    if old and kind != was.get("account_type"):
+        if was.get("is_system_account"):
+            notes.append(t("Das Konto hat Zoho selbst angelegt. Seine Art lässt sich laut Zoho nicht ändern."))
+        elif was.get("is_involved_in_transaction"):
+            notes.append(t("Auf dem Konto ist schon gebucht. Seine Art lässt sich laut Zoho nicht mehr ändern."))
+    currency = values.get("currency")
+    if currency and not was.get("currency_id") and currency.id == masters.base_currency().id:
+        currency = None  # goes without saying
+    above = parent.id if parent else ""
+    if kind not in ACCOUNT_TYPE:  # one of Zoho's own, such as those for taxes: the form asks less about it
+        above = str(was.get("parent_account_id") or "")
+    texts = {"account_code": code, "description": text, "parent_account_id": above}
+    body = {
+        "currency_id": was.get("currency_id") or None,
+        **_keep(old, "can_show_in_ze", "include_in_vat_return", "show_on_dashboard"),
+        "account_name": name,
+        "account_type": kind,
+        # an empty text or id takes away what stood there
+        **{key: value if value or was.get(key) else None for key, value in texts.items()},
+        **({"currency_id": currency.id} if currency else {}),
+    }
+    expect = {
+        "account_name": name,
+        "account_type": _told(kind),
+        **{key: _told(value) for key, value in texts.items()},
+        **({"currency_id": _told(currency.id)} if currency else {}),
+        **({} if old else {"is_active": switched(True)}),
+    }
+    if body.get("custom_fields"):
+        expect["custom_fields"] = _still_there(body["custom_fields"])
+
+    def alike(row: dict) -> bool:
+        return same_text(row.get("account_name"), name) or bool(code) and same_text(row.get("account_code"), code)
+
+    def named(row: dict) -> str:
+        words = [f"{row.get('account_code') or ''} {row.get('account_name') or ''}".strip()]
+        words += [show(row.get("account_type"), "account"), "" if row.get("is_active", True) else t("stillgelegt")]
+        return ", ".join(word for word in words if word)
+
+    every = {"filter_by": "AccountType.All"}
+    return _Draft(
+        _clean(body), expect, [], Search("chartofaccounts", "chartofaccounts", every, alike, named), tuple(notes)
+    )
+
+
 # what only Zoho itself shows of a tax rate; a change sends it back
 TAX_KEPT = (
     "tax_factor",
@@ -3882,6 +3990,7 @@ BUILDERS: dict[str, Callable[..., _Draft]] = {
     "ze_report": _ze_report,
     "ze_report_head": _ze_report,
     "item": _item,
+    "account": _account,
     "project": project_draft,
     "project_head": project_draft,
     "tax": _tax,
@@ -3974,6 +4083,12 @@ def _headline(module: Module, record: dict) -> tuple[tuple[str, str], ...]:
     return tuple((title, text) for title, text in rows if text)
 
 
+def _zohos_own(account: dict) -> list[str]:
+    if not account.get("is_system_account"):
+        return []
+    return [t("Das Konto hat Zoho selbst angelegt. Solche Konten lassen sich laut Zoho weder stilllegen noch löschen.")]
+
+
 def delete_plan(module: Module, record: dict, company: Company) -> Plan:
     if not module.deletable:
         raise InputError(t("{} werden hier nicht gelöscht", module.title))
@@ -4003,6 +4118,9 @@ def delete_plan(module: Module, record: dict, company: Company) -> Plan:
         notes.append(t("Die Auslagen bleiben in Zoho und gehören danach zu keinem Bericht mehr."))
     if module.key == "items":
         notes.append(t("Steht der Artikel schon auf einem Beleg, lehnt Zoho das Löschen ab. Dann hilft Stilllegen."))
+    if module.key == "chartofaccounts":
+        notes.append(t("Ist auf dem Konto schon gebucht, lehnt Zoho das Löschen ab. Dann hilft Stilllegen."))
+        notes += _zohos_own(record)
     if module.key == "taxes":
         single(record)
         notes.append(t("Steht der Steuersatz schon auf einem Beleg, lehnt Zoho das Löschen ab."))
@@ -4037,12 +4155,18 @@ def status_plan(module: Module, action: StatusAction, record: dict, company: Com
         raise InputError(
             t("{} geht hier nicht: Mit diesem {} arbeitet das Programm selbst", action.title, module.single)
         )
-    record_id, wanted = str(record[module.id_field]), action.result["status"]
+    record_id, wanted = str(record[module.id_field]), action.result[action.says]
     # an open document whose due date has passed comes back as overdue
     reached = status_in(wanted, "overdue") if wanted in ("open", "sent") else status_in(wanted)
     if module.key == "purchaseorders" and wanted != "cancelled":
         reached = status_in(*OPENED) if wanted == "open" else status_in(wanted, "closed")
+    if isinstance(wanted, bool):
+        reached = switched(wanted)
     notes = [action.note] if action.note else []
+    if module.key == "chartofaccounts" and not wanted:
+        notes += _zohos_own(record)
+        if left := to_decimal(record.get("closing_balance")):
+            notes.append(t("Auf dem Konto steht noch ein Saldo von {}.", show_amount(left)))
     if wanted == "sent" and (ahead := dated_ahead(record)):
         notes.append(ahead)
     if wanted == "void" and _is_set_off(module, record):
@@ -4061,7 +4185,7 @@ def status_plan(module: Module, action: StatusAction, record: dict, company: Com
         (),
         target_of(module),
         record_id,
-        {"status": reached},
+        {action.says: reached},
         record,
         notes=tuple(notes),
     )

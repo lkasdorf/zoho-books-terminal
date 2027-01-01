@@ -2101,6 +2101,88 @@ ENGLISH: dict[str, str] = {
     "Ordner nicht gefunden": "Folder not found",
     "Erst mit Enter einen Ordner öffnen, dann F2": "Open a folder with Enter first, then F2",
     "Der Name dieses Ordners lässt sich nicht speichern": "The name of this folder cannot be saved",
+    # kinds of accounts
+    "Kasse": "Cash",
+    "Kreditkarte": "Credit card",
+    "Forderungen aus Lieferungen": "Accounts receivable",
+    "Sonstiges Umlaufvermögen": "Other current asset",
+    "Anlagevermögen": "Fixed asset",
+    "Sonstiges Vermögen": "Other asset",
+    "Verbindlichkeiten aus Lieferungen": "Accounts payable",
+    "Kurzfristige Verbindlichkeit": "Other current liability",
+    "Langfristige Verbindlichkeit": "Long-term liability",
+    "Sonstiger Ertrag": "Other income",
+    "Wareneinsatz": "Cost of goods sold",
+    "Sonstiger Aufwand": "Other expense",
+    "Vorräte": "Stock",
+    "Zahlungsverrechnung": "Payment clearing",
+    "Sonstige Verbindlichkeit": "Other liability",
+    # the chart of accounts
+    "Schon bebucht": "Has transactions",
+    "Konto von Zoho": "Created by Zoho",
+    "stillgelegt": "inactive",
+    "Kontonummer, gibt es in Zoho nur einmal": "number of the account, exists only once in Zoho",
+    "ein Konto derselben Art, leer: keines": "an account of the same type, empty: none",
+    "Ein Konto kann nicht sich selbst übergeordnet sein": "An account cannot be its own parent",
+    "Das übergeordnete Konto hat eine andere Art ({}). Ob Zoho das annimmt, ist nicht dokumentiert.": (
+        "The parent account is of another type ({}). Whether Zoho accepts that is not documented."
+    ),
+    "Das Konto hat Zoho selbst angelegt. Seine Art lässt sich laut Zoho nicht ändern.": (
+        "Zoho created this account itself. According to Zoho its type cannot be changed."
+    ),
+    "Auf dem Konto ist schon gebucht. Seine Art lässt sich laut Zoho nicht mehr ändern.": (
+        "The account already has transactions. According to Zoho its type can no longer be changed."
+    ),
+    "Das Konto hat Zoho selbst angelegt. Solche Konten lassen sich laut Zoho weder stilllegen noch löschen.": (
+        "Zoho created this account itself. According to Zoho such accounts can neither be made inactive nor deleted."
+    ),
+    "Ist auf dem Konto schon gebucht, lehnt Zoho das Löschen ab. Dann hilft Stilllegen.": (
+        "If the account has transactions, Zoho refuses to delete it. Make it inactive then."
+    ),
+    "Auf dem Konto steht noch ein Saldo von {}.": "The account still has a balance of {}.",
+    "Die Buchungen auf dem Konto bleiben. In den Masken steht es danach nicht mehr zur Auswahl.": (
+        "The transactions of the account stay. The forms no longer offer it after that."
+    ),
+    # exchange rates
+    "Kurse": "Exchange rates",
+    "Neuer Kurs": "New exchange rate",
+    "Kurs ändern": "Edit exchange rate",
+    "Kurs löschen": "Delete exchange rate",
+    "Welchen Kurs ändern?": "Which exchange rate to edit?",
+    "Welchen Kurs löschen?": "Which exchange rate to delete?",
+    "Kurs für welche Währung?": "Exchange rate for which currency?",
+    "Außer der Basiswährung gibt es keine Währung": "There is no currency besides the base currency",
+    "{}: neuer Kurs": "{}: new exchange rate",
+    "{}: Kurs ändern": "{}: edit exchange rate",
+    "{}, noch ohne Kurs": "{}, no exchange rate yet",
+    "{} ab {}": "{} from {}",
+    "Kurs davor": "Rate before it",
+    "Danach gilt wieder": "Valid again after that",
+    "was eine Einheit in der Basiswährung kostet": "what one unit costs in the base currency",
+    "{} ist die Basiswährung und hat keinen Kurs": "{} is the base currency and has no exchange rate",
+    "{} muss größer als 0 sein": "{} must be greater than 0",
+    "Für den {} steht schon der Kurs {}. Ändern geht mit F9": "There is a rate for {} already: {}. F9 changes it",
+    "Für den {} steht in Zoho inzwischen ein Kurs. Bitte neu laden.": (
+        "Zoho has got a rate for {} meanwhile. Please reload."
+    ),
+    "Der Kurs wurde in Zoho inzwischen geändert. Bitte neu laden.": (
+        "The exchange rate was changed in Zoho meanwhile. Please reload."
+    ),
+    "In Zoho steht für den {} kein Kurs": "Zoho has no exchange rate for {}",
+    "Davor gibt es keinen Kurs für {}.": "There is no earlier exchange rate for {}.",
+    "Der Kurs gilt nur, bis am {} der nächste beginnt.": "The rate is only valid until the next one starts on {}.",
+    "Belege, die schon gebucht sind, behalten ihren Kurs.": (
+        "Documents that are already booked keep their exchange rate."
+    ),
+    "Holt Zoho die Kurse für diese Firma selbst, sind eigene laut Zoho nicht vorgesehen. Umstellen lässt "
+    "sich das nur in Zoho bei den Währungen.": (
+        "If Zoho fetches the exchange rates of this company itself, it does not provide for your own. "
+        "That can only be switched in Zoho, under its currencies."
+    ),
+    "Achtung: Der Kurs liegt weit neben dem davor ({}). Gefragt ist, was 1 {} in {} kostet.": (
+        "Warning: this rate is far from the one before it ({}). Asked for is what 1 {} costs in {}."
+    ),
+    "Die Kurse ließen sich nicht laden: {}": "The exchange rates could not be loaded: {}",
 }
 
 # words that are the same for one and for many in German

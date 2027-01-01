@@ -310,9 +310,32 @@ BUDGET = {
 # what an item is, and what it is there for
 PRODUCT = {"goods": "Ware", "service": "Dienstleistung", "digital_service": "Digitale Dienstleistung"}
 ITEM_USE = {"sales": "Verkauf", "purchases": "Einkauf", "sales_and_purchases": "Verkauf und Einkauf"}
+# what an account of the chart is; the last three are not in the documentation of the API
+ACCOUNT_TYPE = {
+    "bank": "Bank",
+    "cash": "Kasse",
+    "credit_card": "Kreditkarte",
+    "accounts_receivable": "Forderungen aus Lieferungen",
+    "other_current_asset": "Sonstiges Umlaufvermögen",
+    "fixed_asset": "Anlagevermögen",
+    "other_asset": "Sonstiges Vermögen",
+    "accounts_payable": "Verbindlichkeiten aus Lieferungen",
+    "other_current_liability": "Kurzfristige Verbindlichkeit",
+    "long_term_liability": "Langfristige Verbindlichkeit",
+    "equity": "Eigenkapital",
+    "income": "Ertrag",
+    "other_income": "Sonstiger Ertrag",
+    "cost_of_goods_sold": "Wareneinsatz",
+    "expense": "Aufwand",
+    "other_expense": "Sonstiger Aufwand",
+    "stock": "Vorräte",
+    "payment_clearing": "Zahlungsverrechnung",
+    "other_liability": "Sonstige Verbindlichkeit",
+}
 # a compound tax is worked out on the price with the other taxes already on it
 TAX = {"tax": "einfach", "compound_tax": "zusammengesetzt"}
 WORDS = {
+    "account": ACCOUNT_TYPE,
     "booking": BOOKING,
     "cycle": CYCLE,
     "billing": BILLING,
