@@ -1895,8 +1895,10 @@ ENGLISH: dict[str, str] = {
     "Zoho kann den bisherigen Steuersatz dabei stilllegen und dafür einen neuen anlegen.": (
         "Zoho may make the present tax rate inactive and create a new one in its place."
     ),
-    "Umgestellt werden Entwürfe von Rechnungen und Aufträgen, Wiederkehrendes, Projekte und Abos.": (
-        "Drafts of invoices and sales orders, recurring ones, projects and subscriptions are changed as well."
+    "Umgestellt werden Entwürfe von Rechnungen und Aufträgen, Wiederkehrendes, Projekte und Abos. "
+    "Zoho macht das erst einige Minuten danach.": (
+        "Drafts of invoices and sales orders, recurring ones, projects and subscriptions are changed as well. "
+        "Zoho does so a few minutes later."
     ),
     "Entwürfe, Wiederkehrendes und Projekte behalten den bisherigen Steuersatz.": (
         "Drafts, recurring ones and projects keep the present tax rate."
