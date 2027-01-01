@@ -8,6 +8,7 @@ again afterwards, what has become of it (Trace in writes.py).
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from decimal import Decimal
@@ -19,7 +20,7 @@ from .i18n import t
 from .masters import Choice, Masters
 from .modules import MODULES
 from .values import InputError, show, show_amount, show_date, show_rate, to_decimal
-from .writes import Plan, Trace, Traced
+from .writes import Batch, Plan, Trace, Traced
 
 ZERO, CENT = Decimal(0), Decimal("0.005")
 PATH = "banktransactions"
@@ -269,6 +270,48 @@ def release_plan(row: dict, record: dict, client: ZohoClient, company: Company) 
         deletes=deletes,
         trace=Trace(ready, look),
     )
+
+
+def release_batch(rows: list[dict], read: Callable[[dict], dict], client: ZohoClient, company: Company) -> Batch:
+    """Several lines taken back out of their bookings, with one confirmation. `read` gets the record of a row."""
+    with ThreadPoolExecutor(4) as pool:  # Zoho allows five calls at once
+        plans = tuple(pool.map(lambda row: release_plan(row, read(row), client, company), rows))
+    seen: set[str] = set()
+    for row, plan in zip(rows, plans, strict=True):
+        numbers = {str(booking["transaction_id"]) for booking in plan.before["bookings"]}
+        if seen & numbers:  # a transfer stands in two accounts, and one line can have several bookings
+            raise InputError(
+                t("Zwei markierte Zeilen gehören zusammen, bitte nur eine davon markieren: {}", describe(row))
+            )
+        seen |= numbers
+    head, lines = tuple(t(title) for title in COLUMNS), []
+    for plan in plans:
+        fate = t("wird gelöscht") if plan.deletes else t("bleibt stehen")
+        lines.append((*("\n".join(cells) for cells in zip(*plan.table[1:], strict=True)), fate))
+    notes = []
+    if gone := sum(plan.deletes for plan in plans):
+        text = t(
+            "Zoho löscht dabei die Buchungen, die aus einem Bankumsatz entstanden sind, ohne Weg zurück: {}.", gone
+        )
+        notes.append(text)
+    found = [booking for plan in plans for booking in plan.before["bookings"]]
+    if done := sum(booking.get("reconcile_status") == "reconciled" for booking in found):
+        notes.append(t("Achtung: In Zoho schon mit dem Kontoauszug abgestimmt: {}.", done))
+    return _batch(t("Zuordnung zum Bankumsatz lösen"), plans, rows, (*head, t("Buchung")), lines, notes)
+
+
+def move_batch(lines: list[dict], company: Company, action: str) -> Batch:
+    """Several lines excluded or opened again, with one confirmation."""
+    plans = tuple((exclude_plan if action == "exclude" else restore_plan)(line, company) for line in lines)
+    table = _table(lines)
+    notes = [t("Zoho zählt sie dann nicht mehr als offen. F7 mit Status Ausgeschlossen zeigt sie wieder.")]
+    return _batch(plans[0].action, plans, lines, table[0], table[1:], notes if action == "exclude" else [])
+
+
+def _batch(action: str, plans: tuple[Plan, ...], rows: list[dict], head, table, notes: list[str]) -> Batch:
+    accounts = ", ".join(dict.fromkeys(str(row.get("account_name") or "") for row in rows))
+    preview = ((t("Bankkonto"), accounts), (t("Bankumsätze"), str(len(plans))))
+    return Batch(action, plans, preview, (tuple(head), *table), tuple(notes))
 
 
 # --- a new booking from a line -------------------------------------------------------

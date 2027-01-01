@@ -2,6 +2,7 @@
 
 from dataclasses import replace
 from decimal import Decimal
+from functools import partial
 
 import pytest
 from textual.widgets import DataTable, Input
@@ -17,6 +18,7 @@ from zohoterm.bank import (
     describe,
     exclude_plan,
     match_plan,
+    release_batch,
     release_plan,
     restore_plan,
     start,
@@ -31,7 +33,7 @@ from zohoterm.modules import LISTS, MODULES
 from zohoterm.session import Query, bank_lines, load_next, load_record
 from zohoterm.ui.app import ZohoTerminal
 from zohoterm.ui.bank import BankFormScreen, MatchScreen
-from zohoterm.ui.booking import LineDialog, PreviewScreen
+from zohoterm.ui.booking import BatchPreview, LineDialog, PreviewScreen
 from zohoterm.ui.dialogs import ChoiceDialog, MenuDialog
 from zohoterm.ui.lists import ListScreen, RecordScreen
 from zohoterm.values import InputError
@@ -398,6 +400,46 @@ def test_unmatch_keeps_the_bookings(writer, zoho):
     assert "Q-9022" in left and "Q-9025" in left
 
 
+def release_both(session, *numbers):
+    """A booking made from a line, and one that was there before: the rows of 3.2 behind them, released together."""
+    made = [waiting(session, number) for number in numbers]
+    book(session, from_line(session, numbers[0], WAYS["expense"], {}, [{"account": "2090"}]))
+    rows = [r for r in suggestions(session.client, made[1]) if r["is_best_match"]]
+    book(session, match_plan(made[1], rows, session.company))
+    both = [behind(session, line)[0] for line in made]
+    read = partial(load_record, session, MODULES["banktransactions"])
+    return release_batch(both, read, session.client, session.company)
+
+
+def test_several_are_released_with_one_confirmation(writer, zoho):
+    batch = release_both(writer, "9007", "9001")
+    assert [plan.request.path.rsplit("/", 1)[1] for plan in batch.plans] == ["uncategorize", "unmatch"]
+    assert [row[-1] for row in batch.table] == ["Buchung", "wird gelöscht", "bleibt stehen"]
+    assert "ohne Weg zurück: 1." in batch.notes[0] and len(batch.notes) == 1
+    review = writer.gate.review_all(batch)
+    assert review.word == "MUSTER LÖSCHEN"
+    outcomes = writer.gate.execute_all(batch, review, review.word)
+    assert [o.check for o in outcomes] == ["Bankumsatz ist wieder offen"] * 2
+    assert waiting(writer, "9007") and waiting(writer, "9001")
+
+
+def test_the_first_that_fails_keeps_the_rest_back(writer, zoho):
+    batch = release_both(writer, "9007", "9001")
+    zoho.faults.append(Fault("drop", "POST", "uncategorize"))
+    review = writer.gate.review_all(batch)
+    outcomes = writer.gate.execute_all(batch, review, review.word)
+    assert len(outcomes) == 1 and outcomes[0].status == UNCLEAR
+    assert not any(line["transaction_id"] == "9001" for line in waiting(writer))
+
+
+def test_two_rows_of_one_line_are_not_released_twice(writer, zoho):
+    line = waiting(writer, "9002")
+    rows = [r for r in suggestions(writer.client, line) if r["reference_number"] in ("Q-9022", "Q-9025")]
+    book(writer, match_plan(line, rows, writer.company))
+    with pytest.raises(InputError, match="gehören zusammen"):
+        release_batch(behind(writer, line), lambda row: row, writer.client, writer.company)
+
+
 def test_uncategorize_deletes_the_booking(writer, zoho):
     line = waiting(writer, "9007")
     made = book(writer, from_line(writer, "9007", WAYS["expense"], {}, [{"account": "2090"}])).record_id
@@ -610,6 +652,39 @@ async def test_a_match_is_undone_from_the_bank_bookings(ui, zoho):
     assert "wieder offen" in ui.shown("#warnings")
     await ui.keys("f12", "f9")
     assert "release" not in dict(ui.screen.actions)
+
+
+async def test_marked_bookings_are_released_together(ui, zoho):
+    release_both(ui.app.session, "9007", "9001")
+    before = len(zoho.writes())
+    await ui.go("3.2")
+    linked = [i for i, row in enumerate(ui.screen.rows) if row.get("imported_transaction_id") in ("9007", "9001")]
+    table = ui.screen.query_one("#table", DataTable)
+    for i in linked:
+        table.move_cursor(row=i)
+        await ui.keys("x")
+    await ui.keys("f9")
+    assert isinstance(ui.screen, MenuDialog) and ui.screen.title_text == "2 markierte Zeilen"
+    assert [code for code, _ in ui.screen.actions] == ["release"]
+    await ui.keys("1")
+    assert isinstance(ui.screen, BatchPreview) and len(ui.screen.plan.table) == 3
+    await ui.keys("f11")
+    assert ui.shown("#technical").count("POST books/banktransactions/") == 2
+    await ui.type("muster löschen", "enter")
+    assert "2 von 2 Einträgen gebucht" in ui.shown("#warnings") and len(zoho.writes()) == before + 2
+    await ui.keys("f12")
+    assert isinstance(ui.screen, ListScreen) and not any(row[0] == "X" for row in ui.rows())
+    assert not any(row.get("imported_transaction_id") in ("9007", "9001") for row in ui.screen.rows)
+
+
+async def test_marked_lines_are_excluded_together(ui, zoho):
+    await ui.go("3.6")
+    shown = len(ui.rows())
+    await ui.keys("x", "x", "f9", "1")
+    assert isinstance(ui.screen, BatchPreview) and "nicht mehr als offen" in ui.shown("#warnings")
+    await ui.type("muster", "enter")
+    await ui.keys("f12")
+    assert len(ui.rows()) == shown - 2 and [s.path.rsplit("/", 1)[1] for s in zoho.writes()] == ["exclude"] * 2
 
 
 async def test_an_account_leads_to_its_open_lines(ui):

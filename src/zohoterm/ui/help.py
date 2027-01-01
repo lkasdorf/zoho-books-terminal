@@ -37,6 +37,7 @@ HELP = {
   Z Zuordnen, nur bei offenen Bankumsätzen (3.6). Dort markiert X die passenden Buchungen
   Mehrere Zeilen lassen sich vorbelegen, Enter arbeitet sie von oben ab.
   Export und Summen nehmen nur die markierten Zeilen, wenn es welche gibt.
+  F9 ebenso, sonst die Zeile unter dem Balken. Bankumsätze (3.2, 3.6) gehen so auch zu mehreren.
 
 [b]Eingaben[/b]
   Datum    h heute, g gestern, +7, -3, 25, 2512, 25.12.26
@@ -103,6 +104,7 @@ HELP = {
   Z Match, only for open statement lines (3.6). There X marks the bookings that belong to it
   Several rows can be given a code, Enter works through them from the top.
   Export and totals take only the marked rows if there are any.
+  So does F9, else the row under the bar. Statement lines (3.2, 3.6) can be done several at once.
 
 [b]Input[/b]
   Date     t today, y yesterday, +7, -3, 25, 2512, 25/12/26 (day first), 2026-12-25

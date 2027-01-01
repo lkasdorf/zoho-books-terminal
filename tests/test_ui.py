@@ -814,6 +814,15 @@ async def test_marked_rows_are_summed_and_exported(ui, tmp_path):
     assert rows[-3][1] == "Nummer" and [r[1] for r in rows[-2:]] == [r[2] for r in ui.rows()[:2]]
 
 
+async def test_actions_are_for_the_marked_row(ui):
+    await ui.go("2.1")
+    number = ui.rows()[0][2]
+    await ui.keys("x", "down", "f9")  # marking moves the bar on, to a bill that nobody chose
+    assert isinstance(ui.screen, MenuDialog) and number in ui.screen.title_text
+    await ui.keys("f12", "down", "x", "f9")
+    assert isinstance(ui.screen, ListScreen) and "zusammen gibt es keine Aktion" in ui.message()
+
+
 async def test_export_takes_all_rows(ui, tmp_path):
     await ui.go("2.1")
     await ui.keys("ctrl+e", "2")
