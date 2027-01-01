@@ -39,13 +39,17 @@ class Driver:
     def screen(self):
         return self.app.screen
 
+    def busy(self) -> bool:
+        return any(getattr(s, "working", False) for s in self.app.screen_stack)
+
     async def settle(self):
         await self.pilot.pause()
         for _ in range(3000):  # a slow machine gets half a minute
-            if not any(getattr(s, "working", False) for s in self.app.screen_stack):
-                break
+            if not self.busy():
+                await self.pilot.pause()
+                if not self.busy():  # a screen that has just been opened starts its work only when it is mounted
+                    break
             await asyncio.sleep(0.01)
-        await self.pilot.pause()
 
     async def keys(self, *keys):
         for name in keys:
