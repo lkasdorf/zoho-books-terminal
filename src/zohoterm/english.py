@@ -468,6 +468,13 @@ ENGLISH: dict[str, str] = {
     "Konten": "Accounts",
     "Konten, Erlöse zuerst": "Accounts, income first",
     "Konten zur Art": "Accounts for this type",
+    "Alle Konten": "All accounts",
+    "Nur mit Saldo": "With a balance only",
+    "Ohne Saldo": "Without a balance",
+    "Mit allen aktiven Konten, davon ohne Saldo: {}": "With all active accounts, of these without a balance: {}",
+    "Enter auf einem Konto öffnet das Kontoblatt, F6 zeigt auch Konten ohne Saldo": (
+        "Enter on an account opens its transactions, F6 also shows accounts without a balance"
+    ),
     "Geldkonten": "Bank and cash accounts",
     "Berichte im Entwurf": "Draft reports",
     "Offene Eingangsrechnungen": "Open bills",
@@ -1446,6 +1453,10 @@ ENGLISH: dict[str, str] = {
     "Danach im Bericht": "In the report after that",
     "Nicht im Zeitraum des Berichts: {}": "Not within the period of the report: {}",
     "{} von {} fehlen im Bericht": "{} of {} missing in the report",
+    "Zoho hat den Bericht '{}' genannt. In den Einstellungen von Zoho Expense ist wohl eingestellt, dass Namen "
+    "automatisch entstehen": (
+        "Zoho named the report '{}'. Zoho Expense is probably set to generate the names of reports automatically"
+    ),
     "{} noch im Bericht": "{} still in the report",
     "Die Auslage bleibt in Zoho und gehört danach zu keinem Bericht mehr.": "The expense stays in Zoho and belongs to "
     "no report after that.",

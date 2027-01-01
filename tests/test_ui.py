@@ -635,6 +635,20 @@ async def test_sections_stay_and_their_accounts_are_sorted(ui, number):
     assert ui.rows() == before
 
 
+async def test_f6_shows_the_accounts_without_a_balance(ui):
+    await ui.go("6.3")
+    before = ui.rows()
+    assert ui.screen.active_bindings["f6"].binding.description == "Alle Konten"
+    await ui.keys("f6")
+    assert len(ui.rows()) > len(before) and "ohne Saldo" in ui.message()
+    assert ui.screen.active_bindings["f6"].binding.description == "Nur mit Saldo"
+    await ui.keys("f6")
+    assert ui.rows() == before
+    await ui.keys("f12")
+    await ui.go("6.2")
+    assert "f6" not in ui.screen.active_bindings
+
+
 async def test_a_statement_can_be_sorted_and_put_back(ui, zoho):
     zoho.of("muster").lines.clear()  # or the message would be about them
     await ui.go("3.5")

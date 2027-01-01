@@ -2994,6 +2994,21 @@ def hold(numbers: list[str], but: tuple[str, ...] = ()) -> Callable[[object], st
     return held
 
 
+def _named(name: str) -> Callable[[object], str]:
+    """For the read-back: the name of a report. Zoho Expense can be set to give the names itself."""
+
+    def same(found) -> str:
+        if " ".join(str(found or "").split()) == name:
+            return ""
+        return t(
+            "Zoho hat den Bericht '{}' genannt. In den Einstellungen von Zoho Expense ist wohl eingestellt, dass Namen "
+            "automatisch entstehen",
+            found or t("leer"),
+        )
+
+    return same
+
+
 def _ze_report(form: FormSpec, values: dict, lines: list[dict], masters: Masters, old: dict | None) -> _Draft:
     name, start, end = " ".join(values["report_name"].split()), values["start_date"], values["end_date"]
     if end < start:
@@ -3012,7 +3027,7 @@ def _ze_report(form: FormSpec, values: dict, lines: list[dict], masters: Masters
         "expenses": [{"expense_id": number, "order": i} for i, number in enumerate(numbers, 1)] or None,
     }
     expect = {
-        "report_name": name,
+        "report_name": _named(name),
         "start_date": _on(start),
         "end_date": _on(end),
         "description": _told(text),

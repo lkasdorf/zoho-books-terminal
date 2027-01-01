@@ -23,7 +23,7 @@ from zohoterm.ui.booking import (
 from zohoterm.ui.dialogs import MenuDialog
 from zohoterm.ui.lists import ListScreen, RecordScreen
 from zohoterm.values import InputError
-from zohoterm.writes import BOOKED, REFUSED, UNCLEAR, GateError
+from zohoterm.writes import BOOKED, REFUSED, UNCLEAR, GateError, differences
 
 REPORTS, EXPENSES = MODULES["ze_reports"], MODULES["ze_expenses"]
 NEW = {"report_name": "Fahrt nach Mwanza", "start_date": "2.6.26", "end_date": "5.6.26"}
@@ -81,6 +81,14 @@ def test_a_report_without_expenses_names_none(writer):
     made = plan(writer, "ze_report", NEW)
     assert "expenses" not in made.request.body and "description" not in made.request.body
     assert dict(made.preview)["Auslagen"] == "keine" and done(writer, made)["expenses"] == []
+
+
+def test_a_name_that_zoho_gives_itself_is_explained(writer):
+    """Zoho Expense can be set to name the reports, and then it passes over the name that was sent."""
+    expect = {"report_name": plan(writer, "ze_report", NEW).expect["report_name"]}
+    assert differences(expect, {"report_name": NEW["report_name"]}) == []
+    (told,) = differences(expect, {"report_name": "Erika Muster June 2026"})
+    assert told.startswith("Name: Zoho hat den Bericht 'Erika Muster June 2026' genannt") and "automatisch" in told
 
 
 @pytest.mark.parametrize(

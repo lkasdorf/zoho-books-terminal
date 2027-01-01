@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 - Booking log (8.3): F10 or Ctrl+C copies the steps of a booking to the clipboard, or only the part marked with the mouse.
 - Several statement lines at once: mark bookings with `X` in 3.2, and F9 unmatches them with one preview and one confirmation. The same works for excluding lines and opening them again in 3.6. Each one is sent and read back on its own, and the first that does not go through cleanly stops the rest.
+- Trial balance (6.3): F6 also shows the active accounts without a balance, which Zoho leaves out, and F6 again hides them. The export contains what is on the screen.
 - Invoices (1.1): F9 makes a voided invoice a draft again. Together with "Void" this takes back an invoice that was marked as sent by mistake.
 - The preview asks back if you mark an invoice or a quote as sent, or send a document by email, that is dated in the future.
 
@@ -20,6 +21,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - Lists: F9 takes the row marked with `X`, and only without a mark the one under the bar. Before, it always took the row under the bar, which moves on when you mark one.
 - The preview for voiding an invoice with hours, or a bill with a purchase order, now says what Zoho does: the hours stay invoiced and the order stays billed. Before, it only said that this is not documented.
 - The preview for deleting a bill with a purchase order says that Zoho lists the order as open again as soon as no bill for it is left.
+- Reports of Zoho Expense (7.2): if Zoho gives a report a name of its own, the result now says that and why. Before, it only said that the name differs.
 - Payment reminder (code `9`) on a draft invoice now says what to do first: send it or mark it as sent.
 
 ### Fixed

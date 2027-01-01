@@ -15,6 +15,7 @@ from decimal import Decimal
 from .api import ApiError, ZohoClient
 from .forms import REFUNDS, refund_amount
 from .i18n import Text, t
+from .masters import fold
 from .modules import MODULES, SOURCES, Column
 from .tables import Table, from_records
 from .values import round_half_up, show_amount, show_date, to_decimal, unpaid
@@ -38,6 +39,14 @@ AT_ONCE = 4  # Zoho allows five to ten calls at the same time, one stays free fo
 MOST_MONTHS = 24  # each is a call of its own
 CENT = Decimal("0.01")
 WAITING = ("uncategorized", "pending")  # fetched from the bank, but not in the books yet
+# the sections of the trial balance by the beginning of their name, and the types of account that belong there
+SECTIONS = {
+    "asset": ("asset", "bank", "cash", "receivable", "stock", "clearing"),
+    "liabilit": ("liabilit", "payable", "credit_card"),
+    "equit": ("equity",),
+    "income": ("income",),
+    "expense": ("expense", "cost_of_goods"),
+}
 NOT_BOOKED = ("draft", "void", "pending_approval", "approved", "rejected")
 
 
@@ -277,7 +286,9 @@ def _walk(nodes: list[dict], columns: tuple[Column, ...], level: int = 0) -> Ite
         totals = [to_decimal(node.get(k)) for k in amounts]
         if not children:
             if name or any(totals):
-                yield level, [name, node.get("account_code") or "", *totals], id(nodes)
+                # without any amount it is a section in which there is nothing, and that keeps its place
+                group = 0 if all(amount is None for amount in totals) else id(nodes)
+                yield level, [name, node.get("account_code") or "", *totals], group
             continue
         inner = level + 1 if name else level
         if name:
@@ -333,7 +344,53 @@ def _compare(body: dict, report: Report, sheet: Table, end: date) -> list[str]:
     return [] if both else [t("Achtung: Die Saldenliste ließ sich nicht mit der Bilanz vergleichen.")]
 
 
-def run(client: ZohoClient, key: str, start: date, end: date, account_id: str = "", account_name: str = "") -> Table:
+def _with_empty(content: list[dict], accounts: list[dict]) -> tuple[list[dict], int]:
+    """The trial balance with the accounts that Zoho leaves out because they have no balance, and how many these are."""
+    known: set = set()
+
+    def note(nodes: list[dict]) -> None:
+        for node in nodes:
+            known.update((str(node.get("account_id") or ""), (_name(node), str(node.get("account_code") or ""))))
+            note(_children(node))
+
+    def place(node: dict) -> tuple:
+        code = str(node.get("account_code") or "")
+        return not code, code.rjust(12), fold(_name(node))
+
+    note(content)
+    left: dict[str, list[dict]] = {}
+    for account in accounts:
+        name, code = str(account.get("account_name") or ""), str(account.get("account_code") or "")
+        if account.get("is_active") is False or str(account.get("account_id")) in known or (name, code) in known:
+            continue
+        kind = str(account.get("account_type") or "")
+        section = next((s for s, parts in SECTIONS.items() if any(part in kind for part in parts)), "")
+        row = {"name": name, "account_code": code, "net_debit_total": 0, "net_credit_total": 0}
+        left.setdefault(section, []).append(row)
+    added = sum(map(len, left.values()))
+    sections = []
+    for node in _children(content[0]) if len(content) == 1 else content:
+        rows = _children(node)
+        if new := left.pop(next((s for s in left if s and _name(node).lower().startswith(s)), None), None):
+            # in the order of the accounts, as long as Zoho has none below another
+            flat = not any(_children(row) for row in rows)
+            rows = sorted([*rows, *new], key=place) if flat else [*rows, *sorted(new, key=place)]
+        sections.append({**node, CHILDREN[0]: rows})
+    if rest := [row for rows in left.values() for row in rows]:
+        sections.append({"name": t("Ohne Saldo"), CHILDREN[0]: sorted(rest, key=place)})
+    return [{**content[0], CHILDREN[0]: sections}] if len(content) == 1 else sections, added
+
+
+def run(
+    client: ZohoClient,
+    key: str,
+    start: date,
+    end: date,
+    account_id: str = "",
+    account_name: str = "",
+    whole: bool = False,
+) -> Table:
+    """whole: the trial balance with all active accounts, also those without a balance."""
     report = REPORTS[key]
     if end < start:
         raise ApiError(t("Das Ende liegt vor dem Beginn"))
@@ -356,7 +413,10 @@ def run(client: ZohoClient, key: str, start: date, end: date, account_id: str = 
     else:
         body = client.get(report.path, params)
         notes = check_period(report, body, start, end)
-    content = _content(body)
+    content, empty = _content(body), None
+    if report.shape == "balance" and whole and content:
+        accounts = client.pages("chartofaccounts", "chartofaccounts", {"filter_by": "AccountType.All"})
+        content, empty = _with_empty(content, list(accounts))
     if report.shape == "sales" and content:
         # Zoho names the currency of the customer, but the amounts are in the one of the books
         sums = {k: sum(to_decimal(r.get(k)) or 0 for r in content) for k in ("count", "sales", "sales_with_tax")}
@@ -370,6 +430,8 @@ def run(client: ZohoClient, key: str, start: date, end: date, account_id: str = 
     if not table.rows:
         notes.append(t("Der Bericht ist leer."))
     table.notes, table.subtitle = notes, f"{client.company.name}, {span}"
+    if empty is not None:
+        table.checked = t("Mit allen aktiven Konten, davon ohne Saldo: {}", empty)
     return table
 
 

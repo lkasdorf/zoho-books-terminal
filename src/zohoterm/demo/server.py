@@ -2338,10 +2338,13 @@ class Books:
         if name == "trialbalance":
             if custom:  # as the real one: only what moved in the period
                 sums = self._balances(start, end)
-            groups: dict[str, list] = {}
+            # as the real one: all five sections, and in them only accounts with a balance
+            groups: dict[str, list] = {name: [] for name in ("Assets", "Liabilities", "Equities", "Income", "Expense")}
+            sections = {"liability": "Liabilities", "payable": "Liabilities", "credit": "Liabilities"}
+            sections |= {"equity": "Equities", "income": "Income", "expense": "Expense", "sold": "Expense"}
             for a in self.table("books", "chartofaccounts").values():
                 if value := sums.get(a["account_id"]):
-                    groups.setdefault(a["account_type"], []).append(
+                    groups[sections.get(a["account_type"].split("_")[-1], "Assets")].append(
                         {
                             "name": a["account_name"],
                             "account_code": a["account_code"],

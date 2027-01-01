@@ -126,6 +126,37 @@ def test_the_trial_balance_shows_closing_balances(muster):
     assert len(sheet) > 5 and all(listed[name] == abs(total) for name, total in sheet.items())
 
 
+def test_the_trial_balance_can_show_the_accounts_without_a_balance(muster, zoho):
+    chart = zoho.of("muster").table("books", "chartofaccounts")
+    asleep = next(a for a in chart.values() if a["account_type"] == "expense" and a["account_code"])
+    first, whole = date(2026, 1, 1), lambda end: run(muster.client, "trialbalance", end, end, whole=True)
+    plain, full = run(muster.client, "trialbalance", first, first), whole(first)
+    here, there = ({r[0] for r in table.rows if r[1]} for table in (plain, full))
+    assert here < there == {a["account_name"] for a in chart.values() if a.get("is_active", True)}
+    assert full.rows[-1] == plain.rows[-1] and f"ohne Saldo: {len(there - here)}" in full.checked
+    empty = [r for r in full.rows if r[0] in there - here]
+    assert all(r[2:] == [0, 0] for r in empty)
+
+    # each in its section, in the order of the codes, and there they can be sorted
+    names = [r[0] for r in full.rows]
+    places = [names.index(s) for s in ("Assets", "Liabilities", "Equities", "Income", "Expense")]
+    assert places == sorted(places) and "Ohne Saldo" not in names
+    for place, end in zip(places, [*places[1:], len(names) - 1], strict=True):
+        codes = [r[1] for r in full.rows[place + 1 : end]]
+        assert codes == sorted(codes) and len(set(full.groups[place + 1 : end])) == 1 and not full.groups[place]
+
+    asleep["is_active"] = False
+    left = {r[0] for r in whole(first).rows}
+    assert (asleep["account_name"] in left) == (asleep["account_name"] in here)
+
+
+def test_an_account_of_an_unknown_kind_gets_a_section_of_its_own(muster, zoho):
+    chart = zoho.of("muster").table("books", "chartofaccounts")
+    chart["new"] = {"account_id": "new", "account_name": "Neu", "account_code": "9999", "account_type": "something"}
+    rows = run(muster.client, "trialbalance", START, END, whole=True).rows
+    assert [r[0] for r in rows[-3:]] == ["Ohne Saldo", "Neu", "Summe"]
+
+
 def test_a_trial_balance_of_another_day_is_refused(muster, monkeypatch):
     """Zoho does not name the day here, so only the balance sheet can tell."""
     get = muster.client.get
