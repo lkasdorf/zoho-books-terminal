@@ -74,13 +74,18 @@ def name_of(currency: dict) -> str:
 
 
 def can_have_rates(currency: dict) -> None:
+    code = currency.get("currency_code")
     if currency.get("is_base_currency"):
-        raise InputError(t("{} ist die Basiswährung und hat keinen Kurs", currency.get("currency_code")))
-
-
-def own_rates(currency: dict) -> list[dict]:
-    """The rates that somebody has entered. One that Zoho has fetched has no day, and nobody can change it."""
-    return [row for row in currency.get("rates") or [] if day_of(row) and _number_of(row)]
+        raise InputError(t("{} ist die Basiswährung und hat keinen Kurs", code))
+    # Zoho takes a rate of one's own even then, but lists it nowhere, so that nobody can change or delete it here
+    if currency.get("auto_exchange_rate_enabled") or any(not day_of(row) for row in currency.get("rates") or []):
+        raise InputError(
+            t(
+                "Die Kurse für {} holt Zoho selbst. Eigene gehen erst, wenn das in Zoho bei den Währungen "
+                "abgeschaltet ist.",
+                code,
+            )
+        )
 
 
 def _same(row: dict, rate: Decimal) -> bool:
@@ -117,13 +122,7 @@ def rate_plan(currency: dict, values: dict, base: str, company: Company, old: di
             t("Für den {} steht schon der Kurs {}. Ändern geht mit F9", show_date(day), exact(there.get("rate")))
         )
     before, later = in_force(others, day), [r for r in others if day_of(r) > day.isoformat()]
-    notes = [
-        t("Belege, die schon gebucht sind, behalten ihren Kurs."),
-        t(
-            "Holt Zoho die Kurse für diese Firma selbst, sind eigene laut Zoho nicht vorgesehen. Umstellen lässt "
-            "sich das nur in Zoho bei den Währungen."
-        ),
-    ]
+    notes = [t("Belege, die schon gebucht sind, behalten ihren Kurs.")]
     if before and (known := to_decimal(before.get("rate"))) and abs(rate / known - 1) > FAR:
         code = currency.get("currency_code")
         notes.insert(

@@ -17,7 +17,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - The header of the main menu shows the version of the program and the Zoho user the login belongs to, as far as the window has room.
 - A website in English and German: <https://lkasdorf.github.io/zoho-books-terminal/>. It is built from `site/` with every change to `main`.
 - Tax rates (4.4): enter, change, copy and delete them. A change also asks whether drafts and recurring documents take over the new rate. If Zoho makes the old rate inactive and creates a new one in its place, the result says so. Tax groups are still edited in Zoho itself.
-- Fixed assets (4.3): enter, change, copy and delete them, start their depreciation, sell them with an invoice, write them off, cancel them and make a cancelled one a draft again. The preview names what Zoho books or deletes by itself. The form includes the custom fields of the company.
+- Fixed assets (4.3): enter, change, copy and delete them, start their depreciation, sell them with an invoice, write them off, cancel them and make a cancelled one a draft again. Zoho has fixed assets from the Premium plan on. The preview names what Zoho books or deletes by itself. The form includes the custom fields of the company.
 - Asset types (4.6): a new list, with entering, changing, copying and deleting.
 - The view of an asset shows its history and the future depreciation by year.
 - Advances in Zoho Expense (7.5): enter, change, copy, delete, submit, recall, approve and reject them, and record that an advance has been returned. Zoho only knows the return of the whole advance.
@@ -26,6 +26,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Changed
 
+- An edit that changes nothing is no longer booked. The form says so instead of opening the preview.
 - The list and the view of the chart of accounts show the type of an account in words instead of Zoho's own names such as `other_current_asset`.
 - The guided setup asks for the short word of a company and for the word that confirms bookings separately. Enter takes the short word for both.
 - A new document no longer takes over a tax rate that is inactive in Zoho, for example from a copy. The form says so and F4 shows the active ones.
@@ -33,7 +34,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Fixed
 
-- If Zoho fetches the exchange rates of a company by itself, its list of currencies names them as 0. The list (4.5) and all forms now show and take the rate of today. Such a rate cannot be edited or deleted, and F9 says so.
+- If Zoho fetches the exchange rates of a company by itself, its list of currencies names them as 0. The list (4.5) and all forms now show and take the rate of today. Rates of your own are refused in this case, because Zoho would take them but not show them.
 - Tax rates with decimals were shown rounded in the choices, 7.5 % as 8 %. They now appear as they are in Zoho. The program always calculated with the exact rate.
 - A document with a tax rate that is inactive in Zoho keeps its percentage when you open it here. Before, the preview calculated its total without tax.
 - The view of an asset showed only what the list already says. It now has everything Zoho keeps about it.

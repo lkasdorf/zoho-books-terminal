@@ -4246,14 +4246,10 @@ def _account(form: FormSpec, values: dict, lines: list[dict], masters: Masters, 
     text, parent, was = values.get("description") or "", values.get("parent"), old or {}
     if parent and parent.id == str(was.get("account_id")):
         raise InputError(t("Ein Konto kann nicht sich selbst übergeordnet sein"))
-    notes = []
     if parent and (other := parent.data.get("account_type")) and other != kind:
-        notes.append(
-            t(
-                "Das übergeordnete Konto hat eine andere Art ({}). Ob Zoho das annimmt, ist nicht dokumentiert.",
-                show(other, "account"),
-            )
-        )
+        other = show(other, "account")
+        raise InputError(t("Das übergeordnete Konto hat eine andere Art ({}). Zoho verlangt dieselbe.", other))
+    notes = []
     if old and kind != was.get("account_type"):
         if was.get("is_system_account"):
             notes.append(t("Das Konto hat Zoho selbst angelegt. Seine Art lässt sich laut Zoho nicht ändern."))
@@ -4944,8 +4940,10 @@ def build(
     record_id = str(old[module.id_field])
     was, was_lines = load(form, old, masters)
     changed = what_changed(form, was, values, ("receipt", "moves"))
-    if receipt and not changed and lines == was_lines:
-        return receipt.plan(old)
+    if not changed and lines == was_lines:
+        if receipt:
+            return receipt.plan(old)
+        raise InputError(t("Es ist nichts geändert, es gibt nichts zu buchen"))
     return Plan(
         company.key,
         t("{} ändern", form.title),

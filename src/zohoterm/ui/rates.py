@@ -16,7 +16,6 @@ from ..rates import (
     about,
     can_have_rates,
     name_of,
-    own_rates,
     rate_line,
     rate_plan,
     rate_undo_plan,
@@ -57,7 +56,9 @@ def _load(screen: BaseScreen, row: dict, after: Callable, then: Callable[[dict, 
         can_have_rates(row)
         currency = load_record(session, CURRENCIES, row)
         can_have_rates(currency)  # the row may be a mere choice
-        return with_rates(session.client, currency), session.masters.base_currency().label
+        currency = with_rates(session.client, currency)
+        can_have_rates(currency)
+        return currency, session.masters.base_currency().label
 
     screen.job(load, lambda found: then(*found), failed=lambda _error: after(None))
 
@@ -99,7 +100,7 @@ def _one_rate(screen: BaseScreen, row: dict, after: Callable, title: str, then: 
     """Go on with one rate of this currency, chosen by the person."""
 
     def ready(currency: dict, base: str) -> None:
-        rates = {str(r["exchange_rate_id"]): r for r in own_rates(currency)}
+        rates = {str(r["exchange_rate_id"]): r for r in currency["rates"]}
 
         def chosen(choice: Choice | None) -> None:
             if choice is None:
@@ -111,10 +112,7 @@ def _one_rate(screen: BaseScreen, row: dict, after: Callable, title: str, then: 
             choices = [Choice(number, rate_line(currency, r, base), r) for number, r in rates.items()]
             screen.app.push_screen(ChoiceDialog(title, choices), chosen)
         else:
-            fetched = t(
-                "{}: Zoho holt den Kurs selbst. Ändern und löschen lassen sich nur eigene Kurse", name_of(currency)
-            )
-            screen.say(fetched if currency["rates"] else t("{}, noch ohne Kurs", name_of(currency)), "warn")
+            screen.say(t("{}, noch ohne Kurs", name_of(currency)), "warn")
             after(None)
 
     _load(screen, row, after, ready)

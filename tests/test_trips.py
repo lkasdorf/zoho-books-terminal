@@ -142,6 +142,7 @@ def test_the_old_words_of_zoho_for_hotel_and_car_are_understood(writer, zoho):
     row["itineraries"][0]["travel_mode"] = "by_road"
     values, lines, old = change(writer, WAITING)
     assert lines[0]["mode"] == "car" and lines[0]["origin"] == "Dodoma"
+    values["trip_name"] = "Dodoma"
     made = build(FORMS["ze_trip"], values, lines, writer.masters, writer.company, old)
     assert made.request.body["itineraries"][0]["travel_mode"] == "by_road"
     row["itineraries"][0]["travel_mode"] = "rocket"

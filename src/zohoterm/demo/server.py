@@ -455,6 +455,7 @@ class Books:
                 self._write_down(asset)
         self.rates: dict[str, list[dict]] = {}  # by currency
         self.fetched: dict[str, float] = {}  # the rates of today, if this company lets Zoho fetch them
+        self.entered: set[str] = set()  # the currencies that got a rate all the same
         for currency in self.table("books", "settings/currencies").values():
             for row in data.exchange_rates(today, currency):
                 self.exchange_rate(currency, row)
@@ -2008,6 +2009,8 @@ class Books:
         self._known("settings/currencies", currency, "Currency")
         if parent and (kind in ("bank", "credit_card") or parent == number):
             raise Refusal(400, 4, "Invalid value passed for parent_account_id")
+        if parent and self.table("books", "chartofaccounts")[parent]["account_type"] != kind:
+            raise Refusal(400, 11039, "The chosen parent and child accounts should be of the same type.")
         return {
             "account_name": body["account_name"],
             "account_type": kind,
@@ -3601,14 +3604,18 @@ class _Handler(BaseHTTPRequestHandler):
         """The exchange rates below a currency."""
         rows = books.rates.get(currency["currency_id"]) or []
         if not rate_id and self.command == "GET" and currency["currency_id"] in books.fetched:
-            today = [{"exchange_rate_id": "", "effective_date": "", "rate": books.fetched[currency["currency_id"]]}]
-            return 200, {**ok, **self._page(today, "exchange_rates", params)}, ""
+            today = {key: currency[key] for key in ("currency_id", "currency_code")}
+            today |= {"is_market_closed_rates": False, "rate": books.fetched[currency["currency_id"]]}
+            return 200, {**ok, **self._page([today], "exchange_rates", params)}, ""
         if not rate_id and self.command == "GET":
+            if not rows:
+                raise Refusal(404, 1002, "Resource does not exist.")
             rows = [r for r in rows if r["effective_date"] >= params.get("from_date", "")]
             rows = sorted(rows, key=lambda r: r["effective_date"], reverse=params.get("sort_order") == "D")
             return 200, {**ok, **self._page(rows, "exchange_rates", params)}, ""
         if not rate_id and self.command == "POST":
             books.exchange_rate(currency, body)
+            books.entered.add(currency["currency_id"])
             return 201, {**ok, "message": "The exchange rate has been added.", "exchange_rate": 1}, ""
         rate = next((r for r in rows if r["exchange_rate_id"] == rate_id), None)
         if rate is None:
@@ -3675,6 +3682,8 @@ class _Handler(BaseHTTPRequestHandler):
 
     @staticmethod
     def _detail(books: Books, module, record: dict) -> dict:
+        if module.path == "settings/currencies":
+            return {**record, "auto_exchange_rate_enabled": bool(books.fetched)}
         if module.path == "expensereports":
             rows = books.in_report(record["report_id"])
             total = round(sum(e["total"] for e in rows), 2)
@@ -3878,7 +3887,8 @@ class _Handler(BaseHTTPRequestHandler):
             left_out = {*DETAIL_ONLY, "created_time", "last_modified_time"}
         slim = [{k: v for k, v in r.items() if k not in left_out} for r in rows]
         if module.path == "settings/currencies" and books.fetched:
-            slim = [{**row, "exchange_rate": 0.0, "effective_date": ""} for row in slim]
+            untold = {"exchange_rate": 0.0, "effective_date": ""}
+            slim = [row if row["currency_id"] in books.entered else {**row, **untold} for row in slim]
         if module.path == "recurringexpenses":
             slim = [_spelled(row) for row in slim]
         if module.path == "fixedassets":

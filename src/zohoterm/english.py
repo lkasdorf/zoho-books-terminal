@@ -2476,9 +2476,10 @@ ENGLISH: dict[str, str] = {
     "stillgelegt": "inactive",
     "Kontonummer, gibt es in Zoho nur einmal": "number of the account, exists only once in Zoho",
     "ein Konto derselben Art, leer: keines": "an account of the same type, empty: none",
+    "Es ist nichts geändert, es gibt nichts zu buchen": "Nothing has changed, there is nothing to book",
     "Ein Konto kann nicht sich selbst übergeordnet sein": "An account cannot be its own parent",
-    "Das übergeordnete Konto hat eine andere Art ({}). Ob Zoho das annimmt, ist nicht dokumentiert.": (
-        "The parent account is of another type ({}). Whether Zoho accepts that is not documented."
+    "Das übergeordnete Konto hat eine andere Art ({}). Zoho verlangt dieselbe.": (
+        "The parent account is of another type ({}). Zoho demands the same one."
     ),
     "Das Konto hat Zoho selbst angelegt. Seine Art lässt sich laut Zoho nicht ändern.": (
         "Zoho created this account itself. According to Zoho its type cannot be changed."
@@ -2510,8 +2511,9 @@ ENGLISH: dict[str, str] = {
     "{}, noch ohne Kurs": "{}, no exchange rate yet",
     "{} ab {}": "{} from {}",
     "{}, von Zoho geholt": "{}, fetched by Zoho",
-    "{}: Zoho holt den Kurs selbst. Ändern und löschen lassen sich nur eigene Kurse": (
-        "{}: Zoho fetches the exchange rate itself. Only rates of your own can be edited and deleted"
+    "Die Kurse für {} holt Zoho selbst. Eigene gehen erst, wenn das in Zoho bei den Währungen abgeschaltet ist.": (
+        "Zoho fetches the exchange rates for {} itself. Your own only work once that is switched off in Zoho, "
+        "under its currencies."
     ),
     "Kurs davor": "Rate before it",
     "Danach gilt wieder": "Valid again after that",
@@ -2530,11 +2532,6 @@ ENGLISH: dict[str, str] = {
     "Der Kurs gilt nur, bis am {} der nächste beginnt.": "The rate is only valid until the next one starts on {}.",
     "Belege, die schon gebucht sind, behalten ihren Kurs.": (
         "Documents that are already booked keep their exchange rate."
-    ),
-    "Holt Zoho die Kurse für diese Firma selbst, sind eigene laut Zoho nicht vorgesehen. Umstellen lässt "
-    "sich das nur in Zoho bei den Währungen.": (
-        "If Zoho fetches the exchange rates of this company itself, it does not provide for your own. "
-        "That can only be switched in Zoho, under its currencies."
     ),
     "Achtung: Der Kurs liegt weit neben dem davor ({}). Gefragt ist, was 1 {} in {} kostet.": (
         "Warning: this rate is far from the one before it ({}). Asked for is what 1 {} costs in {}."

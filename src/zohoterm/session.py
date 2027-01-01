@@ -15,7 +15,7 @@ from .config import LOCKED, WRITE, Company, ConfigError, Settings
 from .forms import MOVES, target_of
 from .i18n import t
 from .journal import BookingLog
-from .masters import Masters, with_todays_rates
+from .masters import Masters, TodaysRates
 from .modules import Module, parts_of
 from .secrets import read_credentials
 from .token import TokenSource
@@ -189,7 +189,7 @@ def load_page(session: Session, module: Module, query: Query, number: int = 1) -
             if not row.get("currency_code"):
                 row["currency_code"] = session.masters.contact_currency(row.get(module.party))
     if module.key == "currencies":
-        kept = with_todays_rates(session.client, kept)
+        kept = TodaysRates(session.client).fill(kept)
     days = [day for r in rows if (day := _day(module, r))]
     reach = (min if _newest_first(module, query) else max)(days, default="")
     return Listing(kept, more, len(rows) - len(kept), number, reach)

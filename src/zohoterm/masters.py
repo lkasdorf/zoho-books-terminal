@@ -135,7 +135,12 @@ def rate_path(currency: dict) -> str:
 
 def rates_of(client: ZohoClient, currency: dict) -> list[dict]:
     """The newest first. If Zoho fetches the rates by itself, there is only the one of today, without a day."""
-    rows = list(client.pages(rate_path(currency), "exchange_rates"))
+    try:
+        rows = list(client.pages(rate_path(currency), "exchange_rates"))
+    except ApiError as exc:
+        if str(exc.code) != "1002":
+            raise
+        rows = []  # Zoho says that the list does not exist, not that it is empty
     return sorted(rows, key=lambda row: day_of(row) or "9999", reverse=True)
 
 
@@ -148,29 +153,54 @@ def in_force(rows: list[dict], day: date) -> dict | None:
     return next((row for row in rows if day_of(row) <= day.isoformat()), None)
 
 
-def _rate_of_today(client: ZohoClient, currency: dict) -> dict:
-    if currency.get("is_base_currency"):
-        return {}
-    try:
-        return in_force(rates_of(client, currency), date.today()) or {}
-    except ApiError:
-        return {}  # the currency is still worth showing, and the forms ask for a rate
+class TodaysRates:
+    """What the currencies are worth today, each of them asked once.
 
+    Where Zoho fetches the rates by itself, its list of currencies does not tell: it says 0, or a rate that somebody
+    has entered all the same.
+    """
 
-def with_todays_rates(client: ZohoClient, rows: Iterable[dict], known: dict[str, dict] | None = None) -> list[dict]:
-    """The list of currencies says 0 if Zoho fetches the rates by itself. Then only the rates of each one tell."""
-    rows, known = list(rows), {} if known is None else known
-    silent = [r for r in rows if not to_decimal(r.get("exchange_rate"))]
-    if unasked := [r for r in silent if str(r["currency_id"]) not in known]:
-        with ThreadPoolExecutor(4) as pool:
-            found = list(pool.map(lambda row: _rate_of_today(client, row), unasked))
-        known |= {str(row["currency_id"]): rate for row, rate in zip(unasked, found, strict=True) if rate}
+    def __init__(self, client: ZohoClient):
+        self.client = client
+        self.clear()
 
-    def told(row: dict) -> dict:
-        rate = known.get(str(row["currency_id"])) or {}
-        return {**row, "exchange_rate": rate.get("rate"), "effective_date": rate.get("effective_date")}
+    def clear(self) -> None:
+        self.fetched: bool | None = None  # by Zoho, a setting of the company
+        self.known: dict[str, dict] = {}  # by currency
 
-    return [row if to_decimal(row.get("exchange_rate")) else told(row) for row in rows]
+    def fill(self, rows: Iterable[dict]) -> list[dict]:
+        """The list of currencies with the rates that count today."""
+        rows = list(rows)
+        foreign = [row for row in rows if not row.get("is_base_currency")]
+        if foreign and self.fetched is None:
+            self.fetched = self._ask_setting(foreign[0])
+        silent = [row for row in foreign if self.fetched or not to_decimal(row.get("exchange_rate"))]
+        if unasked := [row for row in silent if str(row["currency_id"]) not in self.known]:
+            with ThreadPoolExecutor(4) as pool:
+                found = list(pool.map(self._ask_rate, unasked))
+            self.known |= {str(row["currency_id"]): rate for row, rate in zip(unasked, found, strict=True) if rate}
+
+        def told(row: dict) -> dict:
+            rate = self.known.get(str(row["currency_id"])) or {}
+            return {**row, "exchange_rate": rate.get("rate"), "effective_date": rate.get("effective_date")}
+
+        return [told(row) if row in silent or not to_decimal(row.get("exchange_rate")) else row for row in rows]
+
+    def _ask_setting(self, currency: dict) -> bool | None:
+        """Only the record of a currency names it."""
+        if "auto_exchange_rate_enabled" in currency:
+            return bool(currency["auto_exchange_rate_enabled"])
+        try:
+            record = self.client.get(f"settings/currencies/{currency['currency_id']}").get("currency") or {}
+        except ApiError:
+            return None
+        return bool(record.get("auto_exchange_rate_enabled"))
+
+    def _ask_rate(self, currency: dict) -> dict:
+        try:
+            return in_force(rates_of(self.client, currency), date.today()) or {}
+        except ApiError:
+            return {}  # the currency is still worth showing, and the forms ask for a rate
 
 
 class Masters:
@@ -179,7 +209,7 @@ class Masters:
     def __init__(self, client: ZohoClient):
         self.client = client
         self._cache: dict[str, list[Choice]] = {}
-        self._rates: dict[str, dict] = {}  # by currency, each took a request of its own
+        self._rates = TodaysRates(client)
         self._lock = threading.RLock()
 
     def reload(self, kind: str = "") -> None:
@@ -343,7 +373,7 @@ class Masters:
     def _load_currencies(self) -> list[Choice]:
         return [
             Choice(str(r["currency_id"]), str(r.get("currency_code") or ""), r)
-            for r in with_todays_rates(self.client, self._rows("settings/currencies", "currencies"), self._rates)
+            for r in self._rates.fill(self._rows("settings/currencies", "currencies"))
         ]
 
     def _load_items(self) -> list[Choice]:
