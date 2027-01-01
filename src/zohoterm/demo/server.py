@@ -173,7 +173,7 @@ NUMBERS = {
         ),
         "transaction_id",
     ),
-    **dict.fromkeys(("employee_advance", "advance_refund"), "advance_payment_id"),  # a guess too
+    **dict.fromkeys(("employee_advance", "employee_advance_refund"), "advance_payment_id"),  # a guess too
     "write_off": "invoice_id",  # a guess, as Zoho does not document how the ledger shows it
 }
 BANKS = ("bank", "cash", "credit_card")
@@ -2991,7 +2991,9 @@ class Books:
                 post(r, r["date"], "employee_advance", r["reference_number"], r["user_name"], parts)
             if r["status"] == "void":
                 parts = [(r["refund_account_id"], r["amount"]), ("A3010", -r["amount"])]
-                post(r, r["refund_date"], "advance_refund", r["refund_reference_number"], r["user_name"], parts)
+                post(
+                    r, r["refund_date"], "employee_advance_refund", r["refund_reference_number"], r["user_name"], parts
+                )
         for r in self.table("books", "banktransactions").values():
             post(
                 r,

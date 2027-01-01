@@ -4399,8 +4399,8 @@ def _tax(form: FormSpec, values: dict, lines: list[dict], masters: Masters, old:
         notes += [
             t("Zoho kann den bisherigen Steuersatz dabei stilllegen und dafür einen neuen anlegen."),
             t(
-                "Umgestellt werden Entwürfe von Rechnungen und Aufträgen, Wiederkehrendes, Projekte und Abos. "
-                "Zoho macht das erst einige Minuten danach."
+                "Umgestellt werden Entwürfe von Rechnungen und Aufträgen, Wiederkehrendes, Projekte und Abos, "
+                "im Versuch auch ein Angebot. Zoho macht das erst einige Minuten danach."
             )
             if moves
             else t("Entwürfe, Wiederkehrendes und Projekte behalten den bisherigen Steuersatz."),

@@ -278,8 +278,13 @@ def _children(node: dict) -> list[dict]:
     return next((node[k] for k in CHILDREN if isinstance(node.get(k), list) and node[k]), [])
 
 
-def _walk(nodes: list[dict], columns: tuple[Column, ...], level: int = 0) -> Iterator[tuple[int, list, int]]:
-    """Sections before their accounts, the sum of a section after them. The accounts of one section have a number."""
+def _walk(
+    nodes: list[dict], columns: tuple[Column, ...], level: int = 0
+) -> Iterator[tuple[int, list, int, tuple[str, str] | None]]:
+    """Sections before their accounts, the sum of a section after them. The accounts of one section have a number.
+
+    Last comes the account behind the row, with an empty id where Zoho names none.
+    """
     amounts = [c.key for c in columns if c.kind in ("amount", "whole")]
     for node in nodes:
         name, children = _name(node), _children(node)
@@ -288,24 +293,26 @@ def _walk(nodes: list[dict], columns: tuple[Column, ...], level: int = 0) -> Ite
             if name or any(totals):
                 # without any amount it is a section in which there is nothing, and that keeps its place
                 group = 0 if all(amount is None for amount in totals) else id(nodes)
-                yield level, [name, node.get("account_code") or "", *totals], group
+                account = ("accounts", str(node.get("account_id") or "")) if name and group else None
+                yield level, [name, node.get("account_code") or "", *totals], group, account
             continue
         inner = level + 1 if name else level
         if name:
-            yield level, [name, "", *[None] * len(amounts)], 0
+            yield level, [name, "", *[None] * len(amounts)], 0, None
         yield from _walk(children, columns, inner)
         if any(t is not None for t in totals):
             bare = not name or name.casefold() == "total"  # the trial balance calls its root "Total"
             label = str(node.get("total_label") or (t("Summe") if bare else t("Summe {}", name)))
-            yield level, [label, "", *totals], 0
+            yield level, [label, "", *totals], 0, None
 
 
 def _tree(title: str, columns: tuple[Column, ...], nodes: list[dict]) -> Table:
     table = Table(title, columns, [])
-    for level, row, group in _walk(nodes, columns):
+    for level, row, group, account in _walk(nodes, columns):
         table.levels.append(level)
         table.rows.append(row)
         table.groups.append(group)
+        table.refs.append(account)
     return table
 
 
@@ -327,7 +334,7 @@ def check_period(report: Report, body: dict, start: date, end: date) -> list[str
 
 def _compare(body: dict, report: Report, sheet: Table, end: date) -> list[str]:
     """Without filter_by Zoho does not name the day. So every account has to show what it has in the balance sheet."""
-    here = {row[0]: row[2:] for _, row, _ in _walk(_content(body), report.columns)}
+    here = {row[0]: row[2:] for _, row, _, _ in _walk(_content(body), report.columns)}
     there = {row[0]: row[2] for row in sheet.rows if row[2] is not None}
     both = [name for name in here if name in there]
     wrong = [n for n in both if abs(abs((here[n][0] or 0) - (here[n][1] or 0)) - abs(there[n])) > CENT]
@@ -365,7 +372,8 @@ def _with_empty(content: list[dict], accounts: list[dict]) -> tuple[list[dict], 
             continue
         kind = str(account.get("account_type") or "")
         section = next((s for s, parts in SECTIONS.items() if any(part in kind for part in parts)), "")
-        row = {"name": name, "account_code": code, "net_debit_total": 0, "net_credit_total": 0}
+        row = {"name": name, "account_code": code, "account_id": account.get("account_id")}
+        row |= {"net_debit_total": 0, "net_credit_total": 0}
         left.setdefault(section, []).append(row)
     added = sum(map(len, left.values()))
     sections = []
@@ -454,7 +462,8 @@ def _merge(into: list[dict], nodes: list[dict], column: str) -> None:
         at = next((i for i, there in enumerate(into) if there["who"] == who), None)
         if at is None:  # it stands where this period has it, after the same neighbour
             at, label = place, node.get("total_label")
-            into.insert(at, {"who": who, "name": name, "account_code": code, "total_label": label, "rows": []})
+            new = {"who": who, "name": name, "account_code": code, "account_id": node.get("account_id")}
+            into.insert(at, {**new, "total_label": label, "rows": []})
         place, there = at + 1, into[at]
         if (total := to_decimal(node.get("total"))) is not None:
             there[column] = there.get(column, 0) + total

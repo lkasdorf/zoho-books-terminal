@@ -281,6 +281,7 @@ BOOKING = {
     "journal": "Journal",
     "employee_reimbursement": "Auslagen",
     "employee_advance": "Vorschuss",
+    "employee_advance_refund": "Rückzahlung Vorschuss",
     "other_income": "Sonstige Einnahme",
     "interest_income": "Zinsen",
     "deposit": "Einzahlung",

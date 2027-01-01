@@ -283,6 +283,16 @@ class Masters:
             return self.find("accounts", text)
         raise InputError(t("'{}' nicht gefunden, F4 zeigt die Auswahl", text))
 
+    def account_of(self, number: str, code: str, name: str) -> Choice:
+        """The account behind a line of a report. Only what is named exactly: a part of a name may be another one."""
+        if number:
+            return self.by_id("accounts", number, name)
+        rows = self.choices("accounts")
+        hits = [c for c in rows if (str(c.data.get("account_code") or "") == code if code else c.label == name)]
+        if len(hits) != 1:
+            raise InputError(t("Zu {} gibt es kein Kontoblatt", name))
+        return hits[0]
+
     def by_id(self, kind: str, record_id, label: str = "", values: dict | None = None) -> Choice | None:
         """The choice with this id. An id that is not in the list keeps its label, so nothing gets lost."""
         if not record_id:

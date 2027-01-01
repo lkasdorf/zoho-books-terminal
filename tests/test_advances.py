@@ -270,7 +270,9 @@ def test_a_whole_advance_is_given_back(writer, zoho):
     record = done(writer, made)
     assert (record["status"], record["refund_date"]) == ("void", "2026-06-12")
     (row,) = [
-        p for p in zoho.of("muster").postings() if p["transaction_type"] == "advance_refund" and p["debit_amount"]
+        p
+        for p in zoho.of("muster").postings()
+        if p["transaction_type"] == "employee_advance_refund" and p["debit_amount"]
     ]
     assert (row["account_id"], row["debit_amount"]) == ("A1003", 30000.0)
     assert record["advance_status"] == "unreported" and owed(record)["advance_status"] is None

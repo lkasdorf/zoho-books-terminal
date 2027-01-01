@@ -61,6 +61,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - A document with a tax rate that is inactive in Zoho keeps its percentage when you open it here. Before, the preview calculated its total without tax.
 - Check connection (8.4) named the first company of the login instead of the open one if the login belongs to several. Reading and booking always used the open company. If the login does not belong to the open company, 8.4 now says so. The `8.4` no longer stays in the input field.
 - The preview for taking back a statement left the description of the lines empty.
+- Enter in the reports did not open the account transactions of accounts without an account number. Now it does, and on any other line it says that there are none.
+- The cash flow chart in the main menu says if it is older than the last booking. F5 reloads it, as before.
 - The longest field names in forms were cut off or stood right against the value, for example “Depreciation account”.
 - The view of an asset showed only what the list already says. It now has everything Zoho keeps about it.
 - If Zoho reports a success but names errors beside it, the result is now “unclear” and shows them.
