@@ -2353,13 +2353,14 @@ class Books:
                     "entity_type": "invoice",
                     "transaction_number": invoice["invoice_number"],
                     "transaction_date": invoice["date"],
-                    "amount": line["item_total"],
                     "status": invoice["status"],
                     "type": "sale",
                 }
             ]
         rows = [asset["history"][0], *self._course(asset, day, exact=kind == "sale")]
         value, cost = rows[-1]["current_value"], asset["asset_cost"]
+        if kind == "sale":
+            asset["associated_transactions"][0]["amount"] = value  # what left the books, not what was paid
         parts = (
             (asset["asset_account_id"], brought - cost),
             (asset["depreciation_account_id"], cost - value),

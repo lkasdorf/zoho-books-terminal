@@ -361,7 +361,7 @@ SHARE = {"prorata_basis": "zeitanteilig", "no_prorata": "nicht zeitanteilig"}
 COURSE = {
     "acquisition": "Anschaffung",
     "depreciation": "Abschreibung",
-    "sale": "Verkauf",
+    "sale": "Anlagenverkauf",  # "Verkauf" is the sales side of an item or a tax
     "write_off": "Ausbuchung",
 }
 WORDS = {

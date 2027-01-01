@@ -126,6 +126,8 @@ ENGLISH: dict[str, str] = {
     ),
     "Direkt bezahlt": "Paid directly",
     "Ausgleich": "Settled",
+    "Anlagenverkauf": "Sale",
+    "Wert der Anlage": "Asset value",
     "Ausbuchung": "Write-off",
     "Gutschriften {}": "Credits {}",
     "Ausbuchungen {}": "Written off {}",

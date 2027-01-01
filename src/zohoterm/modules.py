@@ -493,7 +493,9 @@ MODULES: dict[str, Module] = {m.key: m for m in (
                  _c("description", "Beschreibung", 0), _c("notes", "Notiz", 0)),
            sections=(Section("associated_transactions", "Belege", (
                _c("transaction_date", "Datum", 10, "date"), _c("transaction_number", "Nummer", 20),
-               _c("type", "Vorgang", 14, "course"), _c("amount", "Betrag", 16, "amount"), _c("status", "Status", 12, "status"))),
+               # for a sale Zoho names the book value that left, not the amount of the invoice
+               _c("type", "Vorgang", 14, "course"), _c("amount", "Wert der Anlage", 16, "amount"),
+               _c("status", "Status", 12, "status"))),
                      Section("custom_fields", "Zusatzfelder", (_c("label", "Feld", 24), _c("value", "Wert", 40))),
                      # the last two are lists of their own in Zoho
                      Section("asset_forecast", "Künftige Abschreibung nach Jahren", (

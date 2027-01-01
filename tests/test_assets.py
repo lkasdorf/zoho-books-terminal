@@ -20,7 +20,7 @@ from zohoterm.session import load_record
 from zohoterm.ui.assets import SaleScreen, WriteOffScreen
 from zohoterm.ui.booking import FormScreen, PreviewScreen
 from zohoterm.ui.lists import ListScreen, RecordScreen
-from zohoterm.values import InputError
+from zohoterm.values import InputError, show
 from zohoterm.writes import BOOKED, REFUSED, UNCLEAR, GateError
 
 ASSETS, TYPES = MODULES["fixedassets"], MODULES["assettypes"]
@@ -398,6 +398,11 @@ def test_a_sale_goes_with_an_invoice(writer, zoho):
     assert "nimmt Zoho das Datum der Rechnung, 10.06.2026" in made.notes[0] and "nicht mehr ändern" in made.notes[1]
     record = done(writer, made).record
     assert record["status"] == "sold" and record["last_depreciation_date"] == "2026-06-10"
+    went = record["associated_transactions"][0]  # Zoho names what left the books here, not the invoice's amount
+    assert 0 < went["amount"] <= before and went["amount"] != worth
+    columns = MODULES["fixedassets"].sections[0].columns
+    assert [show(went[c.key], c.kind) for c in columns if c.title == "Vorgang"] == ["Anlagenverkauf"]
+    assert next(c.key for c in columns if c.title == "Wert der Anlage") == "amount"
 
     # the invoice is bound to it now
     row = load_record(writer, MODULES["invoices"], {"invoice_id": number})

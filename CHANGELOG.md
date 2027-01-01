@@ -42,6 +42,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - Asset types (4.6): the form and the view left out frequency, useful life and calculation, and a new asset did not take them over from its type. Zoho's list does not name them, so the program now asks for each type as Zoho's web page does. If Zoho does not name them there either, the result says that they were not checked.
 - Assets and asset types whose useful life counts in days in Zoho, or that are not depreciated at all, are no longer edited or copied here, because the forms only know months. Before, 730 days were shown as 730 months.
 - The result of a new asset type names its Zoho ID.
+- The view of a sold asset called the sale “Sales”. The amount next to its invoice is now headed “Asset value”, because Zoho names the book value there and not the amount of the invoice.
 - The account transactions (6.5) show the type of a booking in words, as the other lists do, instead of Zoho's own names such as `vendor_payment`.
 - Editing a document with a tax rate that was changed in Zoho since: Zoho no longer lists the old rate, so the preview calculated without tax. It now takes the percentage from the document.
 - Tax rates with decimals were shown rounded in the choices, 7.5 % as 8 %. They now appear as they are in Zoho. The program always calculated with the exact rate.
