@@ -343,6 +343,79 @@ def _orders(base: str, other: str, unit: float, rate: float, vat: str, today: da
     ]
 
 
+def _sales_orders(base: str, other: str, unit: float, rate: float, vat: str, today: date) -> list[dict]:
+    """Orders from customers in every state. "billed" is the invoice for the first line."""
+
+    def day(back: int) -> str:
+        return (today - timedelta(days=back)).isoformat()
+
+    def line(name: str, text: str, price: float, quantity: float, item: str = "", **more) -> dict:
+        return {"item_id": item, "name": name, "description": text, "rate": price, "quantity": quantity} | more
+
+    tagged = {"tags": [dict(TAG)], "unit": "h", "project_id": "PR1"}
+    rows = [
+        ("K002", base, 104, 74, "open", [line("Beratung", "Kasse, Paket 8", unit * 1.5, 16, "I1")], "008"),
+        ("K003", other, 90, 60, "void", [line("Schulungstag", "Zwei Tage in Musterstadt", 900.0, 2, "I2")]),
+        (
+            "K001",
+            other,
+            74,
+            -20,
+            "open",
+            [
+                line("Beratung", "Umbau der Lagerverwaltung", 120.0, 40, "I1", **tagged),
+                line("Handbuch", "Druck und Bindung, je Stück", 18.5, 30),
+            ],
+            "010",
+        ),
+        ("K003", other, 33, 4, "open", [line("Schulungstag", "Grundkurs Lager", 900.0, 3, "I2")]),
+        (
+            "K002",
+            base,
+            8,
+            -14,
+            "open",
+            [
+                line("Beratung", "Wartung je Quartal", unit * 1.5, 12, "I1", tax_id=vat),
+                line("Ersatzteile", "Belegdrucker mit Kabel", unit * 4.8, 2, tax_id=vat),
+            ],
+        ),
+        (
+            "K001",
+            other,
+            1,
+            -45,
+            "draft",
+            [
+                line("Beratung", "Zweiter Standort", 120.0, 16, "I1", **tagged),
+                line("Reisekosten", "Pauschal", 350.0, 1, project_id="PR1"),
+            ],
+        ),
+    ]
+    return [
+        {
+            "customer_id": customer,
+            "salesorder_number": f"AU-{today.year}-{n:03}",
+            "date": day(back),
+            "shipment_date": day(until),
+            "currency_id": f"C-{currency}",
+            "exchange_rate": 1 if currency == base else rate,
+            "is_inclusive_tax": False,
+            "reference_number": f"Abruf {200 + n}" if n % 2 else "",
+            "notes": "Wir bestätigen Ihren Auftrag wie folgt.",
+            "terms": "Lieferung frei Haus, Zahlung 14 Tage nach Rechnung.",
+            "template_id": "V4",
+            "delivery_method": "Kurier" if n == 3 else "",
+            "status": status,
+            "is_emailed": status != "draft",
+            "documents": _files("auftrag-kilima.pdf") if n == 5 else [],
+            "line_items": lines,
+            "billed": "".join(f"RE-{today.year}-{one}" for one in billed),
+        }
+        for n, (customer, currency, back, until, status, lines, *billed) in enumerate(rows, 1)
+    ]
+
+
 def _credits(base: str, other: str, unit: float, rate: float, vat: str, today: date) -> tuple[list[dict], list[dict]]:
     """Credit notes for customers and credits from vendors, in every state. The first of each is used up."""
 
@@ -956,6 +1029,7 @@ def books(company: str, today: date) -> dict[str, list[dict]]:
         **_recurring(base, other, unit, vat, today),
         "projects/timeentries": _hours(today),
         "purchaseorders": _orders(base, other, unit, rate, vat, today),
+        "salesorders": _sales_orders(base, other, unit, rate, vat, today),
     }
 
 

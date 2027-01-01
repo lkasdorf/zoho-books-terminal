@@ -6,6 +6,8 @@ ENGLISH: dict[str, str] = {
     "Rechnung": "Invoice",
     "Angebote": "Quotes",
     "Angebot": "Quote",
+    "Aufträge": "Sales orders",
+    "Auftrag": "Sales order",
     "Zahlungseingänge": "Payments received",
     "Zahlungseingang": "Payment received",
     "Gutschriften": "Credit notes",
@@ -235,12 +237,12 @@ ENGLISH: dict[str, str] = {
     "noch ein Entwurf": "still a draft",
     "{} per Mail senden": "Send {} by email",
     "{} {} per Mail senden": "Send {} {} by email",
-    "Per Mail gehen von hier nur Rechnungen, Angebote, Gutschriften und Bestellungen hinaus": (
-        "Only invoices, quotes, credit notes and purchase orders can be sent by email from here"
+    "Per Mail gehen von hier nur Rechnungen, Angebote, Aufträge, Gutschriften und Bestellungen hinaus": (
+        "Only invoices, quotes, sales orders, credit notes and purchase orders can be sent by email from here"
     ),
     "In Rechnung umwandeln": "Convert to invoice",
-    "In eine Rechnung umwandeln lassen sich nur Angebote und Bestellungen": (
-        "Only quotes and purchase orders can be converted to an invoice or a bill"
+    "In eine Rechnung umwandeln lassen sich nur Angebote, Aufträge und Bestellungen": (
+        "Only quotes, sales orders and purchase orders can be converted to an invoice or a bill"
     ),
     "Zoho bereitet die Mail vor ...": "Zoho prepares the email ...",
     "* Pflichtfeld. F4 Auswahl, F2 Vorschau. Der Text kommt aus der Vorlage in Zoho": "* required. F4 choice, "
@@ -361,6 +363,7 @@ ENGLISH: dict[str, str] = {
     "Angenommen": "Accepted",
     "Abgelehnt": "Declined",
     "Abgerechnet": "Invoiced",
+    "Teils abgerechnet": "Partially invoiced",
     "Abgelaufen": "Expired",
     "Aktiv": "Active",
     "Inaktiv": "Inactive",
@@ -811,6 +814,59 @@ ENGLISH: dict[str, str] = {
     "paid is open again.",
     "Der vorhandene Beleg wird ersetzt: {}": "The receipt that is there will be replaced: {}",
     "Ein Beleg mit diesem Namen hängt schon dran: {}": "A receipt with this name is already attached: {}",
+    # orders from customers and the invoices for them
+    "Auftrag {}": "Sales order {}",
+    "Zeile des Auftrags": "Line of the order",
+    "steht auf dem Auftrag, F4 für mehrere Zeilen": "shown on the order, F4 for several lines",
+    "Der Auftrag wird als Entwurf angelegt und nicht verschickt.": (
+        "The sales order is created as a draft and not sent."
+    ),
+    "Zu diesem Auftrag gibt es schon eine Rechnung.": "There is already an invoice for this sales order.",
+    "Zu diesem Auftrag gibt es schon eine Rechnung. Sie ändert sich nicht mit.": (
+        "There is already an invoice for this sales order. It does not change along."
+    ),
+    "Zu diesem Auftrag gibt es schon eine Rechnung. Abgerechnete Aufträge löscht Zoho nicht.": (
+        "There is already an invoice for this sales order. Zoho does not delete invoiced orders."
+    ),
+    "Der Auftrag geht damit nicht hinaus. Der Kunde erfährt davon nichts.": (
+        "This does not send the order. The customer is not told."
+    ),
+    "Ob sich ein stornierter Auftrag in Zoho wieder öffnen lässt, ist nicht dokumentiert. Der Kunde erfährt davon "
+    "nichts.": "Whether a voided sales order can be opened again in Zoho is not documented. The customer is not told.",
+    "Ein stornierter Auftrag wird nicht versendet": "A voided sales order is not sent",
+    "Der Auftrag ist noch ein Entwurf. Mit dem Versand ist er offen.": (
+        "The sales order is still a draft. Sending it opens it."
+    ),
+    "In Auftrag umwandeln": "Convert to sales order",
+    "In einen Auftrag umwandeln lassen sich nur Angebote": "Only quotes can be converted to a sales order",
+    "Auftrag {} ist noch ein Entwurf. Bitte zuerst per Mail senden oder mit F9 öffnen": (
+        "Sales order {} is still a draft. Please send it by email or open it with F9 first"
+    ),
+    "Auftrag {} ist schon abgerechnet": "Sales order {} has already been invoiced",
+    "Zu Auftrag {} gibt es keine Rechnung, sein Status: {}": "No invoice can be made for sales order {}, status: {}",
+    "Zoho nennt zu Auftrag {} keine offenen Positionen": "Zoho names no open lines for sales order {}",
+    "Auftrag {} gehört zu {}, der Kunde muss bleiben": "Sales order {} belongs to {}, the customer has to stay",
+    "Keine Position stammt noch aus Auftrag {}, so gehört die Rechnung nicht zu ihm": (
+        "No line comes from sales order {} any more, so the invoice does not belong to it"
+    ),
+    "Zeile {}: mehr, als an Auftrag {} noch offen ist. Zoho kann das ablehnen": (
+        "Line {}: more than is still open on sales order {}. Zoho may refuse this"
+    ),
+    "Auftrag {} ist schon teilweise abgerechnet, hier steht der Rest laut Zoho.": (
+        "Sales order {} has already been invoiced in part, this is the rest according to Zoho."
+    ),
+    "Auftrag {} ist schon teilweise abgerechnet, und Zoho nennt die Mengen nicht. Bitte jede prüfen.": (
+        "Sales order {} has already been invoiced in part, and Zoho does not name the quantities. Please check them."
+    ),
+    "Zu Auftrag {} gibt es schon: {}": "For sales order {} there is already: {}",
+    "Der Rest von Auftrag {} bleibt offen.": "The rest of sales order {} stays open.",
+    "Die Positionen weichen von Auftrag {} über {} ab": "The lines differ from sales order {} for {}",
+    "Nicht übernommen, weil vielleicht schon abgerechnet: {}": "Not taken over, as it may be invoiced already: {}",
+    "Diese Rechnung gehört zu einem Auftrag. Ob Zoho ihn danach wieder als offen führt, ist nicht dokumentiert. Bitte "
+    "in der Liste der Aufträge nachsehen.": (
+        "This invoice belongs to a sales order. Whether Zoho lists the order as open again afterwards is not "
+        "documented. Please look in the list of sales orders."
+    ),
     # orders to vendors and the bills for them
     "Bestellung {}": "Purchase order {}",
     "Liefertermin": "Delivery date",

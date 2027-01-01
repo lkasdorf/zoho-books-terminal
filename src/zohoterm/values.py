@@ -230,6 +230,7 @@ STATUS = {
     "declined": "abgelehnt",
     "expired": "abgelaufen",
     "invoiced": "abgerechnet",
+    "partially_invoiced": "teils abgerechnet",
     "billed": "berechnet",
     "partially_billed": "teils berechnet",
     "cancelled": "storniert",

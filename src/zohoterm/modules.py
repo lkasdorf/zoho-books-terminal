@@ -97,7 +97,7 @@ def _status(*values: str) -> tuple[tuple[str, dict], ...]:
              "Nonbillable": "Nicht berechenbar", "Reimbursed": "Erstattet", "Submitted": "Eingereicht",
              "Approved": "Genehmigt", "Rejected": "Zurückgewiesen", "TakenBack": "Zurückgeholt", "Uncategorized": "Nicht kategorisiert",
              "Categorized": "Kategorisiert", "ManuallyAdded": "Manuell", "Matched": "Zugeordnet",
-             "Excluded": "Ausgeschlossen", "Closed": "Geschlossen", "Billed": "Berechnet", "Cancelled": "Stornierte",
+             "Excluded": "Ausgeschlossen", "PartiallyInvoiced": "Teils abgerechnet", "Closed": "Geschlossen", "Billed": "Berechnet", "Cancelled": "Stornierte",
              "Cancel": "Stornierte", "FullyDepreciated": "Abgeschrieben", "WriteOff": "Ausgebucht", "Sold": "Verkauft"}
     return tuple((names[v], {"filter_by": f"Status.{v}"}) for v in values)
 
@@ -107,6 +107,11 @@ ALL = {"filter_by": "Status.All"}
 SALES_LINES = Section("line_items", "Positionen", (
     _c("name", "Bezeichnung", 22), _c("description", "Beschreibung", 34), _c("account_name", "Konto", 22),
     _c("quantity", "Menge", 9, "rate"), _c("rate", "Preis", 14, "amount"), _c("tax_name", "Steuer", 12),
+    _c("item_total", "Betrag", 16, "amount")))
+# no account is documented for these, and how much is invoiced only for the inventory of Zoho
+ORDERED_LINES = Section("line_items", "Positionen", (
+    _c("name", "Bezeichnung", 22), _c("description", "Beschreibung", 34), _c("quantity", "Menge", 9, "rate"),
+    _c("quantity_invoiced", "Abgerechnet", 11, "rate"), _c("rate", "Preis", 14, "amount"), _c("tax_name", "Steuer", 12),
     _c("item_total", "Betrag", 16, "amount")))
 BILL_LINES = Section("line_items", "Positionen", (
     _c("account_name", "Konto", 28), _c("description", "Beschreibung", 38), _c("quantity", "Menge", 9, "rate"),
@@ -153,7 +158,9 @@ MODULES: dict[str, Module] = {m.key: m for m in (
                  _c("balance", "Offen", 0, "amount"), _c("is_emailed", "Per Mail versendet", 0),
                  _c("reminders_sent", "Erinnerungen", 0), _c("last_reminder_sent_date", "Zuletzt erinnert", 0, "date"),
                  _c("subject_content", "Betreff", 0), _c("notes", "Notiz", 0)),
-           sections=(SALES_LINES, DOCUMENTS), filters=_status("All", "Draft", "Sent", "Unpaid", "OverDue", "PartiallyPaid", "Paid", "Void"),
+           sections=(SALES_LINES, Section("salesorders", "Aufträge", (
+               _c("salesorder_number", "Nummer", 20), _c("salesorder_order_status", "Status", 18, "status"))), DOCUMENTS),
+           filters=_status("All", "Draft", "Sent", "Unpaid", "OverDue", "PartiallyPaid", "Paid", "Void"),
            dates="date", sorts=(("date", "Datum"), ("invoice_number", "Nummer"), ("customer_name", "Kunde"),
                                 ("due_date", "Fällig"), ("total", "Gesamt"), ("balance", "Offen")),
            order=("date", "D"), form="invoice", attachment="attachment", pdf=True, mail=True, deletable=True,
@@ -176,6 +183,30 @@ MODULES: dict[str, Module] = {m.key: m for m in (
            actions=(StatusAction("sent", "Als versendet markieren (ohne Mail)", "status/sent", {"status": "sent"}, ("draft",)),
                     StatusAction("accepted", "Als angenommen markieren", "status/accepted", {"status": "accepted"}, ("sent",)),
                     StatusAction("declined", "Als abgelehnt markieren", "status/declined", {"status": "declined"}, ("sent",)))),
+    # Zoho closes an order by itself once it is invoiced, there is no action for that
+    Module("salesorders", "Aufträge", "Auftrag", "salesorders", "salesorders", "salesorder", "salesorder_id", "salesorder_number",
+           (_c("date", "Datum", 10, "date"), _c("salesorder_number", "Nummer", 18), _c("customer_name", "Kunde", 30),
+            _c("reference_number", "Referenz", 14), _c("shipment_date", "Lieferung", 10, "date"),
+            _c("status", "Status", 17, "status"), _c("currency_code", "Whg", 4), _c("total", "Gesamt", 16, "amount")),
+           head=(_c("salesorder_number", "Nummer", 0), _c("customer_name", "Kunde", 0), _c("date", "Datum", 0, "date"),
+                 _c("shipment_date", "Liefertermin", 0, "date"), _c("status", "Status", 0, "status"),
+                 _c("reference_number", "Referenz", 0), _c("currency_code", "Währung", 0),
+                 _c("exchange_rate", "Kurs", 0, "rate"), _c("is_inclusive_tax", "Preise brutto", 0),
+                 _c("sub_total", "Netto", 0, "amount"), _c("tax_total", "Steuer", 0, "amount"),
+                 _c("total", "Gesamt", 0, "amount"), _c("is_emailed", "Per Mail versendet", 0),
+                 _c("delivery_method", "Versandart", 0), _c("notes", "Notiz", 0), _c("terms", "Bedingungen", 0)),
+           sections=(ORDERED_LINES, Section("invoices", "Rechnungen", (
+               _c("invoice_number", "Nummer", 20), _c("date", "Datum", 10, "date"), _c("status", "Status", 16, "status"),
+               _c("total", "Gesamt", 16, "amount"), _c("balance", "Offen", 16, "amount"))), DOCUMENTS),
+           filters=_status("All", "Draft", "Open", "OverDue", "PartiallyInvoiced", "Invoiced", "Closed", "Void"),
+           dates="date", sorts=(("date", "Datum"), ("salesorder_number", "Nummer"), ("customer_name", "Kunde"),
+                                ("shipment_date", "Lieferung"), ("total", "Gesamt")),
+           order=("date", "D"), form="salesorder", attachment="attachment", pdf=True, mail=True, deletable=True,
+           actions=(StatusAction("open", "Öffnen (ohne Mail)", "status/open", {"status": "open"}, ("draft",),
+                                 "Der Auftrag geht damit nicht hinaus. Der Kunde erfährt davon nichts."),
+                    StatusAction("void", "Stornieren", "status/void", {"status": "void"}, ("open", "overdue"),
+                                 "Ob sich ein stornierter Auftrag in Zoho wieder öffnen lässt, ist nicht dokumentiert. Der "
+                                 "Kunde erfährt davon nichts."))),
     Module("customerpayments", "Zahlungseingänge", "Zahlungseingang", "customerpayments", "customerpayments", "payment",
            "payment_id", "payment_number",
            (_c("date", "Datum", 10, "date"), _c("payment_number", "Nummer", 14), _c("customer_name", "Kunde", 30),
@@ -668,7 +699,8 @@ def _lists(*keys: str) -> list[tuple[str, str]]:
 MENU: tuple[tuple[str, tuple[Entry, ...]], ...] = (
     ("1 Verkauf", _numbered(1, _lists("invoices", "estimates", "customerpayments", "creditnotes", "recurringinvoices",
                                       "customers") + [("Kontoübersicht", "report:customeraccount"),
-                                                      ("Zahlungsverhalten", "report:payers")])),
+                                                      ("Zahlungsverhalten", "report:payers"),
+                                                      *_lists("salesorders")])),
     ("2 Einkauf", _numbered(2, _lists("bills", "expenses", "vendorpayments", "vendors", "vendorcredits", "purchaseorders",
                                       "recurringbills", "recurringexpenses", "moneyout", "noreceipt")
                             + [("Kontoübersicht", "report:vendoraccount")])),

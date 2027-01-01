@@ -2205,8 +2205,8 @@ async def test_what_goes_by_mail(ui):
     await ui.go("2.1")
     assert "Mail senden" not in ui.shown("#codes")
     await ui.keys("7", "enter")
-    assert "nur Rechnungen, Angebote, Gutschriften und Bestellungen" in ui.message()
-    for number in ("1.1", "1.2", "1.4", "2.6"):
+    assert "nur Rechnungen, Angebote, Aufträge, Gutschriften und Bestellungen" in ui.message()
+    for number in ("1.1", "1.2", "1.4", "1.9", "2.6"):
         await ui.keys("f12")
         await ui.go(number)
         assert "7 Mail senden" in ui.shown("#codes")

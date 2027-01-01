@@ -98,6 +98,19 @@ CASES = {
         | {"subject_content": "Umbau", "tax_mode": "netto", "terms": "Festpreis"},
         ({"item": "Schulungstag", "quantity": "2"}, {"name": "Reise", "rate": "120,50", "tax": "VAT"}),
     ),
+    "salesorder": (
+        {
+            "customer": "Nordlicht",
+            "date": "1.6.26",
+            "shipment_date": "30.6.26",
+            "tax_mode": "netto",
+            "terms": "Festpreis",
+        },
+        (
+            {"item": "Schulungstag", "quantity": "2", "project": "Leuchtturm"},
+            {"name": "Reise", "rate": "120,50", "tax": "VAT"},
+        ),
+    ),
     "purchaseorder": (
         {"vendor": "Baobab", "date": "1.6.26", "delivery_date": "30.6.26", "tax_mode": "netto", "terms": "Frei Haus"},
         (

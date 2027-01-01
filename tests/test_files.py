@@ -385,5 +385,5 @@ def test_modules_with_the_field_take_files():
     from zohoterm.forms import FORMS, RECEIPT
 
     with_field = {form.module for form in FORMS.values() if RECEIPT in form.fields}
-    assert with_field == {"bills", "expenses", "invoices", "purchaseorders", "ze_expenses"}
+    assert with_field == {"bills", "expenses", "invoices", "purchaseorders", "salesorders", "ze_expenses"}
     assert all(MODULES[name].attachment for name in with_field)

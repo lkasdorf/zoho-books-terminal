@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Added
 
+- Sales orders (1.9): enter, change, copy and delete them, open a draft without an email, void an order, send it by email and get its PDF. Zoho must have sales orders switched on in its settings, which takes the Professional plan or a higher one.
+- From quote to sales order: code `A` in list 1.2, or F9, opens the form of the sales order with the lines of the quote. Zoho links the two.
+- From sales order to invoice: code `R` in list 1.9, or F9, opens the invoice form with what is still open on the order. An order can be invoiced in parts. The view of an invoice names its order.
 - Chart of accounts (4.2): accounts can be entered, edited, copied and deleted, and F9 makes them inactive or activates them again. The preview says what Zoho does not allow for accounts with transactions and for those it has created itself.
 - Currencies (4.5): the view of a currency lists its exchange rates. F6 enters a new one, F9 changes or deletes one. The preview warns if a rate is more than 10 % off the one before it.
 - Settings (8.8): the word that confirms bookings can be chosen for each company, for example `GO`. Without a choice it is the short word of the company, as before. `DELETE`, `DUPLICATE` and `SEND` are still added, and `zoho-terminal release` still asks for the short word. If you choose a word of your own, the preview names the company in front of it.

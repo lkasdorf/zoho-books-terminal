@@ -1,4 +1,4 @@
-"""Invoices, quotes, credit notes, orders and reminders by mail.
+"""Invoices, quotes, sales orders, credit notes, purchase orders and reminders by mail.
 
 Zoho writes and sends it, here it is only read, checked and released.
 """
@@ -11,7 +11,7 @@ from urllib.parse import urlsplit
 
 from .api import ApiError, Request, ZohoClient
 from .config import Company
-from .forms import FormField, FormSpec, is_billed, need, target_of, write_field
+from .forms import FormField, FormSpec, is_billed, is_invoiced, need, target_of, write_field
 from .i18n import t
 from .modules import Module
 from .values import (
@@ -211,9 +211,10 @@ def letter_plan(form: FormSpec, *what) -> Plan:
 
 
 def mail_plan(module: Module, record: dict, draft: dict, values: dict, company: Company) -> Plan:
-    quote, order = module.key == "estimates", module.key == "purchaseorders"
+    quote, order, sold = (module.key == key for key in ("estimates", "purchaseorders", "salesorders"))
     if is_void(record):
         what = t("Eine stornierte Bestellung wird nicht versendet") if order else ""
+        what = t("Ein stornierter Auftrag wird nicht versendet") if sold else what
         raise InputError(what or t("Eine stornierte Rechnung wird nicht versendet"))
     if not draft.get("body"):
         raise InputError(t("Zoho hat keinen Mailtext geliefert"))
@@ -230,6 +231,8 @@ def mail_plan(module: Module, record: dict, draft: dict, values: dict, company: 
         notes.append(t("Das Angebot ist noch ein Entwurf. Mit dem Versand gilt es als versendet."))
     elif waiting and order:
         notes.append(t("Die Bestellung ist noch ein Entwurf. Mit dem Versand ist sie offen."))
+    elif waiting and sold:
+        notes.append(t("Der Auftrag ist noch ein Entwurf. Mit dem Versand ist er offen."))
     elif waiting:
         notes.append(t("Die Rechnung ist noch ein Entwurf. Mit dem Versand wird sie gültig und zählt in den Büchern."))
     if ahead := dated_ahead(record):
@@ -240,6 +243,8 @@ def mail_plan(module: Module, record: dict, draft: dict, values: dict, company: 
         notes.append(t("Der Status des Angebots ist schon: {}", show(record["status"], "status")))
     if order and is_billed(record):
         notes.append(t("Zu dieser Bestellung gibt es schon eine Eingangsrechnung."))
+    if sold and is_invoiced(record):
+        notes.append(t("Zu diesem Auftrag gibt es schon eine Rechnung."))
     if before:
         notes.append(t("{} {} ging schon einmal per Mail hinaus.", module.single, record.get(module.name_field)))
 
@@ -254,9 +259,9 @@ def mail_plan(module: Module, record: dict, draft: dict, values: dict, company: 
         files = {"body": {"mail_documents": ids if with_files else []}}
         until = record.get("expiry_date")
         limit = [(t("Gültig bis"), show_date(until))] if until else []
-    elif order:
+    elif order or sold:
         files = {"params": {"send_attachment": values["files"]}}
-        until = record.get("delivery_date")
+        until = record.get("delivery_date" if order else "shipment_date")
         limit = [(t("Liefertermin"), show_date(until))] if until else []
     else:
         files = {"params": {"send_attachment": values["files"]}}
