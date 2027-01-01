@@ -8,7 +8,7 @@
 
 [firmen.muster]
 name = "Muster GmbH"
-kuerzel = "MUSTER"              # short word, typed to confirm a booking
+kuerzel = "MUSTER"              # short word, typed to release the company and to confirm a booking
 organisation = "1234567890"     # Zoho: Settings, Organization Profile
 waehrung = "EUR"                # base currency of the books
 tresor = "Buchhaltung"          # vault in Proton Pass
@@ -31,3 +31,7 @@ expense = false                 # true if the company uses Zoho Expense
 # Folder for the receipts of a single company
 # [belegordner]
 # muster = ""
+
+# Another word to confirm the bookings of a company, instead of its short word
+# [bestaetigung]
+# muster = "GO"

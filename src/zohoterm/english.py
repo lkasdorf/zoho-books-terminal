@@ -573,7 +573,9 @@ ENGLISH: dict[str, str] = {
     "Hier fehlt noch etwas.": "Something is missing here.",
     "Verbindung steht.": "Connected.",
     "Welche? Nummern mit Komma, Enter für alle: ": "Which ones? Numbers with commas, Enter for all: ",
-    "Kürzel für {}, zum Bestätigen von Buchungen [{}]: ": "Short word for {}, typed to confirm bookings [{}]: ",
+    "Kürzel für {}, für Start und Freigabe [{}]: ": "Short word for {}, for the start and the release [{}]: ",
+    "Wort zum Bestätigen von Buchungen [{}]: ": "Word that confirms bookings [{}]: ",
+    "2 bis 20 Buchstaben oder Ziffern.": "2 to 20 letters or digits.",
     "2 bis 20 Buchstaben oder Ziffern, und kein Kürzel zweimal.": "2 to 20 letters or digits, and no word twice.",
     "Benutzt {} auch Zoho Expense? (j/N) ": "Does {} use Zoho Expense as well? (y/N) ",
     "{}: Zugang im Passwortspeicher dieses Rechners gespeichert": "{}: login saved in the password store of this "
@@ -601,7 +603,7 @@ ENGLISH: dict[str, str] = {
     "{} ist kein Abschnitt": "{} is not a section",
     "{}: unbekannt {}": "{}: unknown {}",
     "{}.{} fehlt oder ist kein Text": "{}.{} is missing or not a text",
-    "{}.kuerzel: 2 bis 20 Großbuchstaben oder Ziffern": "{}.kuerzel: 2 to 20 capital letters or digits",
+    "{}: 2 bis 20 Großbuchstaben oder Ziffern": "{}: 2 to 20 capital letters or digits",
     "{}.organisation: nur Ziffern": "{}.organisation: digits only",
     "{}.waehrung: drei Großbuchstaben, zum Beispiel EUR": "{}.waehrung: three capital letters, for example EUR",
     "{}.expense: true oder false": "{}.expense: true or false",
@@ -2022,8 +2024,21 @@ ENGLISH: dict[str, str] = {
     "Den Ordner des Protokolls ändert nur die Einstellungsdatei, eine Freigabe nur zoho-terminal freigabe.": (
         "The folder of the log is changed in the settings file only, a release with zoho-terminal release only."
     ),
-    "Nummer oder Enter ändert, Entf nimmt die Wahl eines Ordners zurück": (
-        "The number or Enter changes a setting, Del takes back the choice of a folder"
+    "Bestätigungswort": "Word to confirm",
+    "Damit bestätigst du Buchungen dieser Firma. Beim Löschen, Senden und bei Dubletten kommt "
+    "ein zweites Wort dazu. Die Freigabe in der Konsole fragt weiter nach {}.": (
+        "It confirms bookings of this company. To delete, to send and for duplicates a second word is added. "
+        "The release in the console still asks for {}."
+    ),
+    "Enter übernimmt, leer gilt wieder {}, F12 bricht ab": "Enter applies, empty means {} again, F12 cancels",
+    "Nur 2 bis 20 Buchstaben ohne Umlaute oder Ziffern, ohne Leerzeichen": (
+        "Only 2 to 20 letters from A to Z or digits, without spaces"
+    ),
+    "{} gilt auch für {}. Achte in der Vorschau auf die Firma": (
+        "{} also confirms bookings of {}. Mind the company in the preview"
+    ),
+    "Nummer oder Enter ändert, Entf nimmt die Wahl eines Ordners oder Wortes zurück": (
+        "The number or Enter changes a setting, Del takes back the choice of a folder or a word"
     ),
     "Hier gibt es nichts zurückzunehmen, Enter zeigt die Auswahl": "Nothing to take back here, Enter shows the choices",
     "Übernommen, nur für diese Vorführung": "Done, for this demo only",
@@ -2033,8 +2048,7 @@ ENGLISH: dict[str, str] = {
     "Die Wahl gilt nur für diesen Lauf, sie ließ sich nicht speichern: {}": (
         "The choice is only valid for this run, it could not be saved: {}"
     ),
-    "belegordner ist kein Abschnitt": "belegordner is not a section",
-    "belegordner: Diese Firma ist nicht eingerichtet: {}": "belegordner: this company is not set up: {}",
+    "{}: Diese Firma ist nicht eingerichtet: {}": "{}: this company is not set up: {}",
     "Ordner aus den Einstellungen nicht gefunden: {}": "Folder from the settings not found: {}",
     "{}: F2 nimmt den Ordner oben, Enter öffnet einen, Rücktaste geht höher, F12 bricht ab": (
         "{}: F2 takes the folder above, Enter opens one, Backspace goes up, F12 cancels"

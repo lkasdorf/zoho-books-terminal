@@ -354,8 +354,11 @@ def booked_record(body: dict | None, target: Target) -> dict:
 
 
 class Gate:
-    def __init__(self, client: ZohoClient, log: BookingLog, level: Callable[[], str]):
+    def __init__(
+        self, client: ZohoClient, log: BookingLog, level: Callable[[], str], word: Callable[[], str] | None = None
+    ):
         self.client, self.log, self._level = client, log, level
+        self._word = word or (lambda: client.company.word)  # it can be changed while the company is open
         self.write_mode = False
 
     # --- the switch ---
@@ -397,7 +400,7 @@ class Gate:
         parts = [self.review(plan, kept) for plan in batch.plans]
         duplicates = [text for part in parts for text in part.duplicates]
         earlier = [text for part in parts for text in part.earlier]
-        word = self.client.company.word
+        word = self._word()
         if any(plan.deletes for plan in batch.plans):
             word += t(" LÖSCHEN")
         if duplicates or earlier:
@@ -412,7 +415,7 @@ class Gate:
             f"{row['zeit'][:16].replace('T', ' ')} {row['aktion']}: {t(row['ergebnis'])}"
             for row in self.log.earlier(plan.digest)
         ]
-        word = self.client.company.word
+        word = self._word()
         if plan.deletes:
             word += t(" LÖSCHEN")
         elif duplicates or earlier:

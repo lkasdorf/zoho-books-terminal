@@ -80,7 +80,7 @@ def person(monkeypatch):
 
 
 def test_from_nothing_to_the_open_company(signin, person, store, capsys):
-    left = person("2", "n", MINE.client_id, "1000.code", "", "mueller")
+    left = person("2", "n", MINE.client_id, "1000.code", "", "", "mueller")
     assert cli.main(["einrichten"]) == 0 and left == []
     settings = load_settings()
     company = settings.companies["mueller"]
@@ -97,7 +97,7 @@ def test_from_nothing_to_the_open_company(signin, person, store, capsys):
 
 
 def test_the_saved_login_opens_the_books(signin, person, store, zoho, monkeypatch):
-    person("2", "n", MINE.client_id, "code", "", "MUELLER")
+    person("2", "n", MINE.client_id, "code", "", "", "MUELLER")
     assert cli.main(["setup"]) == 0
     monkeypatch.setitem(REGIONS, "eu", ("zoho.eu", zoho.url, zoho.url))  # now the rebuilt server answers there
     settings = load_settings()
@@ -108,15 +108,18 @@ def test_the_saved_login_opens_the_books(signin, person, store, zoho, monkeypatc
 
 
 def test_only_the_typed_word_releases(signin, person, store, capsys):
-    person("2", "n", MINE.client_id, "code", "", "")
+    person("2", "n", MINE.client_id, "code", "", "go", "GO")  # the release still wants the short word
     assert cli.main(["einrichten"]) == 0
-    assert load_settings().level("mueller") == "gesperrt"
+    settings = load_settings()
+    assert settings.level("mueller") == "gesperrt" and settings.word(settings.companies["mueller"]) == "GO"
     assert "still locked" in capsys.readouterr().out
 
 
 def test_a_bad_code_can_be_typed_again(signin, person, store, capsys):
     signin.answers = [{"error": "invalid_code"}, {"error": "invalid_client"}, {"access_token": "x"}, signin.good]
-    person("9", "2", "", MINE.client_id, "alt", "n", "alt", "j", MINE.client_id, "", "alt", "n", "neu", "", "MUELLER")
+    person(
+        "9", "2", "", MINE.client_id, "alt", "n", "alt", "j", MINE.client_id, "", "alt", "n", "neu", "", "", "MUELLER"
+    )
     assert cli.main(["einrichten"]) == 0
     assert [sent["code"] for sent in signin.sent] == ["alt", "alt", "alt", "neu"]
     out = capsys.readouterr().out
@@ -125,28 +128,31 @@ def test_a_bad_code_can_be_typed_again(signin, person, store, capsys):
 
 def test_several_companies_and_expense(signin, person, store, capsys):
     signin.orgs = [SHOP, {**FARM, "organization_id": "55", "name": "Dritte"}, FARM]
-    person("2", "y", MINE.client_id, "code", "1;9", "1,3", "", "y", "MUELLER", "HOF", "n", "", "hof")
+    person("2", "y", MINE.client_id, "code", "1;9", "1,3", "", "y", "los!", "los", "MUELLER", "HOF", "n", "", "", "hof")
     assert cli.main(["einrichten"]) == 0
     settings = load_settings()
     assert [(c.key, c.org_id, len(c.products)) for c in settings.companies.values()] == [
         ("mueller", "1000001", 2),
         ("hof", "77", 1),
     ]
-    assert (settings.level("mueller"), settings.level("hof")) == ("gesperrt", "lesen")
+    assert (settings.level("mueller"), settings.level("hof")) == ("gesperrt", "lesen") and settings.words == {
+        "mueller": "LOS"
+    }
     assert "ZohoBooks.fullaccess.all,ZohoExpense.fullaccess.ALL" in capsys.readouterr().out
 
 
 def test_known_books_keep_their_name_and_lose_the_release(signin, person, store, companies):
     before = companies["muster"]
-    save_settings(Settings({"muster": "schreiben", "beispiel": "lesen"}, companies=companies, language="de"))
+    access, words = {"muster": "schreiben", "beispiel": "lesen"}, {"muster": "GO", "beispiel": "JA"}
+    save_settings(Settings(access, companies=companies, language="de", words=words))
     signin.orgs = [{**SHOP, "organization_id": before.org_id}]
-    person("2", "n", MINE.client_id, "code", "", "")
+    person("2", "n", MINE.client_id, "code", "", "", "")
     assert cli.main(["einrichten"]) == 0
     settings = load_settings()
     assert list(settings.companies) == ["muster", "beispiel"]
     assert (settings.companies["muster"].word, settings.companies["muster"].login) == ("MUSTER", "rechner")
     assert (settings.level("muster"), settings.level("beispiel")) == ("gesperrt", "lesen")
-    assert settings.companies["beispiel"] == companies["beispiel"]
+    assert settings.companies["beispiel"] == companies["beispiel"] and settings.words == words
 
 
 def test_no_word_and_no_key_twice(companies):
@@ -158,17 +164,17 @@ def test_no_word_and_no_key_twice(companies):
 
 def test_a_word_that_is_taken_is_asked_again(signin, person, store, companies):
     save_settings(Settings(companies=companies))
-    person("2", "n", MINE.client_id, "code", "MUSTER", "x y", "release", "NEU", "")
+    person("2", "n", MINE.client_id, "code", "MUSTER", "x y", "release", "NEU", "", "")
     assert cli.main(["einrichten"]) == 0
     assert list(load_settings().companies) == ["muster", "beispiel", "neu"]
 
 
 def test_without_a_store_only_with_consent(signin, person, store, capsys):
     store.broken = True
-    person("2", "n", MINE.client_id, "code", "", "n")
+    person("2", "n", MINE.client_id, "code", "", "", "n")
     assert cli.main(["einrichten"]) == 1
     assert not settings_file().exists() and not secrets.login_file().exists()
-    person("2", "n", MINE.client_id, "code", "", "y", "MUELLER")
+    person("2", "n", MINE.client_id, "code", "", "", "y", "MUELLER")
     assert cli.main(["einrichten"]) == 0
     company = load_settings().companies["mueller"]
     assert secrets.read_credentials(company) == MINE and store.found == {}

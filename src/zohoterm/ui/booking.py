@@ -1096,7 +1096,11 @@ class PreviewScreen(BaseScreen):
         self.show_warnings()
         sends = self.plan.sends
         ask = t("Zum Senden [bold]{}[/] eintippen ===>") if sends else t("Zum Buchen [bold]{}[/] eintippen ===>")
-        self.query_one("#ask", Label).update(ask.format(escape(review.word)))
+        ask = ask.format(escape(review.word))
+        company = self.session.company
+        if self.session.settings.word(company) != company.word:  # this one does not say which books these are
+            ask = f"{escape(company.name)}: {ask}"
+        self.query_one("#ask", Label).update(ask)
         word = self.query_one("#word", Input)
         word.disabled = False
         word.focus()

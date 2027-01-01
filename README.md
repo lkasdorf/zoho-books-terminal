@@ -46,7 +46,9 @@ The command guides you through all steps and tells you what to enter:
 1. **Region:** the ending of the address at which Zoho Books runs in your browser, for example `zoho.eu`.
 2. **Create the API login:** create a “Self Client” in the [Zoho API Console](https://api-console.zoho.com). The tab “Client Secret” shows Client ID and Client Secret. Copy both into the terminal.
 3. **Generate a code:** in the same Self Client, open “Generate Code”, paste the scope that the program names, and copy the code into the terminal. The scope is `ZohoBooks.fullaccess.all`, with Zoho Expense also `ZohoExpense.fullaccess.ALL`. The code is valid for a few minutes only.
-4. **Choose the company:** the program fetches name, organization ID and currency itself. You type the short word, for example `MUSTER`, later to confirm each booking.
+4. **Choose the company:** the program fetches name, organization ID and currency itself. Then it asks for two words:
+   - **Short word:** stands for the company when you start the program or release it. The program suggests the first word of the company name, for example `MUSTER`.
+   - **Word that confirms bookings:** you type it for each booking. Enter takes the short word, but it can be another one, for example `GO`. You can change it later in the settings (8.8).
 5. **Allow reading:** type the short word once. After that, `zoho-terminal` opens your own books.
 
 The login is kept in the password store of your computer: Credential Manager on Windows, Secret Service (GNOME Keyring, KWallet) on Linux. If there is none, for example in WSL or on a server, the program asks whether it may keep the login unencrypted in a file that only your own user can read. It is sent to Zoho and nowhere else.
@@ -151,8 +153,11 @@ Menu entry 8.8 shows the settings of the program. The number or Enter changes on
 | Folder for exports | exports, saved receipts, PDF files and pictures from the clipboard go here |
 | Language | English or German, like F2 in the main menu |
 | View of the main menu | which of the two views a large window shows, like F4 in the main menu |
+| Word to confirm | the word that confirms bookings, one for each company, for example `GO`. Without a choice it is the short word of the company |
 
-For a folder, Enter opens the folders of the list and F2 takes the one that is open. A path can be typed or pasted too. Del takes the choice back: receipts then start in the folder used last again, and exports go to the downloads. The screen also names the settings file, the folder of the booking log and the releases. These are changed in `config.toml` and with `zoho-terminal release` only. In the demo, the choice of a folder is not saved.
+For a folder, Enter opens the folders of the list and F2 takes the one that is open. A path can be typed or pasted too. Del takes the choice back: receipts then start in the folder used last again, and exports go to the downloads. For a word, Del or an empty field brings back the short word. The screen also names the settings file, the folder of the booking log and the releases. These are changed in `config.toml` and with `zoho-terminal release` only. In the demo, the choice of a folder or a word is not saved.
+
+The short word protects you from booking in the wrong company. If you choose the same word for several companies, the program points that out, and the preview names the company in front of the word. `DELETE`, `DUPLICATE` and `SEND` are still added to your word, and the release on the command line still asks for the short word.
 
 ## What works and what does not
 
@@ -359,7 +364,7 @@ Unattended runs are not planned.
 
 1. The program always starts in read mode. `8.2` turns on write mode, and the header turns red. It ends when you change the company or quit.
 2. Every booking has a preview first. Meanwhile the program looks for duplicates in Zoho and in its own log.
-3. Nothing is booked until you type the short word of the company, for example `MUSTER`. Each booking takes its own confirmation, only the timesheet has one for all entries in its preview. For a possible duplicate the words are `MUSTER DUPLICATE`, for deleting `MUSTER DELETE`, for an email `MUSTER SEND`.
+3. Nothing is booked until you type the short word of the company, for example `MUSTER`, or the word you have chosen in the settings (8.8). Each booking takes its own confirmation, only the timesheet has one for all entries in its preview. For a possible duplicate the words are `MUSTER DUPLICATE`, for deleting `MUSTER DELETE`, for an email `MUSTER SEND`.
 4. The request goes out exactly once and is never repeated.
 5. Afterwards the program reads the record back and names every difference.
 
@@ -369,7 +374,7 @@ Unattended runs are not planned.
 | refused | Zoho has said no or nothing was sent, the books are unchanged |
 | **unclear** | sent, but without a readable answer. **Check in Zoho first, do not book again** |
 
-In Zoho, every booking appears under the user who owns the API login. Who sat at the computer is only in the log of this program.
+In Zoho, every booking appears under the user who owns the API login. The header of the main menu names this user, next to the version of the program. Who sat at the computer is only in the log of this program.
 
 `8.3` shows the log. Enter on a booking opens its steps: what was sent, the record as it was before, and what Zoho answered. F10 or Ctrl+C copies them to the clipboard, or only the part marked with the mouse. The terminal has to let programs do that, as Windows Terminal does.
 
@@ -377,12 +382,12 @@ In Zoho, every booking appears under the user who owns the API login. Who sat at
 
 | What | Windows | Linux |
 |---|---|---|
-| Companies, releases, language, view and folders | `%APPDATA%\zoho-terminal\config.toml` | `~/.config/zoho-terminal/config.toml` |
+| Companies, releases, language, view, folders and words to confirm | `%APPDATA%\zoho-terminal\config.toml` | `~/.config/zoho-terminal/config.toml` |
 | Login, only without a password store | `%APPDATA%\zoho-terminal\zugang.json` | `~/.config/zoho-terminal/zugang.json` |
 | Booking log | `%LOCALAPPDATA%\zoho-terminal\protokoll` | `~/.local/state/zoho-terminal/protokoll` |
 | Export, saved receipts, pictures from the clipboard | `Downloads` | `~/Downloads` |
 
-The settings (8.8) change the folder for exports. In `config.toml` it is `export` under `[ordner]`, next to `belege` for the receipts of all companies and `protokoll` for the log. Folders for the receipts of single companies stand under `[belegordner]`. The log contains booking data, but never tokens or logins.
+The settings (8.8) change the folder for exports. In `config.toml` it is `export` under `[ordner]`, next to `belege` for the receipts of all companies and `protokoll` for the log. Folders for the receipts of single companies stand under `[belegordner]`, and words that confirm bookings under `[bestaetigung]`. The log contains booking data, but never tokens or logins.
 
 The access token is in `%LOCALAPPDATA%\zoho-terminal\zoho_token.json` or `~/.local/share/zoho-terminal/zoho_token.json`. If other programs use the same API login, they can share the file (`[token]`, `cache`). That way all of them together stay below Zoho's limit for token requests.
 

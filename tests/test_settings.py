@@ -6,6 +6,7 @@ from textual.widgets import Input, Label
 from test_files import downloads, lit, places  # noqa: F401
 from test_i18n import english, left_over  # noqa: F401
 from test_ui import Driver, ui, writing  # noqa: F401
+from test_writes import bill
 from zohoterm import files, i18n
 from zohoterm.config import (
     OVERVIEW,
@@ -18,9 +19,11 @@ from zohoterm.config import (
     set_up,
     settings_file,
 )
+from zohoterm.modules import MODULES
 from zohoterm.ui import settings as screen
 from zohoterm.ui.app import MenuScreen, ZohoTerminal
-from zohoterm.ui.dialogs import FileDialog, FolderDialog, MenuDialog, ReceiptDialog
+from zohoterm.ui.booking import PreviewScreen
+from zohoterm.ui.dialogs import FileDialog, FolderDialog, MenuDialog, ReceiptDialog, TextDialog
 from zohoterm.ui.settings import SettingsScreen
 
 
@@ -185,6 +188,49 @@ async def test_a_choice_that_cannot_be_saved_still_counts(real, downloads, monke
     monkeypatch.setattr(screen, "save_receipts", broken)
     await ui.keys("1", "f2")
     assert "nur für diesen Lauf" in ui.message() and ui.app.session.receipts == str(downloads)
+
+
+async def test_a_word_of_ones_own_confirms_bookings(real):
+    ui = real  # noqa: F811
+    title = next(name for name in values(ui) if name.startswith("Bestätigungswort: Muster"))
+    assert values(ui)[title] == "Standard: MUSTER"
+    await ui.keys("7")
+    for wrong in ("g", "los jetzt", "grün"):
+        ui.screen.query_one(Input).value = wrong
+        await ui.keys("enter")
+        assert isinstance(ui.screen, TextDialog) and "Nur 2 bis 20" in ui.shown(".hint")
+    ui.screen.query_one(Input).value = ""
+    await ui.type("go", "enter")
+    assert values(ui)[title] == "GO" and load_settings().words == {"muster": "GO"} and "Gespeichert" in ui.message()
+
+    session = ui.app.session
+    await ui.keys("f12")
+    await ui.go("8.2")
+    ui.app.push_screen(PreviewScreen(bill(session), MODULES["bills"]))
+    await ui.settle()
+    asks = str(ui.screen.query_one("#ask", Label).content)
+    assert asks.startswith(f"{session.company.name}: ") and "GO" in asks and "MUSTER" not in asks
+    await ui.type("muster", "enter")
+    assert "GO" in ui.message() and ui.screen.outcome is None
+    ui.screen.query_one("#word", Input).value = ""
+    await ui.type("go", "enter")
+    assert ui.screen.outcome.status == "gebucht"
+
+
+async def test_the_same_word_for_two_companies_is_pointed_out(real):
+    ui = real  # noqa: F811
+    await ui.keys("7")
+    await ui.type("go", "enter")
+    assert "gilt auch" not in ui.message()
+    await ui.keys("8")
+    await ui.type("go", "enter")
+    assert "GO gilt auch für Muster" in ui.message() and load_settings().words == {"muster": "GO", "beispiel": "GO"}
+    await ui.keys("delete")
+    assert load_settings().words == {"muster": "GO"} and "gilt auch" not in ui.message()
+    await ui.keys("7")
+    ui.screen.query_one(Input).value = ""
+    await ui.keys("enter")
+    assert load_settings().words == {} and ui.rows()[6][2] == "Standard: MUSTER"
 
 
 async def test_the_demo_saves_no_folder(ui, downloads, companies):  # noqa: F811

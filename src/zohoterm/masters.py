@@ -247,6 +247,11 @@ class Masters:
         ]
         return sorted(found, key=lambda c: (not c.data.get("is_current_user"), fold(c.label)))
 
+    def owner(self) -> str:
+        """Who this login belongs to in Zoho, empty if Zoho does not say."""
+        # not kept: this runs when a company opens, and whoever joins later shall still be in the lists
+        return next((c.label for c in self._load_users() if c.data.get("is_current_user")), "")
+
     def tasks(self, project_id: str) -> list[Choice]:
         """The open tasks of a project. Only its single record names them."""
         kind = f"tasks {project_id}"

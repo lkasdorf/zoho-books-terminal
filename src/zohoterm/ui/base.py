@@ -180,18 +180,27 @@ class BaseScreen(Jobs, Screen):
     def headline(self) -> str:
         return t(self.TITLE)
 
+    def extras(self) -> tuple[str, str]:
+        """More for the head line, behind the name of the program and before the mode."""
+        return "", ""
+
     def refresh_top(self) -> None:
         session, top = self.app.session, self.query_one("#top", Static)
-        left, writing = " ZOHO TERMINAL", False
+        name, company, writing = " ZOHO TERMINAL", "", False
         if session:
-            left += f"  {session.company.name}"
+            company = f"  {session.company.name}"
             writing = session.gate.write_mode
         mode = (t("SCHREIBEN") if writing else t("LESEN")) if session else ""
         right = f"{mode}  {show_date(datetime.now())} {datetime.now():%H:%M} "
         top.set_class(writing, "writing")
-        width = max(self.app.size.width, 40)
-        room = width - len(left) - len(right) - 2
-        middle = self.headline()[: max(room, 0)].center(max(room, 0))
+        width, title, (version, user) = max(self.app.size.width, 40), self.headline(), self.extras()
+        room = width - len(name) - len(company) - len(right) - 2
+        if version and room > len(version):
+            name, room = f"{name} {version}", room - len(version) - 1
+            title = title if len(title) <= room else ""  # the version is worth more than half a title
+        if user and room >= len(title) + len(user) + 2:
+            right, room = f"{user}  {right}", room - len(user) - 2
+        left, middle = name + company, title[: max(room, 0)].center(max(room, 0))
         top.update(escape(f"{left} {middle} {right}"))
 
     @property

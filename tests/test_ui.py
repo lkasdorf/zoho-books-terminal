@@ -11,7 +11,7 @@ import pytest
 from openpyxl import load_workbook
 from textual.widgets import Checkbox, DataTable, Input, OptionList, Select, Static, TextArea
 
-from zohoterm import ahead, modules, session, values
+from zohoterm import __version__, ahead, modules, session, values
 from zohoterm.api import ApiError, ZohoClient
 from zohoterm.cashflow import MONTHS
 from zohoterm.config import READ, Settings
@@ -72,6 +72,11 @@ class Driver:
         return [[str(cell) for cell in table.get_row_at(i)] for i in range(table.row_count)]
 
 
+def fetched(zoho) -> int:
+    """How many requests, without the one for the name in the head line, which comes when it comes."""
+    return sum(s.path != "users" for s in zoho.seen)
+
+
 @pytest.fixture
 async def ui(world):
     app = ZohoTerminal(Settings(), world, "muster")
@@ -105,6 +110,50 @@ async def test_company_choice_and_back(world):
         assert isinstance(ui.screen, CompanyScreen) and ui.app.session is None and not first.gate.write_mode
         await ui.keys("1")
         assert "Muster" in ui.top() and "LESEN" in ui.top()
+
+
+async def named(ui):
+    """The head line once the name has come."""
+    for _ in range(3000):
+        if ui.screen.user:
+            break
+        await asyncio.sleep(0.01)
+    return ui.top()
+
+
+async def test_the_menu_names_version_and_user(ui, zoho):
+    top = await named(ui)
+    assert top.startswith(f" ZOHO TERMINAL {__version__}  Muster ") and " Demo Nutzer  LESEN  " in top
+    assert len(top) == 140 and "Hauptmenü" in top
+    await ui.keys("f5")
+    assert sum(s.path == "users" for s in zoho.seen) == 1  # asked once for each company
+    await ui.go("2.1")
+    assert __version__ not in ui.top() and "Demo Nutzer" not in ui.top()
+
+
+@pytest.mark.parametrize(
+    "width, version, user", [(120, True, True), (90, True, False), (80, True, False), (70, False, False)]
+)
+async def test_a_narrow_window_leaves_out_the_user_first(world, width, version, user):
+    async with ZohoTerminal(Settings(), world, "muster").run_test(size=(width, 40)) as pilot:
+        ui = Driver(pilot)
+        await ui.settle()
+        top = await named(ui)
+        assert (__version__ in top, "Demo Nutzer" in top) == (version, user)
+        assert ("Hauptmenü" in top) is (width >= 90) and "LESEN" in top and len(top) == width
+
+
+async def test_a_login_that_may_not_read_the_users_has_no_name(world, zoho):
+    zoho.faults.append(Fault("http_500", "GET", "users", times=99))
+    async with ZohoTerminal(Settings(), world, "muster").run_test(size=(140, 40)) as pilot:
+        ui = Driver(pilot)
+        await ui.settle()
+        for _ in range(3000):
+            if sum(s.path == "users" for s in zoho.seen) == 4:
+                break
+            await asyncio.sleep(0.01)
+        await ui.settle()
+        assert __version__ in ui.top() and ui.screen.user == "" and "Lesemodus" in ui.message()
 
 
 async def test_without_a_company_the_way_is_shown():
@@ -288,13 +337,13 @@ async def test_the_choice_of_the_company_already_loads(world, zoho):
         assert paths.count("organizations") == 2 and paths.count("reports/cashflow") == 26 and len(paths) == 28
         await ui.keys("1")
         assert "Muster" in ui.top() and "█" in await cash(ui) and "Lesemodus" in ui.message()
-        assert len(zoho.seen) == 28
+        assert fetched(zoho) == 28
         await ui.keys("f5")  # fetches again
-        assert "█" in await cash(ui) and len(zoho.seen) == 28 + 14
+        assert "█" in await cash(ui) and fetched(zoho) == 28 + 14
         await ui.keys("f12", "2")
-        assert "Beispiel" in ui.top() and "█" in await cash(ui) and len(zoho.seen) == 28 + 14
+        assert "Beispiel" in ui.top() and "█" in await cash(ui) and fetched(zoho) == 28 + 14
         await ui.keys("f12", "2")  # good for one time only
-        assert "█" in await cash(ui) and len(zoho.seen) == 28 + 28
+        assert "█" in await cash(ui) and fetched(zoho) == 28 + 28
 
 
 async def test_an_early_choice_joins_the_running_load(world, zoho, monkeypatch):
@@ -313,7 +362,7 @@ async def test_an_early_choice_joins_the_running_load(world, zoho, monkeypatch):
         await ui.settle()
         assert "█" in await cash(ui)
         await loaded(ui)
-        assert len(zoho.seen) == 28
+        assert fetched(zoho) == 28
 
 
 async def test_a_small_window_loads_no_chart_ahead(world, zoho):
@@ -345,7 +394,7 @@ async def test_old_figures_are_fetched_again(world, zoho, monkeypatch):
         await loaded(ui)
         monkeypatch.setattr(ahead, "FRESH", -1)
         await ui.keys("1")
-        assert "█" in await cash(ui) and len(zoho.seen) == 28 + 14
+        assert "█" in await cash(ui) and fetched(zoho) == 28 + 14
 
 
 async def test_a_locked_company_stays_shut(companies, zoho):
@@ -1768,7 +1817,7 @@ async def test_profit_and_loss_by_month(world, zoho):
         assert len(every) == 12 and 2 < len(latest) < 12 and latest == every[-len(latest) :]
         assert f"{latest[0]} bis {latest[-1]}, {len(latest)} von 12 Monaten" in ui.shown("#sums")
         assert "stimmt" in ui.message() and "," not in "".join(r[-1] for r in ui.rows())
-        calls = len(zoho.seen)
+        calls = fetched(zoho)
         await ui.keys("right")
         assert month_columns(ui) == latest
         await ui.keys("down", "left")
@@ -1776,7 +1825,7 @@ async def test_profit_and_loss_by_month(world, zoho):
         await ui.keys(*["left"] * 12)
         assert month_columns(ui)[0] == every[0]
         await ui.keys("right")
-        assert month_columns(ui)[-1] != every[-1] and len(zoho.seen) == calls
+        assert month_columns(ui)[-1] != every[-1] and fetched(zoho) == calls
 
         await pilot.resize_terminal(250, 40)
         await ui.settle()

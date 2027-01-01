@@ -1,4 +1,4 @@
-"""The settings that need no settings file: folders, language and view of the main menu."""
+"""The settings that need no settings file: folders, language, view of the main menu and the words to confirm."""
 
 from __future__ import annotations
 
@@ -10,18 +10,34 @@ from rich.markup import escape
 from textual.binding import Binding
 from textual.widgets import DataTable, Static
 
-from ..config import OVERVIEW, ROOMY, WRITE, ConfigError, save_export, save_receipts, settings_file
+from ..config import (
+    OVERVIEW,
+    ROOMY,
+    WRITE,
+    Company,
+    ConfigError,
+    save_export,
+    save_receipts,
+    save_word,
+    settings_file,
+    valid_word,
+)
 from ..i18n import language, t
 from ..modules import Column
 from ..tables import Table
 from .base import BaseScreen, fill_table, key
-from .dialogs import FolderDialog, MenuDialog
+from .dialogs import FolderDialog, MenuDialog, TextDialog
 
 LANGUAGES = (("en", "English"), ("de", "Deutsch"))  # each in its own language
 
 
 def views() -> list[tuple[str, str]]:
     return [(ROOMY, t("Menü in zwei Spalten")), (OVERVIEW, t("Übersicht mit großen Zahlen"))]
+
+
+def clean(word: str) -> str:
+    """As it is kept and compared."""
+    return word.strip().upper()
 
 
 @dataclass(frozen=True)
@@ -86,6 +102,7 @@ class SettingsScreen(BaseScreen):
                 t("Gilt in einem großen Fenster. In einem kleinen steht dort nur das Menü."),
                 lambda: self.app.push_screen(MenuDialog(t("Ansicht des Hauptmenüs"), views()), self.take_view),
             ),
+            *map(self.word, companies.values()),
         ]
 
     def receipts(self, company: str = "") -> Setting:
@@ -105,6 +122,34 @@ class SettingsScreen(BaseScreen):
             lambda: self.take_receipts("", company),
         )
 
+    def word(self, company: Company) -> Setting:
+        """What confirms a booking of this company."""
+        chosen, title = self.session.settings.words.get(company.key, ""), f"{t('Bestätigungswort')}: {company.name}"
+
+        def problem(text: str) -> str:
+            fits = not clean(text) or valid_word(clean(text))
+            return "" if fits else t("Nur 2 bis 20 Buchstaben ohne Umlaute oder Ziffern, ohne Leerzeichen")
+
+        def ask() -> None:
+            hint = t("Enter übernimmt, leer gilt wieder {}, F12 bricht ab", company.word)
+            self.app.push_screen(TextDialog(title, chosen, hint, problem), take)
+
+        def take(text: str | None) -> None:
+            if text is not None:
+                self.take_word(clean(text), company)
+
+        return Setting(
+            title,
+            chosen or t("Standard: {}", company.word),
+            t(
+                "Damit bestätigst du Buchungen dieser Firma. Beim Löschen, Senden und bei Dubletten kommt "
+                "ein zweites Wort dazu. Die Freigabe in der Konsole fragt weiter nach {}.",
+                company.word,
+            ),
+            ask,
+            lambda: self.take_word("", company),
+        )
+
     def draw(self) -> None:
         widget = self.query_one("#table", DataTable)
         at, self.shown = widget.cursor_row, self.rows()
@@ -120,7 +165,7 @@ class SettingsScreen(BaseScreen):
             t("Den Ordner des Protokolls ändert nur die Einstellungsdatei, eine Freigabe nur zoho-terminal freigabe."),
         ]
         self.query_one("#places", Static).update(escape("\n".join(lines)))
-        hint = t("Nummer oder Enter ändert, Entf nimmt die Wahl eines Ordners zurück")
+        hint = t("Nummer oder Enter ändert, Entf nimmt die Wahl eines Ordners oder Wortes zurück")
         self.query_one("#codes", Static).update(escape(hint))
         self.explain()
 
@@ -167,15 +212,25 @@ class SettingsScreen(BaseScreen):
         self.session.settings.export_dir = folder
         self.keep(lambda: save_export(folder))
 
-    def keep(self, save: Callable[[], Path]) -> None:
+    def take_word(self, word: str, company: Company) -> None:
+        settings = self.session.settings
+        settings.set_word(word, company.key)
+        kept, now = self.keep(lambda: save_word(word, company.key)), settings.word(company)
+        same = [c.name for c in self.app.companies.values() if c.key != company.key and settings.word(c) == now]
+        if kept and same:  # the word no longer tells the books apart
+            self.say(t("{} gilt auch für {}. Achte in der Vorschau auf die Firma", now, ", ".join(same)), "warn")
+
+    def keep(self, save: Callable[[], Path]) -> bool:
         self.draw()
         if self.session.demo:
             self.say(t("Übernommen, nur für diese Vorführung"), "good")
-            return
+            return True
         try:
             self.say(t("Gespeichert in {}", save()), "good")
         except (ConfigError, OSError) as exc:
             self.say(t("Die Wahl gilt nur für diesen Lauf, sie ließ sich nicht speichern: {}", exc), "warn")
+            return False
+        return True
 
     def take_language(self, chosen: str | None) -> None:
         if chosen and chosen != language():

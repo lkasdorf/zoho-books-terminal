@@ -10,7 +10,7 @@ import pytest
 from textual.widgets import DataTable, Static
 
 from test_i18n import left_over
-from test_ui import Driver, cash, loaded
+from test_ui import Driver, cash, fetched, loaded
 from test_writes import bill, book
 from zohoterm import i18n
 from zohoterm.config import OVERVIEW, ROOMY, VIEWS, ConfigError, Settings, load_settings, save_settings, save_view
@@ -178,7 +178,7 @@ async def test_the_roomy_view(world, zoho):
         ui = await ready(Driver(pilot))
         shown = texts(ui)
         assert set(shown) == {"todo", "logo", "due", "banklines", "cash"} and ui.screen.layout_.air
-        assert len(zoho.seen) == 14 + WORK
+        assert fetched(zoho) == 14 + WORK
         work = load_work(ui.app.session)
         for task in TASKS:
             line = next(x for x in shown["todo"].split("\n") if x.startswith(task.number + " "))
@@ -195,7 +195,7 @@ async def test_the_overview(world, zoho):
     async with terminal(world, view=OVERVIEW) as pilot:
         ui = await ready(Driver(pilot))
         shown = texts(ui)
-        assert set(shown) == {*TASK, *PARTS, "logo", "cash"} and len(zoho.seen) == 14 + WORK
+        assert set(shown) == {*TASK, *PARTS, "logo", "cash"} and fetched(zoho) == 14 + WORK
         work = load_work(ui.app.session)
         assert shown["late_invoices"].count("\n") <= 1 and "USD" in shown["late_invoices"]
         assert ui.screen.query_one("#late_bills").has_class("late")
@@ -208,14 +208,14 @@ async def test_the_overview(world, zoho):
 async def test_the_view_is_switched_and_kept(world, zoho, companies, way):
     async with terminal(world) as pilot:
         ui = await ready(Driver(pilot))
-        asked, press = len(zoho.seen), lambda: ui.keys("f4") if way == "f4" else ui.go("8.7")
+        asked, press = fetched(zoho), lambda: ui.keys("f4") if way == "f4" else ui.go("8.7")
         await press()
         assert ui.screen.layout_.view == OVERVIEW == load_settings().view and "late_bills" in texts(ui)
         assert "█" in texts(ui)["cash"]
         await until(ui, lambda: 60 < ui.screen.query_one("#cash").region.bottom <= LARGE[1] - 3)
         await press()
         assert ui.screen.layout_.view == ROOMY == load_settings().view and "todo" in texts(ui)
-        assert len(zoho.seen) == asked  # painted again, not fetched again
+        assert fetched(zoho) == asked  # painted again, not fetched again
 
 
 async def test_a_view_that_cannot_be_saved_still_counts(world, monkeypatch):
@@ -248,11 +248,11 @@ async def test_the_menu_changes_with_the_window(world, zoho):
     async with terminal(world, SMALL) as pilot:
         ui = await ready(Driver(pilot))
         places = [g.region for g in ui.screen.query(".group")]
-        assert set(texts(ui)) == {"cash"} and len(zoho.seen) == 14 and frames(ui) == []
+        assert set(texts(ui)) == {"cash"} and fetched(zoho) == 14 and frames(ui) == []
         await pilot.resize_terminal(*LARGE)
         await until(ui, lambda: ui.screen.layout_)
         await ready(ui)
-        assert {"todo", "due"} < set(texts(ui)) and len(zoho.seen) == 14 + WORK
+        assert {"todo", "due"} < set(texts(ui)) and fetched(zoho) == 14 + WORK
         await pilot.resize_terminal(*SMALL)
         await until(ui, lambda: [g.region for g in ui.screen.query(".group")] == places)
         assert set(texts(ui)) == {"cash"}
@@ -275,17 +275,17 @@ async def test_the_company_choice_loads_the_work_of_a_large_window(world, zoho):
         ui = Driver(pilot)
         await loaded(ui)
         assert isinstance(ui.screen, CompanyScreen)
-        asked = len(zoho.seen)
+        asked = fetched(zoho)
         assert asked > 28 + WORK
         await ui.keys("1")
         await ready(ui)
-        assert "Überfällige Rechnungen" in texts(ui)["todo"] and len(zoho.seen) == asked
+        assert "Überfällige Rechnungen" in texts(ui)["todo"] and fetched(zoho) == asked
         await ui.keys("f5")
         await ready(ui)
-        assert len(zoho.seen) == asked + 14 + WORK
+        assert fetched(zoho) == asked + 14 + WORK
         await ui.keys("f12", "2")
         await ready(ui)
-        assert not ui.screen.trouble and len(zoho.seen) == asked + 14 + WORK
+        assert not ui.screen.trouble and fetched(zoho) == asked + 14 + WORK
         assert not any("7 Expense" in text for text in frames(ui))
 
 
