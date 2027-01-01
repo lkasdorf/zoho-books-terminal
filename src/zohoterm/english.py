@@ -709,6 +709,9 @@ ENGLISH: dict[str, str] = {
     "{} fehlt": "{} is missing",
     "fehlt": "missing",
     "Zeile {}: {} fehlt": "Line {}: {} is missing",
+    "Zeile {}: {} fehlt. Enter öffnet die Zeile, F8 entfernt sie": (
+        "Line {}: {} is missing. Enter opens the line, F8 removes it"
+    ),
     "{} hat zu viele Stellen": "{} has too many digits",
     "Kurs für {} fehlt": "Exchange rate for {} is missing",
     "Preise sind brutto oder netto? Bei Zeilen mit Steuer ist die Angabe Pflicht": "Prices are incl. or excl. tax? "

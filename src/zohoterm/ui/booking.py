@@ -746,6 +746,14 @@ class FormScreen(FieldsMixin, BaseScreen):
     def action_preview(self) -> None:
         if self.set_ is None or self.working or not self.take_all():
             return
+        if self.template and (place := self.next_open_line()) is not None:
+            # most likely a line of the last invoice that is not wanted this time
+            table, gap = self.query_one("#lines", DataTable), self.missing(self.lines[place])[0]
+            table.focus()
+            table.move_cursor(row=place)
+            label = next(f.label for f in self.form.lines if f.key == gap)
+            self.say(t("Zeile {}: {} fehlt. Enter öffnet die Zeile, F8 entfernt sie", place + 1, label), "error")
+            return
         values, lines = dict(self.set_.values), [dict(line) for line in self.lines]
 
         def ready(plan: Plan) -> None:

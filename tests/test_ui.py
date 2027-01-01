@@ -1114,6 +1114,19 @@ async def test_a_line_is_shown_in_full_after_it_was_edited(writing):
     assert "2010_Büromaterial" in drawn and "170.000,00" in drawn
 
 
+async def test_a_line_taken_over_without_a_price_can_be_removed(writing):
+    ui = writing
+    await ui.go("2.1+")
+    await ui.type("Savanne", "enter")
+    had = len(ui.rows("#lines"))
+    await ui.keys("f2")
+    table = ui.screen.query_one("#lines", DataTable)
+    assert isinstance(ui.screen, FormScreen) and table.has_focus and table.cursor_row == 0
+    assert "Zeile 1" in ui.message() and "F8 entfernt sie" in ui.message()
+    await ui.keys("f8")
+    assert len(ui.rows("#lines")) == had - 1
+
+
 async def test_another_vendor_brings_another_template(ui):
     await ui.go("2.1+")
     await ui.type("Savanne", "enter")
