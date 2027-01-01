@@ -21,6 +21,7 @@ from zohoterm.modules import MENU, MODULES
 from zohoterm.secrets import SecretsError
 from zohoterm.ui import booking, cashchart
 from zohoterm.ui.app import CompanyScreen, LogScreen, MenuScreen, ReportScreen, ZohoTerminal
+from zohoterm.ui.base import key as bound
 from zohoterm.ui.booking import FormScreen, LineDialog, MailScreen, PreviewScreen, RefundScreen, SetOffScreen
 from zohoterm.ui.dialogs import ChoiceDialog, MenuDialog, PeriodDialog, QueryDialog, TextDialog, TextView
 from zohoterm.ui.lists import ListScreen, ReceiptScreen, RecordScreen, SearchScreen
@@ -690,6 +691,15 @@ async def test_a_void_invoice_owes_nothing_on_its_own_screen(ui, zoho):
     assert head.count(values.show_amount(record["total"])) == 1 and re.search(r"Offen\.+\S* 0,00", head)
     await ui.keys("f11")
     assert f"[dim]balance[/] {record['balance']}" in ui.shown("#all-fields")  # what Zoho says
+
+
+@pytest.mark.parametrize("window, shown", [("", "f11"), ("f00d", "ctrl+w")])
+def test_the_footer_names_the_key_that_arrives(monkeypatch, window, shown):
+    """Windows Terminal keeps F11 for full screen."""
+    monkeypatch.setenv("WT_SESSION", window)
+    both = bound("f11", "all", "Alle Felder", "ctrl+w")
+    assert [one.key for one in both] == ["f11", "ctrl+w"] and [one.key for one in both if one.show] == [shown]
+    assert [one.key for one in bound("f9", "actions", "Aktionen", "ctrl+a") if one.show] == ["f9"]
 
 
 @pytest.mark.parametrize("dialog", [True, False])

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 from collections.abc import Callable
 from dataclasses import replace
@@ -45,10 +46,9 @@ EXPECTED = (
 
 def key(name: str, action: str, text: str, other: str = "") -> list[Binding]:
     """A function key, and a Ctrl key for terminals that keep the function key to themselves."""
-    out = [Binding(name, action, text, priority=True)]
-    if other:
-        out.append(Binding(other, action, text, show=False, priority=True))
-    return out
+    # Windows Terminal goes to full screen with F11, so the footer names the key that arrives here
+    shown = other if name == "f11" and os.environ.get("WT_SESSION") else name
+    return [Binding(each, action, text, show=each == shown, priority=True) for each in (name, other) if each]
 
 
 class DateInput(Input):

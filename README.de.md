@@ -119,7 +119,7 @@ chafa -f symbols --symbols half -s 48x24 logo.png > muster.ans
 | Strg+E | | Export nach Excel oder CSV |
 | Strg+Q | | Ende |
 
-Die Ersatztasten sind für Terminals gedacht, die eine Funktionstaste selbst brauchen. Windows Terminal schaltet zum Beispiel mit F11 auf Vollbild.
+Die Ersatztasten sind für Terminals gedacht, die eine Funktionstaste selbst brauchen. Windows Terminal schaltet zum Beispiel mit F11 auf Vollbild, deshalb steht dort Strg+W in der Fußzeile.
 
 **Codes vor den Zeilen:** `2` Ändern, `3` Kopieren, `4` Löschen, `5` Anzeigen, `6` Kontoübersicht (nur bei Kunden und Lieferanten), `7` Mail senden (nur bei Rechnungen, Angeboten, Aufträgen, Gutschriften für Kunden und Bestellungen), `8` Belege, `9` Erinnern (nur bei offenen Rechnungen), `A` in einen Auftrag umwandeln (nur bei Angeboten), `B` In Bericht legen (nur bei Auslagen in Zoho Expense), `E` Erstatten (nur bei offenen Gutschriften und genehmigten Expense-Berichten), `N` für den nächsten Monat anlegen (nur bei Journalen), `R` in eine Rechnung (Angebote und Aufträge) oder Eingangsrechnung (Bestellungen) umwandeln, `V` Verrechnen (nur bei offenen Gutschriften, Vorschüssen und Expense-Berichten), `Z` Zuordnen (nur bei offenen Bankumsätzen), `X` Markieren. Mehrere Zeilen lassen sich vorbelegen, Enter arbeitet sie von oben ab. Summen und Export nehmen nur die markierten Zeilen, wenn es welche gibt. Stornierte Belege zählen in den Summen nicht mit.
 
@@ -341,7 +341,7 @@ Sind Stunden auf ein Projekt gebucht, bleibt sein Kunde, und es lässt sich nur 
 - **Ausbuchen (F9):** für eine Anlage, die verloren oder wertlos ist. Einzugeben sind Tag, Konto und Grund. Zoho löscht die Abschreibungen nach diesem Tag und bucht den Rest als Aufwand.
 - **Stornieren (F9):** der einzige Weg zurück. Zoho löscht dabei alle Abschreibungen der Anlage, auch die aus früheren Jahren. Danach lässt sie sich wieder zum Entwurf machen oder löschen.
 
-Die Ansicht einer Anlage zeigt ihren Verlauf und die künftige Abschreibung nach Jahren. Eine einzelne Abschreibung von Hand buchen, die Nummer einer Anlage wählen oder eine Anlage ohne Abschreibung erfassen: Dafür bietet Zoho von außen keinen Weg. Das geht nur in Zoho selbst, ebenso das Anlagenverzeichnis. Anlagen gibt es in Zoho ab dem Tarif Premium.
+Die Ansicht einer Anlage zeigt ihren Verlauf und die künftige Abschreibung nach Jahren. Eine einzelne Abschreibung von Hand buchen, die Nummer einer Anlage wählen oder eine Anlage ohne Abschreibung erfassen: Dafür bietet Zoho von außen keinen Weg. Das geht nur in Zoho selbst, ebenso das Anlagenverzeichnis. Anlagen gibt es in Zoho ab dem Tarif Premium, und eine neue Firma muss sie erst in den Einstellungen von Zoho unter „General“ einschalten.
 
 **Anlagenarten (4.6):** womit neue Anlagen beginnen, also Methode, Dauer und Konten. F6 erfasst eine, der Code `2` ändert sie, der Code `4` löscht sie. Anlagen, die es schon gibt, behalten ihre eigenen Angaben.
 

@@ -26,6 +26,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Changed
 
+- In Windows Terminal the footer names Ctrl+W instead of F11 for all fields and the technical view, because F11 switches the window to full screen there.
 - An edit that changes nothing is no longer booked. The form says so instead of opening the preview.
 - The preview of a new document without terms says that Zoho puts in its default terms, if there are any.
 - When several statement lines are unmatched at once, the table says `delete` or `keep` for each booking. Before, the result still read “will be deleted”.

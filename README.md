@@ -119,7 +119,7 @@ chafa -f symbols --symbols half -s 48x24 logo.png > muster.ans
 | Ctrl+E | | export to Excel or CSV |
 | Ctrl+Q | | quit |
 
-The alternatives are for terminals that need a function key for themselves. Windows Terminal, for example, uses F11 for full screen.
+The alternatives are for terminals that need a function key for themselves. Windows Terminal, for example, uses F11 for full screen, so the footer shows Ctrl+W there.
 
 **Codes in front of the rows:** `2` edit, `3` copy, `4` delete, `5` show, `6` account overview (customers and vendors only), `7` send email (invoices, quotes, sales orders, credit notes and purchase orders only), `8` receipts, `9` remind (open invoices only), `A` convert to sales order (quotes only), `B` put into a report (employee expenses only), `E` refund (open credits) or reimburse (approved expense reports), `N` enter for the next month (journals only), `R` convert to invoice (quotes and sales orders) or to bill (purchase orders), `V` apply credit (open credits) or advance (advances and expense reports), `Z` match (open statement lines only), `X` mark. You can fill in several rows, and Enter works through them from the top. Totals and export take only the marked rows if there are any. Voided documents do not count in the totals.
 
@@ -341,7 +341,7 @@ Once hours are recorded on a project, its customer stays and it can only be made
 - **Write off (F9):** for an asset that is lost or worthless. You enter day, account and reason. Zoho removes depreciation after that day and books the remaining value as an expense.
 - **Cancel (F9):** the only way back. Zoho deletes all depreciation of the asset, also that of earlier years. After that the asset can become a draft again or be deleted.
 
-The view of an asset shows its history and the future depreciation by year. Zoho offers no way to book a single depreciation by hand from outside, to choose the number of an asset or to enter one that is not depreciated. This is left to Zoho itself, and so is its register of fixed assets. Zoho has fixed assets from the Premium plan on.
+The view of an asset shows its history and the future depreciation by year. Zoho offers no way to book a single depreciation by hand from outside, to choose the number of an asset or to enter one that is not depreciated. This is left to Zoho itself, and so is its register of fixed assets. Zoho has fixed assets from the Premium plan on, and a new company has to switch them on first in the settings of Zoho, under “General”.
 
 **Asset types (4.6):** what new assets start with, that is method, period and accounts. F6 enters one, code `2` changes it, code `4` deletes it. Assets that exist already keep their own settings.
 
