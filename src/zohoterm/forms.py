@@ -1595,7 +1595,10 @@ def from_estimate(record: dict, invoices: list[dict], masters: Masters) -> tuple
 
 def order_from_estimate(record: dict, orders: list[dict], masters: Masters) -> tuple[dict, list[dict]]:
     """A sales order for this quote. Note and terms are those of the customer's last order, if there is one."""
-    number = _still_to_invoice(record)
+    number, status = _still_to_invoice(record), record.get("status")
+    if status != "accepted":
+        word = show(status, "status")
+        raise InputError(t("Nur ein angenommenes Angebot wird zum Auftrag, {} ist {}. F9 ändert es", number, word))
     values, lines = _agreed(FORMS["salesorder"], record, number, masters)
     told = orders[0] if orders else record
     texts = {k: str(told[k]) for k in ("notes", "terms") if told.get(k)}

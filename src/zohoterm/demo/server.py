@@ -1120,6 +1120,8 @@ class Books:
         quote = self.table("books", "estimates").get(body.get("estimate_id") or "", {})
         if quote.get("customer_id", body["customer_id"]) != body["customer_id"]:
             raise Refusal(400, 4, "Invalid value passed for estimate_id")
+        if quote and not old and quote["status"] != "accepted":
+            raise Refusal(400, -1, "Only accepted quotes can be converted to sales orders.")
         number = body.get("salesorder_number") or (old or {}).get("salesorder_number")
         number = number or f"AU-AUTO-{self._number(path):03}"
         if any(row is not old and row["salesorder_number"] == number for row in self.table("books", path).values()):

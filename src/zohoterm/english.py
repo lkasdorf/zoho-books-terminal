@@ -773,6 +773,9 @@ ENGLISH: dict[str, str] = {
     "Angebot {}": "Quote {}",
     "Angebot {} ist schon abgerechnet": "Quote {} has already been invoiced",
     "Angebot {} gehört zu {}, der Kunde muss bleiben": "Quote {} belongs to {}, the customer has to stay",
+    "Nur ein angenommenes Angebot wird zum Auftrag, {} ist {}. F9 ändert es": (
+        "Only an accepted quote becomes a sales order, {} is {}. F9 changes that"
+    ),
     "Angebot {} ist nicht als angenommen markiert, sein Status: {}": "Quote {} is not marked as accepted, status: {}",
     "Die Positionen weichen von Angebot {} über {} ab": "The lines differ from quote {} for {}",
     "{} wurde in Zoho inzwischen geändert. Bitte neu laden.": "{} has been changed in Zoho meanwhile. Please reload.",
