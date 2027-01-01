@@ -3726,10 +3726,11 @@ class _Handler(BaseHTTPRequestHandler):
             rows = books.in_report(record["report_id"])
             total = round(sum(e["total"] for e in rows), 2)
             back = round(sum(e["total"] for e in rows if e["is_reimbursable"]), 2)
-            left = books.still_owed(record) if record["status"] == "approved" else 0.0
             used = books.advances_in(record)
+            over = round(sum(row["excess_amount"] for row in used), 2)
+            left = 0.0 if record["status"] == "reimbursed" else round(books.still_owed(record) - over, 2)
             sums = {"total": total, "reimbursable_total": back, "amount_to_be_reimbursed": left}
-            sums["advance_total"] = round(sum(row["applied_amount"] for row in used), 2)
+            sums |= {"amount_to_be_refunded": over, "advance_total": round(sum(row["amount"] for row in used), 2)}
             sums["advance_payments"] = used
             hidden = ("account_id", "exchange_rate", "reference_number")  # not documented there
             paid = [{k: v for k, v in r.items() if k not in hidden} for r in record.get("reimbursements") or []]
@@ -3860,7 +3861,14 @@ class _Handler(BaseHTTPRequestHandler):
         rows = list(books.table(module.product, module.path).values())
         if module.path == "expensereports":
             rows = [self._detail(books, module, r) for r in rows]
-            for name in ("expenses", "reimbursements", "amount_to_be_reimbursed", "advance_total", "advance_payments"):
+            for name in (
+                "expenses",
+                "reimbursements",
+                "amount_to_be_reimbursed",
+                "advance_total",
+                "advance_payments",
+                "amount_to_be_refunded",
+            ):
                 rows = [{k: v for k, v in r.items() if k != name} for r in rows]
         if module.path == "contacts":
             rows = [self._detail(books, module, r) for r in rows]

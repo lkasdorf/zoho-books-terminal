@@ -2408,6 +2408,7 @@ ENGLISH: dict[str, str] = {
     "Verrechnete Vorschüsse": "Applied advances",
     "Verrechneter Vorschuss": "Applied advance",
     "Noch zu erstatten": "Still to reimburse",
+    "Von der Person zurück": "To be paid back",
     "Zurückgezahlt am": "Returned on",
     "Referenz der Rückzahlung": "Reference of the return",
     "Grund der Rückzahlung": "Reason for the return",

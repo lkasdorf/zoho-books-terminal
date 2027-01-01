@@ -494,7 +494,14 @@ def totals(rows: list[dict], key: str) -> dict[str, Decimal]:
 
 
 def owed(record: dict) -> dict:
-    """The record with what is really open: Zoho goes on naming the whole amount of a void one."""
+    """The record with what is really open: Zoho goes on naming the whole amount of a void one.
+
+    If the advances of a report come to more than its expenses, Zoho calls the rest a negative reimbursement. It is
+    what the person has to pay back, which Zoho names as well.
+    """
+    if (back := to_decimal(record.get("amount_to_be_refunded"))) is not None:
+        rest = "amount_to_be_reimbursed" if back > 0 else "amount_to_be_refunded"
+        record = {**record, rest: None}
     return {**record, "balance": 0} if is_void(record) and record.get("balance") else record
 
 

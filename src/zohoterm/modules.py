@@ -589,7 +589,8 @@ MODULES: dict[str, Module] = {m.key: m for m in (
                  _c("submitted_date", "Eingereicht am", 0, "date"), _c("approver_name", "Genehmigt von", 0),
                  _c("currency_code", "Währung", 0), _c("total", "Gesamt", 0, "amount"),
                  _c("reimbursable_total", "Erstattungsfähig", 0, "amount"), _c("advance_total", "Vorschuss", 0, "amount"),
-                 _c("amount_to_be_reimbursed", "Noch zu erstatten", 0, "amount"), _c("description", "Zweck", 0)),
+                 _c("amount_to_be_reimbursed", "Noch zu erstatten", 0, "amount"),
+                 _c("amount_to_be_refunded", "Von der Person zurück", 0, "amount"), _c("description", "Zweck", 0)),
            sections=(Section("expenses", "Auslagen", (
                _c("date", "Datum", 10, "date"), _c("merchant_name", "Händler", 26), _c("category_name", "Kategorie", 26),
                _c("payment_mode", "Zahlart", 14), _c("reference_number", "Referenz", 18), _c("description", "Text", 30),

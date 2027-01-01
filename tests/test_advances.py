@@ -18,7 +18,7 @@ from zohoterm.modules import MODULES
 from zohoterm.session import Query, load_page, load_record
 from zohoterm.ui.booking import FormScreen, PreviewScreen, StepScreen
 from zohoterm.ui.lists import ListScreen, RecordScreen
-from zohoterm.values import InputError
+from zohoterm.values import InputError, owed
 from zohoterm.writes import BOOKED, REFUSED, UNCLEAR, GateError
 
 ADVANCES = MODULES["ze_advances"]
@@ -319,6 +319,11 @@ def test_an_advance_that_covers_the_report_leaves_nothing_to_pay(writer, zoho):
     assert advances.advanced(record) == 43500
     with pytest.raises(InputError, match="Vorschuss deckt diesen Bericht"):
         reports.to_pay(record)
+    assert record["amount_to_be_reimbursed"] == -56500  # Zoho's way to say that the person owes this
+    shown = owed(record)
+    assert shown["amount_to_be_reimbursed"] is None and shown["amount_to_be_refunded"] == 56500
+    shown = owed(report(writer, "R3"))
+    assert shown["amount_to_be_reimbursed"] == 63000 and shown["amount_to_be_refunded"] is None
 
 
 def test_an_advance_comes_out_of_the_report_again(writer, zoho):
