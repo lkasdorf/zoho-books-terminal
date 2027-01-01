@@ -45,10 +45,25 @@ def _accounts(base: str) -> list[dict]:
             "currency_code": currency,
             "currency_id": f"C-{currency}" if currency else "",
             "is_active": code != "2095",
-            "parent_account_name": "",
+            "is_system_account": code in ("1200", "3000", "3020"),  # those that Zoho books on by itself
+            "can_show_in_ze": kind == "expense",
+            "parent_account_id": "",
             "description": "",
         }
         for code, name, kind, currency in rows
+    ]
+
+
+def exchange_rates(today: date, currency: dict) -> list[dict]:
+    """The rates of a currency so far. The last one is what the list of currencies names."""
+    if currency["is_base_currency"]:
+        return []
+    return [
+        {
+            "effective_date": (today - timedelta(days=back)).isoformat(),
+            "rate": round(currency["exchange_rate"] * part, 6),
+        }
+        for back, part in ((92, 0.97), (61, 0.985), (30, 1))
     ]
 
 

@@ -138,6 +138,9 @@ class Masters:
         if kind == "source_accounts":
             rows, types = self.choices("sales_accounts"), SOURCE_TYPES.get((values or {}).get("kind"), ())
             return [c for c in rows if c.data.get("account_type") in types] or rows
+        if kind == "parent_accounts":
+            own = (values or {}).get("account_type")
+            return [c for c in self.choices("accounts") if c.data.get("account_type") == own]
         if kind == "bought_items":  # an item that does not say what it is for stays in
             return [c for c in self.choices("items") if c.data.get("item_type") != "sales"]
         with self._lock:
@@ -160,7 +163,7 @@ class Masters:
                 return hits[0]
             if hits:
                 raise InputError(t("'{}' ist nicht eindeutig ({} Treffer), F4 zeigt die Auswahl", text, len(hits)))
-        if kind == "source_accounts":  # the short list is a help, Zoho decides what it takes
+        if kind in ("source_accounts", "parent_accounts"):  # the short list is a help, Zoho decides what it takes
             return self.find("accounts", text)
         raise InputError(t("'{}' nicht gefunden, F4 zeigt die Auswahl", text))
 

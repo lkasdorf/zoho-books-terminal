@@ -204,6 +204,11 @@ CASES = {
             {"task_name": "Reise", "rate": "0", "billable": "nein"},
         ),
     ),
+    "account": (
+        {"account_name": "1210_Kaution", "account_type": "sonstiges umlaufvermögen", "account_code": "1210"}
+        | {"parent": "1003", "currency": "USD", "description": "Lager"},
+        (),
+    ),
     "tax": ({"tax_name": "VAT reduced", "tax_percentage": "7,5", "tax_type": "einfach"}, ()),
 }
 
