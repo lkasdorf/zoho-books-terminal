@@ -50,6 +50,7 @@ from zohoterm.forms import (
     SETTLED_NOTE,
     VOID_HOURS_NOTE,
     VOID_ORDER_NOTE,
+    FormSpec,
     delete_plan,
     read_field,
 )
@@ -235,6 +236,18 @@ def test_forms_start_with_today(language):
 
 
 # --- the setting ---
+
+
+@pytest.mark.parametrize("language", i18n.LANGUAGES)
+def test_no_label_reaches_its_field(language):
+    """A longer one is cut off, and one that just fits has no space before the value."""
+    i18n.use(language)
+    style = (Path(i18n.__file__).parent / "ui" / "terminal.tcss").read_text(encoding="utf-8")
+    wide = int(re.search(r"\.label \{ width: (\d+);", style)[1])
+    parts = (advances, assets, bank, expense_reports, projects, times, trips)
+    more = [spec for part in parts for spec in vars(part).values() if isinstance(spec, FormSpec)]
+    labels = [f.label + " *" * f.required for spec in (*FORMS.values(), *more) for f in (*spec.fields, *spec.lines)]
+    assert assets.SALE in more and not [text for text in labels if len(text) >= wide]
 
 
 def test_english_unless_somebody_chose_german(companies, capsys):

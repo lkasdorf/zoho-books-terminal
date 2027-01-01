@@ -215,6 +215,9 @@ def test_a_trip_is_called_off_with_a_reason(writer):
     assert ("Vorschüsse, nicht zurückgezahlt", "1") in made.preview
     gone = done(writer, made)
     assert gone["status"] == "cancelled" and gone["start_date"] == gone["end_date"] != made.before["start_date"]
+    assert "itineraries" not in gone and len(gone["cancelled_itineraries"]) == len(made.before["itineraries"]) > 0
+    _, lines = load(FORMS["ze_trip"], trip(writer, AGREED), writer.masters, copy=True)
+    assert len(lines) == len(made.before["itineraries"])  # to plan it anew
     made = trips.cancel_plan(trip(writer, WAITING), {"comments": "x"}, writer.company)  # a trip without an advance
     assert not any("Vorschüss" in text for text in (*made.notes, *(name for name, _ in made.preview)))
     with pytest.raises(InputError, match="Die Reise ist storniert"):
@@ -332,3 +335,4 @@ async def test_an_agreed_trip_is_called_off(writing, june):  # noqa: F811
     await ui.keys("f2")
     await confirm(ui)
     assert "storniert" in ui.shown("#head") and len(june.writes()) == 1
+    assert not ui.screen.query_one("#title-0").display and ui.rows("#section-1")  # Zoho moves the parts

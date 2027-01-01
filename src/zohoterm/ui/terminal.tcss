@@ -19,7 +19,7 @@ Input { background: $surface; }
 Input:focus { background: $panel; }
 Input.wrong { background: $error 30%; }
 .row { height: 1; }
-.label { width: 22; color: $secondary; }
+.label { width: 23; color: $secondary; }
 .row Input, .row Select { width: 1fr; }
 Select { height: auto; }
 

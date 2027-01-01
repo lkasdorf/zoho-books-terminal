@@ -230,6 +230,13 @@ async def test_the_menu_shows_the_cash_flow(ui, zoho):
     zoho.seen.clear()
     await ui.keys("f5")
     assert await cash(ui) == text and sum(s.path == "reports/cashflow" for s in zoho.seen) == 13
+    await ui.go("2.1")
+    ui.app.session.client.written += 1  # a booking: the chart asks for nothing, but says that it is older
+    zoho.seen.clear()
+    await ui.keys("f12")
+    assert "vor der letzten Buchung" in await cash(ui) and not any("cashflow" in s.path for s in zoho.seen)
+    await ui.keys("f5")
+    assert await cash(ui) == text
 
 
 async def test_a_small_window_asks_for_no_cash_flow(world, zoho):
@@ -1820,6 +1827,31 @@ async def test_report_period_and_account_sheet(ui):
     ui.screen.query_one("#table", DataTable).move_cursor(row=codes.index("2010"))
     await ui.keys("enter")
     assert isinstance(ui.screen, ReportScreen) and "2010_Büromaterial" in ui.top() and ui.rows()
+
+
+@pytest.mark.parametrize("number", ["6.2", "6.3", "6.8"])  # the trial balance of the demo names no id
+async def test_an_account_without_a_number_has_a_sheet_too(ui, zoho, number):
+    accounts = zoho.of("muster").table("books", "chartofaccounts")
+    account = accounts["A4000" if number == "6.8" else "A1001"]
+    account["account_code"] = ""
+    await ui.go(number)
+    names = [str(r[0]) for r in ui.screen.table_.rows]
+    table = ui.screen.query_one("#table", DataTable)
+    table.move_cursor(row=0)
+    await ui.keys("enter")
+    assert isinstance(ui.screen, ReportScreen) and "Kontoblatt" in ui.message()
+    table.move_cursor(row=names.index(account["account_name"]))
+    await ui.keys("enter")
+    assert f"Kontoblatt {account['account_name']}" in ui.top()
+
+
+async def test_a_name_that_two_accounts_have_opens_neither(ui, zoho):
+    accounts = zoho.of("muster").table("books", "chartofaccounts")
+    accounts["A1001"]["account_code"] = ""
+    accounts["A2010"]["account_name"] = name = accounts["A1001"]["account_name"]
+    with pytest.raises(values.InputError, match="kein Kontoblatt"):
+        ui.screen.session.masters.account_of("", "", name)
+    assert ui.screen.session.masters.account_of("", "2010", name).id == "A2010"
 
 
 def month_columns(ui):

@@ -45,6 +45,7 @@ class CashChart(Static):
         self.busy = False
         self.display = False
         self.problem = ""
+        self.written = 0  # bookings of the session when it was loaded
         self.framed = False  # in a large window: a title in the frame, all the height there is, and a line on top
 
     def appear(self, room: bool, connected: bool) -> None:
@@ -61,6 +62,7 @@ class CashChart(Static):
             return
         self.busy, self.problem = True, ""
         session, today = self.app.session, date.today()
+        self.written = session.client.written
         ahead = session.ahead if session.ahead and session.ahead.take("chart") else None
         source, turn = (
             (ahead.months(), nullcontext()) if ahead else (cash_history(session.client, today), session.loading)
@@ -91,8 +93,13 @@ class CashChart(Static):
 
     def name_frame(self) -> None:
         self.border_title = t("Cashflow") if self.framed else ""
-        about = t("  Bank und Kasse in {}, Monatsende, letzte 12 Monate\n", self.app.session.company.currency)
-        self.border_subtitle = about.strip() if self.framed and self.months else ""
+        self.border_subtitle = self.about() if self.framed and self.months else ""
+
+    def about(self) -> str:
+        """Loading costs 13 requests. So a booking does not start it, but the chart says that it is older."""
+        if self.app.session.client.written != self.written:
+            return t("Stand vor der letzten Buchung, F5 lädt neu")
+        return t("Bank und Kasse in {}, Monatsende, letzte 12 Monate", self.app.session.company.currency)
 
     def fail(self, problem: str) -> None:
         if not self.busy:
@@ -122,7 +129,7 @@ class CashChart(Static):
         if self.framed:
             text.append(edged(draw(self.months, width, self.size.height - 3), accent)).append("\n\n")
         else:
-            text.append(t("  Bank und Kasse in {}, Monatsende, letzte 12 Monate\n", self.app.session.company.currency))
+            text.append(f"  {self.about()}\n")
             for line in draw(self.months, width, PLOT):
                 text.append(line + "\n", accent)
         change = last.after - first.before

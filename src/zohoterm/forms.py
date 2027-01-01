@@ -1326,7 +1326,9 @@ def load(form: FormSpec, record: dict, masters: Masters, copy: bool = False) -> 
         rate = to_decimal(budget.get("exchange_rate"))
         if rate and values["currency"] and not values["currency"].data.get("is_base_currency"):
             values["exchange_rate"] = rate
-        lines = [leg_values(row) for row in record.get("itineraries") or [] if isinstance(row, dict)]
+        # cancelling a trip moves its parts to a list of their own
+        legs = record.get("itineraries") or record.get("cancelled_itineraries") or []
+        lines = [leg_values(row) for row in legs if isinstance(row, dict)]
     else:
         for party, kind in (("vendor", "vendors"), ("customer", "customers")):
             if any(f.key == party for f in form.fields):
@@ -4397,8 +4399,8 @@ def _tax(form: FormSpec, values: dict, lines: list[dict], masters: Masters, old:
         notes += [
             t("Zoho kann den bisherigen Steuersatz dabei stilllegen und dafür einen neuen anlegen."),
             t(
-                "Umgestellt werden Entwürfe von Rechnungen und Aufträgen, Wiederkehrendes, Projekte und Abos. "
-                "Zoho macht das erst einige Minuten danach."
+                "Umgestellt werden Entwürfe von Rechnungen und Aufträgen, Wiederkehrendes, Projekte und Abos, "
+                "im Versuch auch ein Angebot. Zoho macht das erst einige Minuten danach."
             )
             if moves
             else t("Entwürfe, Wiederkehrendes und Projekte behalten den bisherigen Steuersatz."),

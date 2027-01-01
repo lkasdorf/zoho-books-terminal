@@ -1250,6 +1250,9 @@ ENGLISH: dict[str, str] = {
     "Der Bericht ist leer.": "The report is empty.",
     "Für das Kontoblatt bitte ein Konto wählen": "Please choose an account for the account transactions",
     "Kontoblatt {}": "Account transactions {}",
+    "Rückzahlung Vorschuss": "Advance refund",
+    "Ein Kontoblatt gibt es nur zu einem Konto": "Only an account has account transactions",
+    "Zu {} gibt es kein Kontoblatt": "There are no account transactions for {}",
     "{} Zeilen außerhalb des Zeitraums weggelassen.": "{} rows outside the period left out.",
     "Keine Buchungen im Zeitraum.": "No transactions in the period.",
     "Für den Kontoauszug bitte ein Bankkonto wählen": "Please choose a bank account for the statement",
@@ -1345,7 +1348,8 @@ ENGLISH: dict[str, str] = {
     "Cashflow": "Cash flow",
     "wird geladen, {} von {} Monaten": "loading, {} of {} months",
     "  nicht geladen: {}. F5 versucht es noch einmal": "  not loaded: {}. F5 tries again",
-    "  Bank und Kasse in {}, Monatsende, letzte 12 Monate\n": "  Bank and cash in {}, end of month, last 12 months\n",
+    "Bank und Kasse in {}, Monatsende, letzte 12 Monate": "Bank and cash in {}, end of month, last 12 months",
+    "Stand vor der letzten Buchung, F5 lädt neu": "From before the last booking, F5 reloads",
     "{}: {}   Veränderung: {}{}   {}: {}": "{}: {}   Change: {}{}   {}: {}",
     "   Achtung: Die Monate schließen nicht aneinander an": "   Attention: The months do not follow on from each other",
     # reports and log on the screen
@@ -1899,10 +1903,10 @@ ENGLISH: dict[str, str] = {
     "Zoho kann den bisherigen Steuersatz dabei stilllegen und dafür einen neuen anlegen.": (
         "Zoho may make the present tax rate inactive and create a new one in its place."
     ),
-    "Umgestellt werden Entwürfe von Rechnungen und Aufträgen, Wiederkehrendes, Projekte und Abos. "
-    "Zoho macht das erst einige Minuten danach.": (
-        "Drafts of invoices and sales orders, recurring ones, projects and subscriptions are changed as well. "
-        "Zoho does so a few minutes later."
+    "Umgestellt werden Entwürfe von Rechnungen und Aufträgen, Wiederkehrendes, Projekte und Abos, "
+    "im Versuch auch ein Angebot. Zoho macht das erst einige Minuten danach.": (
+        "Drafts of invoices and sales orders, recurring ones, projects and subscriptions are changed as well, "
+        "in a trial also a quote. Zoho does so a few minutes later."
     ),
     "Entwürfe, Wiederkehrendes und Projekte behalten den bisherigen Steuersatz.": (
         "Drafts, recurring ones and projects keep the present tax rate."
@@ -1983,7 +1987,7 @@ ENGLISH: dict[str, str] = {
     "Anschaffungskosten": "Purchase cost",
     "Ausgebucht am": "Written off on",
     "Position": "Line",
-    "Gewinn oder Verlust auf": "Gain or loss to",
+    "Gewinn/Verlust auf": "Gain or loss to",
     "Erlös": "Proceeds",
     "Gewinn, etwa": "Gain, about",
     "Verlust, etwa": "Loss, about",
@@ -2335,6 +2339,7 @@ ENGLISH: dict[str, str] = {
     "Der Name dieses Ordners lässt sich nicht speichern": "The name of this folder cannot be saved",
     # trips of Zoho Expense
     "Abschnitte": "Parts",
+    "Stornierte Abschnitte": "Cancelled parts",
     "Abschließen": "Close",
     "Ausland": "Abroad",
     "Inland": "Domestic",

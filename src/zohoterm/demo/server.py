@@ -173,7 +173,7 @@ NUMBERS = {
         ),
         "transaction_id",
     ),
-    **dict.fromkeys(("employee_advance", "advance_refund"), "advance_payment_id"),  # a guess too
+    **dict.fromkeys(("employee_advance", "employee_advance_refund"), "advance_payment_id"),  # a guess too
     "write_off": "invoice_id",  # a guess, as Zoho does not document how the ledger shows it
 }
 BANKS = ("bank", "cash", "credit_card")
@@ -207,6 +207,7 @@ DETAIL_ONLY = (
     "sub_total",
     "tax_total",
     "itineraries",
+    "cancelled_itineraries",
     "budget",
     "expense_reports",
     "advance_payments",
@@ -2788,6 +2789,8 @@ class Books:
             raise Refusal(400, 3034, "Enter the reason for cancelling the trip.")
         if action == "cancel":  # the real one does that too, and leaves the advances alone
             record.update(start_date=self.today.isoformat(), end_date=self.today.isoformat())
+            legs = record.pop("itineraries", None) or []
+            record["cancelled_itineraries"] = [{**leg, "status": "cancelled"} for leg in legs]
         self.mails.append({f"{what}_id": record[self.ids[("expense", path)]], "action": action, "comments": reason})
         record["last_modified_time"] = self._stamp()
         return f"The {what} has been updated."
@@ -2988,7 +2991,9 @@ class Books:
                 post(r, r["date"], "employee_advance", r["reference_number"], r["user_name"], parts)
             if r["status"] == "void":
                 parts = [(r["refund_account_id"], r["amount"]), ("A3010", -r["amount"])]
-                post(r, r["refund_date"], "advance_refund", r["refund_reference_number"], r["user_name"], parts)
+                post(
+                    r, r["refund_date"], "employee_advance_refund", r["refund_reference_number"], r["user_name"], parts
+                )
         for r in self.table("books", "banktransactions").values():
             post(
                 r,

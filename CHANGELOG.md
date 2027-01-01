@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+## [1.0.0] - 2027-01-02
+
 ### Added
 
 - Sales orders (1.9): enter, change, copy and delete them, open a draft without an email, void an order, send it by email and get its PDF. Zoho must have sales orders switched on in its settings, which takes the Professional plan or a higher one.
@@ -22,7 +24,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - The view of an asset shows its history and the future depreciation by year.
 - Advances in Zoho Expense (7.5): enter, change, copy, delete, submit, recall, approve and reject them, and record that an advance has been returned. Zoho only knows the return of the whole advance.
 - Code `V` applies advances to an expense report that is not submitted, from the list of reports as well as from that of advances. F9 removes them again. Zoho does not document how an advance gets into a report, so the request is the one of Zoho's own web page.
-- Trips in Zoho Expense (7.6): enter, change, copy and delete them with their flights, hotels, cars, trains, buses and ferries, submit, recall, approve, reject, close, open again and cancel them, and enter an advance for a trip. The view of a trip and the preview for cancelling it name the number of advances that have not been returned. Cancelling a trip leaves them as they are, and the preview says so. Zoho does not document submitting, recalling and opening again, nor the parts of a new trip. These requests are also those of its web page.
+- Trips in Zoho Expense (7.6): enter, change, copy and delete them with their flights, hotels, cars, trains, buses and ferries, submit, recall, approve, reject, close, open again and cancel them, and enter an advance for a trip. The view of a trip and the preview for cancelling it name the number of advances that have not been returned. Cancelling a trip leaves them as they are, and the preview says so. The view of a cancelled trip lists its parts as “Cancelled parts”, and a copy takes them over. Zoho does not document submitting, recalling and opening again, nor the parts of a new trip. These requests are also those of its web page.
 
 ### Changed
 
@@ -59,6 +61,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - A document with a tax rate that is inactive in Zoho keeps its percentage when you open it here. Before, the preview calculated its total without tax.
 - Check connection (8.4) named the first company of the login instead of the open one if the login belongs to several. Reading and booking always used the open company. If the login does not belong to the open company, 8.4 now says so. The `8.4` no longer stays in the input field.
 - The preview for taking back a statement left the description of the lines empty.
+- Enter in the reports did not open the account transactions of accounts without an account number. Now it does, and on any other line it says that there are none.
+- The cash flow chart in the main menu says if it is older than the last booking. F5 reloads it, as before.
+- The longest field names in forms were cut off or stood right against the value, for example “Depreciation account”.
 - The view of an asset showed only what the list already says. It now has everything Zoho keeps about it.
 - If Zoho reports a success but names errors beside it, the result is now “unclear” and shows them.
 
@@ -401,7 +406,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - Start in read mode. Every booking is preceded by a preview, a search for duplicates and a typed confirmation. It is sent exactly once, then read back, and everything is logged.
 - Logins come from Proton Pass only and are never stored.
 
-[Unreleased]: https://github.com/lkasdorf/zoho-books-terminal/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/lkasdorf/zoho-books-terminal/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/lkasdorf/zoho-books-terminal/compare/v0.12.0...v1.0.0
 [0.12.0]: https://github.com/lkasdorf/zoho-books-terminal/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/lkasdorf/zoho-books-terminal/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/lkasdorf/zoho-books-terminal/compare/v0.9.0...v0.10.0

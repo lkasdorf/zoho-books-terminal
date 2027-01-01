@@ -84,6 +84,7 @@ LABELS = {
     "business_purpose": "Zweck",
     "budget": "Budget",
     "itineraries": "Abschnitte",
+    "cancelled_itineraries": "Stornierte Abschnitte",
     "refund_date": "Zurückgezahlt am",
     "merchant_id": "Händler",
     "category_id": "Kategorie",

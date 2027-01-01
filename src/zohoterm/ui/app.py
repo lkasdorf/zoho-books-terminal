@@ -346,6 +346,7 @@ class MenuScreen(Desk, BaseScreen):
         command.value = ""
         command.focus()
         self.look_again()
+        self.chart.paint()
 
     def greet(self) -> None:
         session = self.session
@@ -693,22 +694,24 @@ class ReportScreen(Sortable, BaseScreen):
         self.dismiss(self.changed)  # whoever opened it goes on with the next code
 
     def on_data_table_row_selected(self, event: DataTable.RowSelected) -> None:
-        if self.table_ and self.table_.refs:
-            if (ref := self.table_.refs[event.cursor_row]) and self.report.shape == "payers":
+        if not self.table_ or not self.table_.refs:
+            return
+        ref = self.table_.refs[event.cursor_row]
+        if self.report.shape not in ("tree", "months", "balance"):
+            if ref and self.report.shape == "payers":
                 who = Choice(ref[1], str(self.table_.rows[event.cursor_row][0]))
                 self.app.push_screen(ReportScreen("payer", self.start, self.end, who), self.after_record)
             elif ref:
                 module = MODULES[ref[0]]
                 self.app.push_screen(RecordScreen(module, {module.id_field: ref[1]}), self.after_record)
             return
-        if self.report.shape not in ("tree", "months", "balance") or not self.table_ or not self.table_.rows:
+        if not ref:
+            self.say(t("Ein Kontoblatt gibt es nur zu einem Konto"), "warn")
             return
-        code = str(self.table_.rows[event.cursor_row][1] or "")
-        if not code:
-            return
+        name, code = (str(value or "") for value in self.table_.rows[event.cursor_row][:2])
         start = self.start if not self.report.as_of else self.end.replace(month=1, day=1)
         self.job(
-            lambda: self.session.masters.find("accounts", code),
+            lambda: self.session.masters.account_of(ref[1], code, name),
             lambda account: self.app.push_screen(ReportScreen("account", start, self.end, account)),
         )
 
