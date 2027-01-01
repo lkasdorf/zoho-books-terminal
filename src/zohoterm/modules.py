@@ -104,6 +104,16 @@ def _status(*values: str) -> tuple[tuple[str, dict], ...]:
 
 ALL = {"filter_by": "Status.All"}
 
+LEGS = (
+    _c("travel_mode", "Art", 8, "leg"),
+    _c("flight.departure_airport_code|hotel.city|car.pick_up_location|train.departure_city|bus.departure_city"
+       "|ferry.departure_city", "Von oder Ort", 24),
+    _c("flight.arrival_airport_code|car.drop_off_location|train.arrival_city|bus.arrival_city|ferry.arrival_city",
+       "Nach", 24),
+    _c("flight.departure_date|hotel.check_in_date|car.pick_up_date|train.departure_date|bus.departure_date"
+       "|ferry.departure_date", "Beginn", 10, "date"),
+    _c("hotel.check_out_date|car.drop_off_date", "Letzter Tag", 11, "date"), _c("description", "Text", 36),
+)
 SALES_LINES = Section("line_items", "Positionen", (
     _c("name", "Bezeichnung", 22), _c("description", "Beschreibung", 34), _c("account_name", "Konto", 22),
     _c("quantity", "Menge", 9, "rate"), _c("rate", "Preis", 14, "amount"), _c("tax_name", "Steuer", 12),
@@ -653,15 +663,8 @@ MODULES: dict[str, Module] = {m.key: m for m in (
                  _c("submitted_date", "Eingereicht am", 0, "date"), _c("approver_name", "Genehmigt von", 0),
                  _c("business_purpose", "Zweck", 0),
                  _c("unrefunded_advance_count", "Vorschüsse, nicht zurückgezahlt", 0)),
-           sections=(Section("itineraries", "Abschnitte", (
-               _c("travel_mode", "Art", 8, "leg"),
-               _c("flight.departure_airport_code|hotel.city|car.pick_up_location|train.departure_city|bus.departure_city"
-                  "|ferry.departure_city", "Von oder Ort", 24),
-               _c("flight.arrival_airport_code|car.drop_off_location|train.arrival_city|bus.arrival_city|ferry.arrival_city",
-                  "Nach", 24),
-               _c("flight.departure_date|hotel.check_in_date|car.pick_up_date|train.departure_date|bus.departure_date"
-                  "|ferry.departure_date", "Beginn", 10, "date"),
-               _c("hotel.check_out_date|car.drop_off_date", "Letzter Tag", 11, "date"), _c("description", "Text", 36))),),
+           sections=(Section("itineraries", "Abschnitte", LEGS),
+                     Section("cancelled_itineraries", "Stornierte Abschnitte", LEGS)),
            product="expense", search="",
            filters=(("Alle", {}), *((name, {"filter_by": f"Type.Trip,{asked['filter_by']}"}) for name, asked in _status(
                "Submitted", "Approved", "Rejected", "Closed", "Cancelled"))),

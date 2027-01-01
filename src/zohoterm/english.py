@@ -2335,6 +2335,7 @@ ENGLISH: dict[str, str] = {
     "Der Name dieses Ordners lässt sich nicht speichern": "The name of this folder cannot be saved",
     # trips of Zoho Expense
     "Abschnitte": "Parts",
+    "Stornierte Abschnitte": "Cancelled parts",
     "Abschließen": "Close",
     "Ausland": "Abroad",
     "Inland": "Domestic",

@@ -207,6 +207,7 @@ DETAIL_ONLY = (
     "sub_total",
     "tax_total",
     "itineraries",
+    "cancelled_itineraries",
     "budget",
     "expense_reports",
     "advance_payments",
@@ -2788,6 +2789,8 @@ class Books:
             raise Refusal(400, 3034, "Enter the reason for cancelling the trip.")
         if action == "cancel":  # the real one does that too, and leaves the advances alone
             record.update(start_date=self.today.isoformat(), end_date=self.today.isoformat())
+            legs = record.pop("itineraries", None) or []
+            record["cancelled_itineraries"] = [{**leg, "status": "cancelled"} for leg in legs]
         self.mails.append({f"{what}_id": record[self.ids[("expense", path)]], "action": action, "comments": reason})
         record["last_modified_time"] = self._stamp()
         return f"The {what} has been updated."
