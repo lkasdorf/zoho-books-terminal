@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
@@ -84,6 +85,9 @@ LOOKUPS = {
     "draft_reports": "Berichte im Entwurf",
     "open_expenses": "Auslagen ohne Bericht",
     "approvers": "Wer genehmigen kann",
+    "expense_users": "Benutzer",
+    "trips": "Reisen",
+    "open_advances": "Offene Vorschüsse",
     "open_bills": "Offene Eingangsrechnungen",
     "open_invoices": "Offene Rechnungen",
 }
@@ -259,6 +263,15 @@ class FieldsMixin:
                 fields[index + 1].focus()
             else:
                 self.last_field_done()
+
+    def on_input_changed(self, event: Input.Changed) -> None:
+        spec = getattr(event.input, "spec", None)
+        if self.set_ is None or not any(f.only and spec and f.only[0] == spec.key for f in self.set_.fields):
+            return
+        try:  # at once, so that Tab and Enter already go to the new field
+            self.show_asked({**self.set_.values, spec.key: read_field(spec, event.value, self.set_.masters)})
+        except InputError:
+            pass  # not finished yet
 
     def last_field_done(self) -> None:
         pass
@@ -436,6 +449,9 @@ class FormScreen(FieldsMixin, BaseScreen):
                 values["currency"] = masters.base_currency()
             if not self.old and "user" not in values and any(f.key == "user" for f in self.form.fields):
                 values["user"] = next((c for c in masters.choices("users") if c.data.get("is_current_user")), None)
+            if not self.old and "employee" not in values and any(f.key == "employee" for f in self.form.fields):
+                people = masters.choices("expense_users")
+                values["employee"] = next((c for c in people if c.data.get("is_current_user")), None)
             return values
 
         self.job(load, self.ready, t("Auswahllisten werden geladen ..."))
@@ -594,7 +610,9 @@ class FormScreen(FieldsMixin, BaseScreen):
         table = self.query_one("#lines", DataTable)
         row = table.cursor_row
         table.clear(columns=True)
-        rows, columns = [], [f for f in self.form.lines if self.set_.asks(f)]
+        # some are asked for because of the head, and some because of the line itself
+        heads = [{}, *self.lines]
+        rows, columns = [], [f for f in self.form.lines if any(asked(f, {**self.set_.values, **ln}) for ln in heads)]
         for line in self.lines:
             gaps = self.missing(line)
             rows.append([None if f.key in gaps else self.cell(f, line.get(f.key)) for f in columns])
@@ -624,8 +642,11 @@ class FormScreen(FieldsMixin, BaseScreen):
             )
         if any(f.key == "expense" for f in self.form.lines):
             return f"{self.form.line_title}: {worth([ln['expense'].data for ln in self.lines if ln.get('expense')])}"
-        if self.form.module == "projects":  # prices of an hour do not add up to anything
+        if self.form.module in ("projects", "ze_trips"):  # prices of an hour do not add up to anything
             return ""
+        if any(f.key == "advance" for f in self.form.lines):
+            amounts = [to_decimal(ln["advance"].data.get("amount")) or zero for ln in self.lines if ln.get("advance")]
+            return t("Summe der Zeilen {}", show_amount(sum(amounts, zero)))
         total = sum(
             (
                 (
@@ -739,15 +760,8 @@ class FormScreen(FieldsMixin, BaseScreen):
         """Everything typed so far, to notice unsaved input."""
         return [f.value for f in self.inputs()], [dict(line) for line in self.lines]
 
-    def on_input_changed(self, event: Input.Changed) -> None:
-        self.leave = False
-        spec = getattr(event.input, "spec", None)
-        if self.set_ is None or not any(f.only and spec and f.only[0] == spec.key for f in self.set_.fields):
-            return
-        try:  # at once, so that Tab and Enter already go to the new field
-            self.show_asked({**self.set_.values, spec.key: read_field(spec, event.value, self.session.masters)})
-        except InputError:
-            pass  # not finished yet
+    def on_input_changed(self, _event: Input.Changed) -> None:
+        self.leave = False  # what the fields make of it stands in FieldsMixin, and Textual calls both
 
     def action_back(self) -> None:
         if self.set_ is not None and self.at_start and self.state() != self.at_start and not self.leave:
@@ -997,6 +1011,32 @@ class ReimburseScreen(FormScreen):
 
     def make_plan(self, values: dict, lines: list[dict]) -> Plan:
         return reimburse_plan(self.report, values, self.session.masters, self.session.company)
+
+
+class StepScreen(FormScreen):
+    """A step of an advance or a trip, or an advance for a report: a few more words, above them what it is about."""
+
+    def __init__(
+        self,
+        form: FormSpec,
+        title: str,
+        facts: tuple[tuple[str, str], ...],
+        make: Callable[[dict, list[dict]], Plan],
+        values: dict | None = None,
+        lines: list[dict] | None = None,
+    ):
+        super().__init__(form, values, lines)
+        self.heading, self.facts, self.make = title, facts, make
+
+    def headline(self) -> str:
+        return self.heading
+
+    def body(self) -> list:
+        text = ", ".join(f"{name}: {value}" for name, value in self.facts if value)
+        return [Static(escape(text), id="facts"), *super().body()]
+
+    def make_plan(self, values: dict, lines: list[dict]) -> Plan:
+        return self.make(values, lines)
 
 
 def fields(values: dict) -> str:

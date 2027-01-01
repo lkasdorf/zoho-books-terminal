@@ -71,6 +71,16 @@ LABELS = {
     "report_name": "Name",
     "expenses": "Auslagen",
     "approver_id": "Genehmigt von",
+    "advance_payments": "Vorschüsse",
+    "trip_id": "Reise",
+    "trip_name": "Name",
+    "travel_type": "Art",
+    "destination_country_code": "Zielland",
+    "is_visa_required": "Visum nötig",
+    "business_purpose": "Zweck",
+    "budget": "Budget",
+    "itineraries": "Abschnitte",
+    "refund_date": "Zurückgezahlt am",
     "merchant_id": "Händler",
     "category_id": "Kategorie",
     "rate": "Preis",
@@ -131,7 +141,7 @@ class Target:
     """Where the booked record can be read: path with {id}, the key around it, its id field."""
 
     path: str
-    wrapper: str
+    wrapper: str  # "a|b" where Zoho uses two names
     id_field: str
     product: str = "books"
 
@@ -341,13 +351,27 @@ def judge(reply: Reply) -> tuple[str, str]:
     if reply.status >= 500 or 300 <= reply.status < 400:
         return UNCLEAR, text
     if 200 <= reply.status < 300 and str(body["code"]) == "0":
+        if wrong := complaints(body):  # then only the record shows what has become of it
+            return UNCLEAR, f"{text} {'; '.join(wrong)}"
         return BOOKED, text
     return REFUSED, text
 
 
+def complaints(body: dict) -> list[str]:
+    """What Zoho Expense has to say against a request that it calls a success. Its web page looks there too."""
+    data = body.get("data")
+    if isinstance(data, dict):  # a summary can come as words alone
+        found = data.get("error_summary")
+        rows = found if isinstance(found, list) else [found]
+    else:
+        rows = [row for row in data if isinstance(row, dict)] if isinstance(data, list) else []
+    said = [row.get("message") if isinstance(row, dict) else row for row in rows]
+    return [" ".join(text.split()) for text in said if isinstance(text, str) and text.strip()]
+
+
 def booked_record(body: dict | None, target: Target) -> dict:
     """The record in the answer; Zoho Expense wraps a new expense in a list."""
-    for key in (target.wrapper, target.wrapper + "s"):
+    for key in (name + end for name in target.wrapper.split("|") for end in ("", "s")):
         node = (body or {}).get(key)
         if isinstance(node, list) and len(node) == 1:
             node = node[0]

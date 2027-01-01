@@ -25,6 +25,12 @@ It copies what is known about the real one:
 - a report is approved or rejected only while it is submitted, and only by the person it waits for; a second one can
   come after that; it is reimbursed only once it is approved, from an account that has to be named, and it then names
   the day and the sum but not the account
+- an advance is changed only while it is not submitted, and its steps are answered with a message only; it gets into
+  a report as JSON in the field JSONString of a form and out of it by a text with its number, both only while the report
+  is not submitted; what Zoho has against that stands in "data" of an answer that calls itself a success
+- a trip has its parts below the name of the way to travel, a flight goes between airports of three letters, a trip
+  abroad needs a country of two letters; a change keeps what it does not name, but deletes parts that are not in it
+- the reason for rejecting or cancelling a trip comes as the field of a form
 - a line of the bank that is not booked yet is missing from the list with all movements
 - requests about such a line are answered with a message only; its number then stands in the bookings behind it
 - uncategorize wants the number of the line, and it deletes the booking that was made from the line
@@ -57,6 +63,9 @@ is named, that an expense cannot be moved straight from one report to another, a
 The same goes for the wording when somebody else approves, for a sum other than the whole one being refused, and for
 what the books make of a reimbursement: here a payment from the account against what is owed to employees, which is
 gone when it is cancelled. The books do not know the expenses behind it.
+For advances it is a guess that a whole one is applied even if the report is smaller, that the report then names the
+rest to be reimbursed, and that the books show an advance and its return once it is approved. For trips it is a guess
+that a new one takes its parts along, as the web page of Zoho sends them, and that a reopened one is approved again.
 For statements it is a guess what Zoho says when there is none, that taking one back leaves the bookings behind its
 lines alone, and what it says to a reconciliation that is not the last one.
 That invoiced hours can be neither changed nor deleted is a guess, and so is what Zoho says then. The same goes for
@@ -144,6 +153,7 @@ NUMBERS = {
         ),
         "transaction_id",
     ),
+    **dict.fromkeys(("employee_advance", "advance_refund"), "advance_payment_id"),  # a guess too
     "write_off": "invoice_id",  # a guess, as Zoho does not document how the ledger shows it
 }
 BANKS = ("bank", "cash", "credit_card")
@@ -173,6 +183,10 @@ DETAIL_ONLY = (
     "is_inclusive_tax",
     "sub_total",
     "tax_total",
+    "itineraries",
+    "budget",
+    "expense_reports",
+    "advance_payments",
     "write_off_amount",
     "write_off_day",
 )
@@ -194,6 +208,15 @@ MOVED = {
     "recurringinvoices": "update_recurring_invoice",
     "recurringbills": "update_recurring_bills",
     "recurringexpenses": "update_recurring_expense",
+}
+IN_HAND = ("draft", "recalled", "rejected")  # what the person can still change in Zoho Expense
+# what a part of a trip must say, by the way to travel
+RIDE = ("departure_city", "departure_date", "arrival_city")
+LEGS = {
+    "flight": ("departure_airport_code", "departure_date", "arrival_airport_code"),
+    "hotel": ("check_in_date", "check_out_date", "city"),
+    "car": ("pick_up_location", "pick_up_date", "drop_off_location", "drop_off_date"),
+    **dict.fromkeys(("train", "bus", "ferry"), RIDE),
 }
 SALES = "A4000"  # for the lines of an invoice or a credit note that name no account
 CUSTOM = {"CF1": "Control Number"}  # custom fields of an expense in Zoho Expense
@@ -258,6 +281,7 @@ SEARCHED = (
     "vendor_credit_number",
     "purchaseorder_number",
     "recurrence_name",
+    "user_name",
 )
 
 
@@ -787,6 +811,9 @@ class Books:
             if record["status"] not in ("draft", "rejected"):
                 raise Refusal(400, 3011, f"This report is {record['status']}. It cannot be deleted.")
             self._put_into(None, self.in_report(record_id))
+            self._take_out(record_id)
+        if path in ("advancepayments", "trips") and record["status"] not in IN_HAND:
+            raise Refusal(400, 3030, f"This record is {record['status']}. It cannot be deleted.")
         del self.table(product, path)[record_id]
         if path == "bills":
             self._settle_orders(record)
@@ -1237,6 +1264,10 @@ class Books:
         if product == "expense":
             if path == "expensereports":
                 return self._ze_report(body, old)
+            if path == "advancepayments":
+                return self._advance(body, old)
+            if path == "trips":
+                return self._trip(body, old)
             if path != "expenses":
                 raise Refusal(400, 57, "You are not authorized to perform this operation")
             return self._ze_expense(body, old)
@@ -2132,7 +2163,7 @@ class Books:
             raise Refusal(400, 3019, f"This report is {report['status']}. Only an approved one can be reimbursed.")
         self._must(body, "account_id")
         self._known("chartofaccounts", body["account_id"], "Account")
-        due = round(sum(e["total"] for e in self.in_report(report["report_id"]) if e["is_reimbursable"]), 2)
+        due = self.still_owed(report)
         amount = round(_num(body.get("amount", due)), 2)
         if amount <= 0 or amount != due:
             raise Refusal(400, 3020, "The amount is not the one to be reimbursed.")
@@ -2153,6 +2184,191 @@ class Books:
         report.update(status="reimbursed", reimbursements=[row], last_modified_time=self._stamp())
         self._put_into(report, self.in_report(report["report_id"]))
         return report
+
+    # --- advances and trips of Zoho Expense ---
+
+    def _me(self) -> dict:
+        return next(u for u in self.table("expense", "users").values() if u["is_current_user"])
+
+    def _numbered(self, path: str, key: str, front: str) -> str:
+        rows = (str(r.get(key) or "") for r in self.table("expense", path).values())
+        return f"{front}{max((int(n[len(front) :]) for n in rows if n.startswith(front)), default=0) + 1:05}"
+
+    def _advance(self, body: dict, old: dict | None) -> dict:
+        if old and old["status"] not in IN_HAND:
+            raise Refusal(400, 3031, f"This advance is {old['status']}. It cannot be edited.")
+        self._must(body, "date", "amount", "currency_id", "user_id")
+        self._known("users", body["user_id"], "User", "expense")
+        self._known("settings/currencies", body["currency_id"], "Currency")
+        self._known("chartofaccounts", body.get("account_id"), "Account")
+        self._known("trips", body.get("trip_id"), "Trip", "expense")
+        if len(body.get("notes") or "") > 255 or len(body.get("reference_number") or "") > 50:
+            raise Refusal(400, 15, "Please ensure that the text has less characters.")
+        user = self.table("expense", "users")[body["user_id"]]
+        trip = self.table("expense", "trips").get(body.get("trip_id") or "", {})
+        kept = {
+            k: v
+            for k, v in (old or {}).items()
+            if k in ("advance_payment_id", "status", "approver_id", "approver_name")
+        }
+        return {
+            "status": "draft",
+            "advance_status": "unapplied",
+            "reference_number": "",
+            "notes": "",
+            "account_id": "",
+            "trip_id": "",
+            "approver_id": "",
+            "approver_name": "",
+            **kept,
+            **body,
+            "exchange_rate": _num(body.get("exchange_rate")) or 1.0,
+            "user_name": user["name"],
+            "user_email": user["email"],
+            "currency_code": self._name("settings/currencies", body["currency_id"], "currency_code"),
+            "account_name": self._name("chartofaccounts", body.get("account_id"), "account_name"),
+            "trip_number": trip.get("trip_number", ""),
+            "trip_name": trip.get("trip_name", ""),
+        }
+
+    def _trip(self, body: dict, old: dict | None) -> dict:
+        if old and old["status"] not in IN_HAND:
+            raise Refusal(400, 3032, f"This trip is {old['status']}. It cannot be edited.")
+        if old:
+            if "itineraries" not in body:
+                raise Refusal(400, 4, "Invalid value passed for itineraries")
+            body = {**old, **body}
+        self._must(body, "trip_name", "travel_type")
+        if body["travel_type"] not in ("domestic", "international"):
+            raise Refusal(400, 4, "Invalid value passed for travel_type")
+        if body["travel_type"] == "domestic":
+            body = {**body, "destination_country_code": "", "is_visa_required": False}
+        elif not re.fullmatch(r"[A-Z]{2}", body.get("destination_country_code") or ""):
+            raise Refusal(400, 4, "Invalid value passed for destination_country_code")
+        if budget := body.get("budget"):
+            self._known("settings/currencies", budget.get("currency_id"), "Currency")
+            code = self._name("settings/currencies", budget.get("currency_id"), "currency_code")
+            body["budget"] = {"exchange_rate": 1.0, **budget, "currency_code": code}
+        known = {row["itinerary_id"] for row in (old or {}).get("itineraries") or []}
+        legs, days = [], []
+        for number, leg in enumerate(body.get("itineraries") or [], 1):
+            mode = leg.get("travel_mode")
+            if mode not in LEGS or any(other in leg for other in LEGS if other != mode):
+                raise Refusal(400, 4, "Invalid value passed for travel_mode")
+            self._must(leg.get(mode) or {}, *LEGS[mode])
+            if mode == "flight" and not all(re.fullmatch(r"[A-Z]{3}", leg[mode][k]) for k in LEGS[mode] if "code" in k):
+                raise Refusal(400, 4, "Invalid value passed for airport code")
+            if leg.get("itinerary_id", "") not in ("", *known):
+                raise Refusal(400, 1002, "Itinerary does not exist.")
+            days += [day for key, day in leg[mode].items() if key.endswith("_date") and day]
+            legs.append({"itinerary_id": f"I{self.next_id}{number:02}", "description": "", **leg})
+        me = self._me()
+        return {
+            "trip_number": self._numbered("trips", "trip_number", "TRIP-"),
+            "status": "draft",
+            "user_id": me["user_id"],
+            "user_name": me["name"],
+            "user_email": me["email"],
+            "business_purpose": "",
+            "approver_id": "",
+            "approver_name": "",
+            **body,
+            "itineraries": legs,
+            "start_date": min(days, default=""),
+            "end_date": max(days, default=""),
+        }
+
+    def handle_step(self, path: str, record: dict, action: str, params: dict, body: dict, form: bool) -> str:
+        """Submit, decide, return, close and so on. What it answers is a message only."""
+        trip, status = path == "trips", record["status"]
+        what, users, me = "trip" if trip else "advance", self.table("expense", "users"), self._me()
+        need = {
+            "submit": IN_HAND,
+            "recall": ("submitted",),
+            "approve": ("submitted", "rejected"),
+            "reject": ("submitted", "approved"),
+            **(
+                {"cancel": ("submitted", "approved", "rejected"), "close": ("approved",), "reopen": ("closed",)}
+                if trip
+                else {"void": ("approved",)}
+            ),
+        }
+        if action not in need:
+            raise Refusal(404, 5, "Invalid URL Passed")
+        if status not in need[action] or record.get("advance_status") == "applied":
+            raise Refusal(400, 3033, f"This {what} is {status}.")
+        if action == "submit":
+            given = json.loads(body["JSONString"]) if trip and form and "JSONString" in body else params
+            chosen = given.get("approver_id") or me["default_approver_id"]
+            if not users.get(chosen, {}).get("can_approve"):
+                raise Refusal(400, 3015, f"This user cannot approve {what}s.")
+            record.update(status="submitted", approver_id=chosen, approver_name=users[chosen]["name"])
+            record["submitted_date"] = self.today.isoformat()
+        elif action in ("approve", "reject"):
+            if record["approver_id"] != me["user_id"]:
+                raise Refusal(400, 3018, f"You are not the approver of this {what}.")
+            record["status"] = "approved" if action == "approve" else "rejected"
+        elif action == "void":
+            self._must(body, "date", "account_id")
+            self._known("chartofaccounts", body["account_id"], "Account")
+            named = {"refund_account_id": body["account_id"], "refund_date": body["date"]}
+            texts = {key: body.get(key, "") for key in ("refund_notes", "refund_reference_number")}
+            record.update(status="void", refund_amount=record["amount"], **named, **texts)
+        else:
+            record["status"] = {"recall": "recalled", "cancel": "cancelled", "close": "closed", "reopen": "approved"}[
+                action
+            ]
+        reason = (body if trip and form else params).get("comments", "")
+        if action == "cancel" and not reason:
+            raise Refusal(400, 3034, "Enter the reason for cancelling the trip.")
+        self.mails.append({f"{what}_id": record[self.ids[("expense", path)]], "action": action, "comments": reason})
+        record["last_modified_time"] = self._stamp()
+        return f"The {what} has been updated."
+
+    def advances_in(self, report: dict) -> list[dict]:
+        """The advances that are set off against this report, and how much of each it has used up."""
+        rows = [
+            a for a in self.table("expense", "advancepayments").values() if a.get("report_id") == report["report_id"]
+        ]
+        left, out = sum(e["total"] for e in self.in_report(report["report_id"]) if e["is_reimbursable"]), []
+        for row in rows:
+            used = min(row["amount"], left)
+            left -= used
+            named = ("advance_payment_id", "date", "reference_number", "notes", "currency_code", "amount")
+            out.append({**{k: row[k] for k in named}, "applied_amount": used, "excess_amount": row["amount"] - used})
+        return out
+
+    def still_owed(self, report: dict) -> float:
+        """What is left to be reimbursed."""
+        back = sum(e["total"] for e in self.in_report(report["report_id"]) if e["is_reimbursable"])
+        return round(back - sum(row["applied_amount"] for row in self.advances_in(report)), 2)
+
+    def _take_out(self, report_id: str, numbers: tuple[str, ...] = ()) -> None:
+        for row in self.table("expense", "advancepayments").values():
+            if row.get("report_id") == report_id and (not numbers or row["advance_payment_id"] in numbers):
+                row.update(report_id="", advance_status="unapplied", last_modified_time=self._stamp())
+
+    def move_advances(self, report: dict, action: str, body: dict, form: bool) -> list[dict]:
+        """Advances into a report or out of it. What goes wrong is only said in a list beside the success."""
+        if not form:
+            raise Refusal(400, 4, "Invalid value passed for JSONString")
+        if action == "advance":
+            numbers = [row["advance_payment_id"] for row in json.loads(body["JSONString"])["advances"]]
+        else:
+            numbers = body["advance_payment_ids"].split(",")
+        wrong = []
+        for number in numbers:
+            row = self.record("expense", "advancepayments", number)
+            fits = row["status"] == "approved" and row["currency_code"] == report["currency_code"]
+            free = row["advance_status"] == "unapplied" if action == "advance" else row.get("report_id")
+            if report["status"] not in IN_HAND or not fits or not free or row["user_name"] != report["submitter_name"]:
+                wrong.append({"advance_payment_id": number, "message": "The advance cannot be used for this report."})
+            elif action == "advance":
+                row.update(report_id=report["report_id"], advance_status="applied", last_modified_time=self._stamp())
+            else:
+                self._take_out(report["report_id"], (number,))
+        report["last_modified_time"] = self._stamp()
+        return wrong
 
     # --- the ledger behind the reports ---
 
@@ -2288,6 +2504,13 @@ class Books:
                 if account := r.get("account_id"):
                     parts = [("A3010", r["amount"]), (account, -r["amount"])]
                     post(r, r["date"], "employee_reimbursement", "", report["submitter_name"], parts)
+        for r in self.table("expense", "advancepayments").values():
+            if r.get("account_id") and r["status"] in ("approved", "void"):  # owed by the person until a report uses it
+                parts = [("A3010", r["amount"]), (r["account_id"], -r["amount"])]
+                post(r, r["date"], "employee_advance", r["reference_number"], r["user_name"], parts)
+            if r["status"] == "void":
+                parts = [(r["refund_account_id"], r["amount"]), ("A3010", -r["amount"])]
+                post(r, r["refund_date"], "advance_refund", r["refund_reference_number"], r["user_name"], parts)
         for r in self.table("books", "banktransactions").values():
             post(
                 r,
@@ -2302,7 +2525,7 @@ class Books:
     def movements(self, account_id: str) -> list[dict]:
         """What went in and out of a bank account, in its own currency."""
         account = self.table("books", "chartofaccounts")[account_id]
-        currency = self.table("books", "settings/currencies")[account["currency_id"]]
+        currency = self.table("books", "settings/currencies")[account["currency_id"] or f"C-{self.base}"]
         rate = 1.0 if currency["is_base_currency"] else currency["exchange_rate"]
 
         settled = {number for r in self.reconciliations(account_id) for number in r["holds"]}
@@ -2690,13 +2913,13 @@ class _Handler(BaseHTTPRequestHandler):
                 return 200, {**ok, **self._list(books, module, params)}, ""
             if self.command == "POST":
                 self._own_number(module, params, body or {}, None)
-                record = books.create(product, module.path, body or {})
+                record, wrapper = books.create(product, module.path, body or {}), module.wrapper.split("|")[0]
                 answer = {"expenses": [record]} if product == "expense" else {module.wrapper: record}
-                if module.path == "expensereports":
-                    answer = {module.wrapper: self._detail(books, module, record)}
+                if module.path in ("expensereports", "advancepayments", "trips"):
+                    answer = {wrapper: self._detail(books, module, record)}
                 return 201, {**ok, **answer}, ""
             raise Refusal(405, 5, "Method not allowed")
-        record_id, action = rest[0], "/".join(rest[1:])
+        record_id, action, wrapper = rest[0], "/".join(rest[1:]), module.wrapper.split("|")[0]
         if module.path in REFUNDS and record_id == "refunds" and self.command == "GET" and not action:
             wanted = params.get("customer_id", "")
             rows = [r for r in books.refunds(module.path) if wanted in ("", r["contact_id"])]
@@ -2705,13 +2928,13 @@ class _Handler(BaseHTTPRequestHandler):
         if self.command == "GET" and not action:
             if params.get("accept") == "pdf":
                 return 200, PDF, f"{record.get(module.name_field)}.pdf"
-            return 200, {**ok, module.wrapper: self._detail(books, module, record)}, ""
+            return 200, {**ok, wrapper: self._detail(books, module, record)}, ""
         if self.command == "PUT" and not action:
             self._own_number(module, params, body or {}, record)
             record = books.change(product, module.path, record_id, body or {})
             if module.path == "recurringbills":
                 return 200, {**ok, "message": "Recurring Bill information has been updated."}, ""
-            return 200, {**ok, module.wrapper: record}, ""
+            return 200, {**ok, wrapper: record}, ""
         if self.command == "DELETE" and not action:
             books.delete(product, module.path, record_id)
             return 200, ok, ""
@@ -2721,6 +2944,15 @@ class _Handler(BaseHTTPRequestHandler):
         if module.path == "expensereports" and action == "reimburse" and self.command == "POST":
             books.reimburse(record, body or {})
             return 200, {**ok, "expense_report_reimbursed": self._detail(books, module, record)}, ""
+        if module.path == "expensereports" and action in ("advance", "removeadvancepayment") and self.command == "POST":
+            return 200, {**ok, "data": books.move_advances(record, action, body or {}, self._is_form())}, ""
+        if (
+            module.path in ("advancepayments", "trips")
+            and not action.startswith("documents")
+            and self.command == "POST"
+        ):
+            said = books.handle_step(module.path, record, action, params, body or {}, self._is_form())
+            return 200, {**ok, "message": said}, ""
         if module.path == "expensereports" and self.command == "POST":
             return 200, {**ok, "message": books.handle_report(record, action, body or {}, self._is_form())}, ""
         if module.path == "invoices" and action == "email":
@@ -2966,12 +3198,29 @@ class _Handler(BaseHTTPRequestHandler):
             rows = books.in_report(record["report_id"])
             total = round(sum(e["total"] for e in rows), 2)
             back = round(sum(e["total"] for e in rows if e["is_reimbursable"]), 2)
-            left = back if record["status"] == "approved" else 0.0
+            left = books.still_owed(record) if record["status"] == "approved" else 0.0
+            used = books.advances_in(record)
             sums = {"total": total, "reimbursable_total": back, "amount_to_be_reimbursed": left}
+            sums["advance_total"] = round(sum(row["applied_amount"] for row in used), 2)
+            sums["advance_payments"] = used
             hidden = ("account_id", "exchange_rate", "reference_number")  # not documented there
             paid = [{k: v for k, v in r.items() if k not in hidden} for r in record.get("reimbursements") or []]
             rows = [{**row, "description": _only_text(row)} for row in rows]
             return {**record, "expenses": rows, "reimbursements": paid, **sums}
+        if module.path == "advancepayments":
+            report = books.table("expense", "expensereports").get(record.get("report_id") or "")
+            used = (
+                {row["advance_payment_id"]: row["applied_amount"] for row in books.advances_in(report)}
+                if report
+                else {}
+            )
+            named = {f"report_{key}": report[f"report_{key}"] for key in ("id", "number", "name")} if report else {}
+            row = (
+                {**named, "report_status": report["status"], "amount": used[record["advance_payment_id"]]}
+                if report
+                else {}
+            )
+            return {**record, "expense_reports": [row] if row else []}
         if module.path == "vendorpayments":
             number = books.booked.get((record["paid_through_account_id"], record["payment_id"]), "")
             return {**record, "imported_transactions": books.imported(number)}
@@ -3069,6 +3318,9 @@ class _Handler(BaseHTTPRequestHandler):
                 rows = [{k: v for k, v in r.items() if k != name} for r in rows]
         if module.path == "contacts":
             rows = [self._detail(books, module, r) for r in rows]
+        if module.path == "advancepayments":
+            rows = self._some_advances(books, rows, params)
+            params = {k: v for k, v in params.items() if k not in ("status", "filter_by")}
         for key in ("contact_type", "vendor_id", "customer_id", "report_id", "status"):
             if params.get(key) and (module.path, key) != ("vendorcredits", "vendor_id"):
                 rows = [r for r in rows if str(r.get(key)) == params[key]]
@@ -3086,6 +3338,7 @@ class _Handler(BaseHTTPRequestHandler):
         if wanted.startswith("Type.Approval,"):  # what waits for the person who asks
             me = next(u["user_id"] for u in books.table("expense", "users").values() if u["is_current_user"])
             rows, wanted = [r for r in rows if r.get("approver_id") == me], wanted.partition(",")[2]
+        wanted = wanted.removeprefix("Type.Trip,")
         if module.path == "chartofaccounts" and wanted not in ("", "AccountType.All"):
             kind = wanted.split(".")[1].lower()
             rows = [
@@ -3124,4 +3377,14 @@ class _Handler(BaseHTTPRequestHandler):
             slim = [{**row, "description": _only_text(r)} for row, r in zip(slim, rows, strict=True)]
         if module.key in ("bills", "expenses", "invoices", "purchaseorders"):
             slim = [{**row, "has_attachment": bool(r["documents"])} for row, r in zip(slim, rows, strict=True)]
-        return self._page(slim, module.list_key, params)
+        return self._page(slim, module.list_key.split("|")[0], params)
+
+    @staticmethod
+    def _some_advances(books: Books, rows: list[dict], params: dict) -> list[dict]:
+        """The list of advances takes its status in two ways, and has one of its own for what became of them."""
+        wanted = params.get("status") or params.get("filter_by", "").removeprefix("Status.").lower()
+        if wanted not in ("", "all"):
+            rows = [r for r in rows if wanted in (r["status"], r["advance_status"])]
+        if params.get("type") == "myapproval":
+            rows = [r for r in rows if r.get("approver_id") == books._me()["user_id"]]
+        return [r for r in rows if params.get("user_id") in (None, r["user_id"])]

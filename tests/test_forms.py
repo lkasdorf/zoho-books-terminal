@@ -174,6 +174,21 @@ CASES = {
         ({"expense": "B-9"}, {"expense": "B-10"}),
     ),
     "ze_report_head": ({"report_name": "Fahrt nach Kigoma", "start_date": "6.6.26", "end_date": "9.6.26"}, ()),
+    "ze_advance": (
+        {"date": "12.06.2026", "employee": "Max", "amount": "60000", "currency": "TZS", "paid_through": "1003"}
+        | {"trip": "TRIP-00003", "reference_number": "VOR-9", "notes": "Fähre und Hotel"},
+        (),
+    ),
+    "ze_trip": (
+        {"trip_name": "Besuch in Mombasa", "travel_type": "ausland", "country": "ke", "visa": "ja"}
+        | {"business_purpose": "Neue Kunden", "budget_amount": "900000", "currency": "TZS"},
+        (
+            {"mode": "flug", "origin": "dar", "destination": "MBA", "from_day": "1.7.26"},
+            {"mode": "hotel", "place": "Mombasa", "from_day": "1.7.26", "to_day": "3.7.26", "description": "Am Hafen"},
+            {"mode": "auto", "origin": "Mombasa", "destination": "Diani", "from_day": "2.7.26", "to_day": "2.7.26"},
+            {"mode": "fähre", "origin": "Mombasa", "destination": "Tanga", "from_day": "3.7.26"},
+        ),
+    ),
     "item": (
         {"name": "Etikettendrucker", "product_type": "ware", "item_type": "verkauf und einkauf", "unit": "Stück"}
         | {"sku": "ED-1", "rate": "310,50", "account": "4010", "description": "Mit Netzteil"}

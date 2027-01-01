@@ -190,10 +190,11 @@ def test_the_money_can_be_booked_only_once(writer, zoho):
 
 def test_what_zoho_does_not_document_is_left_to_zoho(writer, zoho):
     row = stored(zoho, UNPAID)
-    row["advance_payments"] = [{"advance_payment_id": "V1", "amount": 1000.0}]
-    with pytest.raises(InputError, match="ein Vorschuss verrechnet"):
-        pay(writer)
-    row.update(advance_payments=[], reimbursements=[{"date": "2026-06-01", "amount": 5.0}])
+    record = {**report(writer, UNPAID), "advance_payments": [{"advance_payment_id": "V1", "amount": 1000.0}]}
+    del record["amount_to_be_reimbursed"]
+    with pytest.raises(InputError, match="ein Vorschuss verrechnet, aber Zoho nennt den Rest nicht"):
+        reports.to_pay(record)
+    row.update(reimbursements=[{"date": "2026-06-01", "amount": 5.0}])
     with pytest.raises(InputError, match="steht schon eine Erstattung"):
         pay(writer)
     row["reimbursements"] = []
@@ -313,12 +314,12 @@ async def test_a_report_goes_back_from_the_list(writing, june):  # noqa: F811
 
 async def test_code_e_pays_a_report_and_says_why_not(writing, june):  # noqa: F811
     ui = writing  # noqa: F811
-    stored(june, UNPAID)["advance_total"] = 500
+    stored(june, UNPAID)["reimbursements"] = [{"date": "2026-06-01", "amount": 5.0}]
     await ui.go("7.2")
     at(ui, "ER-00004")
     await ui.keys("e", "enter")
-    assert isinstance(ui.screen, ListScreen) and "Vorschuss" in ui.message()
-    stored(june, UNPAID)["advance_total"] = 0
+    assert isinstance(ui.screen, ListScreen) and "schon eine Erstattung" in ui.message()
+    stored(june, UNPAID)["reimbursements"] = []
     at(ui, "ER-00004")
     await ui.keys("space", "e", "enter")
     assert isinstance(ui.screen, ReimburseScreen), ui.message()

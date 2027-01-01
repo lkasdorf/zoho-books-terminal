@@ -309,9 +309,10 @@ def _fits(module: Module, query: Query, row: dict) -> bool:
         day = str(row.get(module.dates) or "")[:10]
         if day and not (query.start or "") <= day <= (query.end or "9999"):
             return False
-    # the recurring bills have no filter_by, only this
+    # the recurring bills have no filter_by, only this; an advance has a second status for what became of it
     wanted = module.filters[query.filter_index][1].get("status") if module.filters else None
-    if wanted and str(row.get("status") or wanted).lower() != wanted:
+    said = [str(row[key]).lower() for key in ("status", "advance_status") if row.get(key)]
+    if wanted and said and wanted not in said:
         return False
     if query.text and not module.search:
         needle = query.text.casefold()
@@ -330,8 +331,8 @@ def load_record(session: Session, module: Module, row: dict) -> dict:
             if str(exc.code) in ("1002", "1045"):
                 return row
         raise
-    record = body.get(module.wrapper)
-    if not isinstance(record, dict):
+    record = next((body[name] for name in module.wrapper.split("|") if isinstance(body.get(name), dict)), None)
+    if record is None:
         return row
     # some records lack what the list row has
     return {**{k: v for k, v in row.items() if k not in record}, **record}

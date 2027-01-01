@@ -226,9 +226,10 @@ class ZohoClient:
     ) -> tuple[list[dict], bool]:
         body = self.get(path, {**(params or {}), "page": number, "per_page": size}, product)
         # the documentation writes some of these names in one word, such as recurringbills
-        rows = body.get(key, body.get(key.replace("_", "")))
+        names = [name for part in key.split("|") for name in (part, part.replace("_", ""))]
+        rows = next((body[name] for name in names if body.get(name) is not None), None)
         if rows is None:
-            raise ApiError(t("{}: Antwort ohne '{}'", path, key))
+            raise ApiError(t("{}: Antwort ohne '{}'", path, key.split("|")[0]))
         return rows, bool((body.get("page_context") or {}).get("has_more_page"))
 
     def pages(self, path: str, key: str, params: dict | None = None, product: str = "books") -> Iterator[dict]:

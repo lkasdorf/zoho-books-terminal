@@ -33,8 +33,9 @@ SOURCE_TYPES = {
     "expense_refund": ("expense", "cost_of_goods_sold", "other_expense"),
 }
 
-# reports of Zoho Expense that are still, or again, in the hands of the person
+# reports, advances and trips of Zoho Expense that are still, or again, in the hands of the person
 OPEN_REPORTS = ("draft", "recalled", "rejected")
+TRIP_OVER = ("closed", "cancelled", "rejected")
 
 
 @dataclass(frozen=True)
@@ -90,6 +91,27 @@ def expense_label(expense: dict, whose: bool = False) -> str:
     return ", ".join(str(word) for word in words if word)
 
 
+def advance_label(advance: dict) -> str:
+    """An advance in one line."""
+    worth = f"{show_amount(advance.get('amount'))} {advance.get('currency_code') or ''}".strip()
+    words = (show_date(advance.get("date")), advance.get("user_name"), worth, advance.get("reference_number"))
+    return ", ".join(str(word) for word in (*words, advance.get("trip_number")) if word)
+
+
+def advance_fits(advance: dict, report: dict) -> bool:
+    """What Zoho's web page offers for a report: advances of the same person in the same currency."""
+    name = report.get("submitter_name")
+    whose = advance.get("user_name") or name
+    return advance.get("currency_code") == report.get("currency_code") and (not name or whose == name)
+
+
+def trip_label(trip: dict) -> str:
+    """A trip in one line. Without a part of it that has a date it has none itself."""
+    words = f"{trip.get('trip_number') or ''} {trip.get('trip_name') or ''}".strip()
+    days = [show_date(trip.get(key)) for key in ("start_date", "end_date")]
+    return t("{} ({} bis {})", words, *days) if all(days) else words
+
+
 class Masters:
     """Loads each list once per session; reload() forgets them."""
 
@@ -111,6 +133,8 @@ class Masters:
             return self._open(kind, values or {})
         if kind == "open_expenses":
             return self._open_expenses()
+        if kind == "open_advances":
+            return self._open_advances((values or {}).get("_report"))
         if kind == "source_accounts":
             rows, types = self.choices("sales_accounts"), SOURCE_TYPES.get((values or {}).get("kind"), ())
             return [c for c in rows if c.data.get("account_type") in types] or rows
@@ -299,6 +323,20 @@ class Masters:
         whose = len({r.get("created_by_name") for r in rows}) > 1  # a report takes only those of one person
         found = [Choice(str(r["expense_id"]), expense_label(r, whose), r) for r in rows]
         return sorted(found, key=lambda c: str(c.data.get("date") or ""))
+
+    def _open_advances(self, report: dict | None = None) -> list[Choice]:
+        """Advances that are paid out and not set off yet, the oldest first. For a report: those that fit it."""
+        rows = self._rows("advancepayments", "advance_payments|advances", {"status": "unapplied"}, "expense")
+        free = [r for r in rows if r.get("status") == "approved" and r.get("advance_status") != "applied"]
+        free = [r for r in free if report is None or advance_fits(r, report)]
+        found = [Choice(str(r["advance_payment_id"]), advance_label(r), r) for r in free]
+        return sorted(found, key=lambda c: str(c.data.get("date") or ""))
+
+    def _load_trips(self) -> list[Choice]:
+        """Trips that money can still be handed out for, the newest first."""
+        rows = [r for r in self._rows("trips", "trips", product="expense") if r.get("status") not in TRIP_OVER]
+        found = [Choice(str(r["trip_id"]), trip_label(r), r) for r in rows]
+        return sorted(found, key=lambda c: str(c.data.get("start_date") or "9"), reverse=True)
 
     def _load_expense_users(self) -> list[Choice]:
         try:

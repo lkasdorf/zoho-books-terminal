@@ -1526,8 +1526,6 @@ ENGLISH: dict[str, str] = {
     "reimbursed",
     "An diesem Bericht steht schon eine Erstattung. Bitte in Zoho selbst nachsehen": "This report already names a "
     "reimbursement. Please check in Zoho itself",
-    "Mit diesem Bericht ist ein Vorschuss verrechnet. Wie viel noch zu zahlen ist, bitte in Zoho klären": "An advance "
-    "is applied to this report. Please check in Zoho how much is left to pay",
     "In diesem Bericht ist nichts zu erstatten": "There is nothing to reimburse in this report",
     "Das Konto läuft in {}, der Bericht in {}. Was Zoho dann bucht, ist nicht dokumentiert": "The account is in {}, "
     "the report in {}. What Zoho books then is not documented",
@@ -2101,6 +2099,156 @@ ENGLISH: dict[str, str] = {
     "Ordner nicht gefunden": "Folder not found",
     "Erst mit Enter einen Ordner öffnen, dann F2": "Open a folder with Enter first, then F2",
     "Der Name dieses Ordners lässt sich nicht speichern": "The name of this folder cannot be saved",
+    # trips of Zoho Expense
+    "Abschnitte": "Parts",
+    "Abschließen": "Close",
+    "Ausland": "Abroad",
+    "Inland": "Domestic",
+    "Auto": "Car",
+    "Bus": "Bus",
+    "Flug": "Flight",
+    "Fähre": "Ferry",
+    "Hotel": "Hotel",
+    "Zug": "Train",
+    "Nach": "To",
+    "Letzter Tag": "Last day",
+    "Von oder Ort": "From or city",
+    "Zielland": "Destination country",
+    "Visum nötig": "Visa needed",
+    "Name der Reise": "Name of the trip",
+    "des Budgets": "of the budget",
+    "zwei Buchstaben, zum Beispiel KE": "two letters, for example KE",
+    "beim Flug der Flughafen, zum Beispiel DAR": "for a flight the airport, for example DAR",
+    "beim Flug der Flughafen, zum Beispiel NBO": "for a flight the airport, for example NBO",
+    "Zielland: Zoho braucht zwei Buchstaben, zum Beispiel KE für Kenia": "Destination country: Zoho needs two "
+    "letters, for example KE for Kenya",
+    "Zeile {}: '{}' ist kein Flughafen. Zoho braucht drei Buchstaben, zum Beispiel DAR": "Line {}: '{}' is not an "
+    "airport. Zoho needs three letters, for example DAR",
+    "Zeile {}: Das Ende liegt vor dem Beginn": "Line {}: the end is before the start",
+    "{} ({} bis {})": "{} ({} to {})",
+    "Ein Abschnitt dieser Reise ist von der Art '{}', bitte in Zoho selbst bearbeiten": "A part of this trip is of "
+    "the type '{}', please edit it in Zoho itself",
+    "es fehlt {}": "missing: {}",
+    "bitte die Abschnitte mit Ändern an der Reise nachtragen": "please add the parts to the trip with Edit",
+    "Zoho löscht diese Abschnitte: {}": "Zoho deletes these parts: {}",
+    "Eingereicht wird die Reise erst mit F9 und Einreichen.": "The trip is submitted only with F9 and Submit.",
+    "Reise einreichen": "Submit trip",
+    "Reise genehmigen": "Approve trip",
+    "Reise zurückweisen": "Reject trip",
+    "Reise stornieren": "Cancel trip",
+    "Wer die Reise genehmigt, bestimmt Zoho nach seinen Einstellungen.": "Zoho decides by its settings who approves "
+    "the trip.",
+    "Die Webseite von Zoho lässt eine Reise ohne Abschnitte nicht einreichen. Zoho kann ablehnen.": "Zoho's web page "
+    "does not submit a trip without parts. Zoho may refuse it.",
+    "Die Reise ist danach gesperrt, bis sie zurückgeholt oder zurückgewiesen wird.": "The trip is locked after that, "
+    "until it is recalled or rejected.",
+    "Die Dokumentation der Schnittstelle beschreibt diesen Schritt nicht, die Webseite von Zoho macht ihn so. Ob "
+    "er geklappt hat, zeigt die Kontrolle nach dem Senden.": "The documentation of the API does not describe this "
+    "step, Zoho's web page does it like this. The check after sending shows whether it worked.",
+    "Die Reise ist {}. Das geht nur, solange sie nicht eingereicht ist": "The trip is {}. This works only as long as "
+    "it is not submitted",
+    "Die Reise ist {}. Das geht nur, solange sie eingereicht ist": "The trip is {}. This works only while it is "
+    "submitted",
+    "Die Reise ist {}. Stornieren lässt sich nur eine, die schon eingereicht war": "The trip is {}. Only one that "
+    "has been submitted can be cancelled",
+    "Das ist eine eigene Reise. Ob Zoho das zulässt, ist nicht dokumentiert.": "This is your own trip. Whether Zoho "
+    "allows that is not documented.",
+    "Zoho benachrichtigt die Person, die die Reise eingereicht hat.": "Zoho notifies the person who submitted the "
+    "trip.",
+    "Die Reise geht zurück an die Person, die sie eingereicht hat. Zoho benachrichtigt sie.": "The trip goes back to "
+    "the person who submitted it. Zoho notifies them.",
+    "für die Person, die sie eingereicht hat": "for the person who submitted it",
+    "Die Reise ist danach geschlossen. Mit F9 lässt sie sich wieder öffnen.": "The trip is closed after that. F9 "
+    "opens it again.",
+    "Danach lässt sich die Reise wieder ändern und neu einreichen.": "After that the trip can be changed and "
+    "submitted again.",
+    "Was aus Vorschüssen zu dieser Reise wird, ist nicht dokumentiert. Bitte danach in 7.5 nachsehen.": "What "
+    "becomes of advances for this trip is not documented. Please check in 7.5 afterwards.",
+    "Das lässt sich in Zoho nicht zurücknehmen.": "This cannot be undone in Zoho.",
+    "Vorschuss dazu erfassen": "New advance for this trip",
+    # advances of Zoho Expense, and what they have to do with a report
+    "Für wen": "For whom",
+    "Konto, von dem das Geld kommt": "account the money comes from",
+    "Offene Vorschüsse": "Open advances",
+    "Nicht verrechnet": "Not applied",
+    "Verrechnete Vorschüsse": "Applied advances",
+    "Verrechneter Vorschuss": "Applied advance",
+    "Noch zu erstatten": "Still to reimburse",
+    "Zurückgezahlt am": "Returned on",
+    "Referenz der Rückzahlung": "Reference of the return",
+    "Grund der Rückzahlung": "Reason for the return",
+    "Eingereicht wird der Vorschuss erst mit F9 und Einreichen.": "The advance is submitted only with F9 and Submit.",
+    "Das Konto läuft in {}, der Vorschuss in {}. Was Zoho dann bucht, ist nicht dokumentiert.": "The account is in "
+    "{}, the advance in {}. What Zoho books then is not documented.",
+    "Sind Expense und Books verbunden, kann der Vorschuss danach auch in Books auf diesem Konto stehen. Den Umsatz "
+    "der Bank dann in 3.6 zuordnen, nicht neu buchen.": "If Expense and Books are connected, the advance can appear "
+    "on this account in Books too. Then match the line of the bank in 3.6 instead of booking it again.",
+    "Geld, das schon ausgezahlt ist, kommt dadurch nicht zurück.": "This does not bring back money that has already "
+    "been paid out.",
+    "Der Vorschuss ist {}. Das geht nur, solange er nicht eingereicht ist": "The advance is {}. This works only as "
+    "long as it is not submitted",
+    "Der Vorschuss ist {}. Das geht nur, solange er eingereicht ist": "The advance is {}. This works only while it "
+    "is submitted",
+    "Der Vorschuss ist {}. Zurückzahlen lässt sich nur ein genehmigter": "The advance is {}. Only an approved one "
+    "can be returned",
+    "Der Vorschuss ist schon verrechnet. Zuerst vom Bericht lösen": "The advance is already applied. Remove it from "
+    "the report first",
+    "Vorschuss einreichen": "Submit advance",
+    "Vorschuss genehmigen": "Approve advance",
+    "Vorschuss zurückweisen": "Reject advance",
+    "Wer den Vorschuss genehmigt, bestimmt Zoho nach seinen Einstellungen.": "Zoho decides by its settings who "
+    "approves the advance.",
+    "Der Vorschuss ist danach gesperrt, bis er zurückgeholt oder zurückgewiesen wird.": "The advance is locked after "
+    "that, until it is recalled or rejected.",
+    "Danach lässt sich der Vorschuss wieder ändern und neu einreichen.": "After that the advance can be changed and "
+    "submitted again.",
+    "Das ist ein eigener Vorschuss. Ob Zoho das zulässt, ist nicht dokumentiert.": "This is your own advance. "
+    "Whether Zoho allows that is not documented.",
+    "Zoho benachrichtigt die Person, die den Vorschuss eingereicht hat.": "Zoho notifies the person who submitted "
+    "the advance.",
+    "Der Vorschuss geht zurück an die Person, die ihn eingereicht hat. Zoho benachrichtigt sie.": "The advance goes "
+    "back to the person who submitted it. Zoho notifies them.",
+    "für die Person, die ihn eingereicht hat": "for the person who submitted it",
+    "Rückzahlung erfassen": "Record return",
+    "Vorschuss: Rückzahlung erfassen": "Advance: record return",
+    "Zurück kommen": "Coming back",
+    "Zoho kennt nur die Rückzahlung des ganzen Vorschusses. Er ist danach storniert.": "Zoho only knows the return "
+    "of the whole advance. It is void after that.",
+    "Vorschuss verrechnen": "Apply advance",
+    "{}: Vorschuss verrechnen": "{}: apply advance",
+    "Vorschuss lösen": "Remove advance",
+    "Mit Bericht verrechnen": "Apply to report",
+    "Vom Bericht lösen": "Remove from report",
+    "Vorschuss mit dem Bericht verrechnen": "Apply advance to the report",
+    "Vorschuss vom Bericht lösen": "Remove advance from the report",
+    "Bisher verrechnet": "Applied so far",
+    "Wird verrechnet": "To be applied",
+    "nicht verrechnet: {}": "not applied: {}",
+    "Mindestens einen Vorschuss angeben": "Name at least one advance",
+    "Zeile {}: Dieser Vorschuss steht schon in Zeile {}": "Line {}: this advance is already in line {}",
+    "Zeile {}: Verrechnen lässt sich nur ein genehmigter Vorschuss, der noch offen ist": "Line {}: only an approved "
+    "advance that is still open can be applied",
+    "Zeile {}: Vorschuss in {}, Bericht in {}": "Line {}: advance in {}, report in {}",
+    "Der Vorschuss ist von {}, der Bericht von {}. Zoho kann ablehnen.": "The advance is for {}, the report is from "
+    "{}. Zoho may refuse it.",
+    "Das sind {} {} mehr, als der Bericht noch erstattet. Der Rest bleibt laut Zoho bei der Person.": "That is {} {} "
+    "more than the report still reimburses. According to Zoho the rest stays with the person.",
+    "Der Vorschuss bleibt in Zoho und ist danach wieder offen.": "The advance stays in Zoho and is open again after "
+    "that.",
+    "Einen Vorschuss nimmt nur ein Bericht auf, der nicht eingereicht ist": "Only a report that is not submitted "
+    "takes an advance",
+    "Verrechnen lassen sich nur genehmigte Vorschüsse, die noch offen sind": "Only approved advances that are still "
+    "open can be applied",
+    "Kein offener Vorschuss von {} in {}": "No open advance for {} in {}",
+    "Kein Bericht von {} in {}, der nicht eingereicht ist": "No report from {} in {} that is not submitted",
+    "Mit welchem Bericht verrechnen?": "Apply to which report?",
+    "Hier ist kein Vorschuss verrechnet": "No advance is applied here",
+    "Mit dem Bericht ist ein Vorschuss verrechnet. Erstattet wird nur, was Zoho als Rest nennt.": "An advance is "
+    "applied to the report. Only what Zoho names as the rest is reimbursed.",
+    "Mit diesem Bericht ist ein Vorschuss verrechnet, aber Zoho nennt den Rest nicht. Bitte dort erstatten": "An "
+    "advance is applied to this report, but Zoho does not name the rest. Please reimburse it there",
+    "Der verrechnete Vorschuss deckt diesen Bericht, es ist nichts mehr zu erstatten": "The applied advance covers "
+    "this report, there is nothing left to reimburse",
 }
 
 # words that are the same for one and for many in German
