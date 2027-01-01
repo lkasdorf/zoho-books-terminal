@@ -8,6 +8,7 @@ from textual.widgets import Input
 
 from test_expense_reports import at, choose, confirm, done, report
 from test_forms import CASES, book, fixed_day, plan  # noqa: F401, the day of the invented books
+from test_projects import changed
 from test_ui import ui, writing  # noqa: F401
 from zohoterm import advances
 from zohoterm import expense_reports as reports
@@ -89,6 +90,8 @@ def test_what_is_left_open_is_not_sent(writer):
     made = plan(writer, "ze_advance", {"date": "12.06.2026", "employee": "Demo", "amount": "5000", "currency": "TZS"})
     assert set(made.request.body) == {"user_id", "date", "amount", "currency_id"}
     assert not any("überweist" in n for n in made.notes)
+    assert any("Ohne Konto setzt Zoho selbst eines ein" in n for n in made.notes)
+    assert done(writer, made)["account_name"]  # which is no surprise for the read-back
 
 
 def test_an_advance_in_a_foreign_currency_takes_its_rate(writer):
@@ -111,6 +114,29 @@ def test_an_advance_in_a_foreign_currency_takes_its_rate(writer):
 def test_what_an_advance_refuses(writer, change, message):
     with pytest.raises(InputError, match=message):
         plan(writer, "ze_advance", {**CASES["ze_advance"][0], **change})
+
+
+def test_an_advance_that_nobody_has_to_approve_can_be_changed_and_deleted(writer, zoho):
+    zoho.of("muster").approves_advances = False
+    made = plan(writer, "ze_advance", CASES["ze_advance"][0])
+    assert "Verlangt die Firma keine Genehmigung, genehmigt Zoho ihn sofort" in " ".join(made.notes)
+    number = done(writer, made)["advance_payment_id"]
+    record = advance(writer, number)
+    assert record["status"] == "approved" and record["can_edit"] is True
+    done(writer, changed(writer, ADVANCES, record, amount="600"))
+    assert stored(zoho, number)["amount"] == 600 and stored(zoho, number)["status"] == "approved"
+    with pytest.raises(InputError, match="solange er nicht eingereicht ist"):
+        submit(writer, number)  # there is nobody to hand it to
+    gone = delete_plan(ADVANCES, advance(writer, number), writer.company)
+    assert any("nur, wenn die Firma keine Genehmigung verlangt" in n for n in gone.notes)
+    assert book(writer, gone).status == BOOKED
+
+    # one that somebody has approved stays as it is, and so does one in a report
+    for other in (advance(writer), {**record, "advance_status": "reported"}):
+        with pytest.raises(InputError, match="solange er nicht eingereicht ist"):
+            form_for(ADVANCES, other)
+        with pytest.raises(InputError, match="solange er nicht eingereicht ist"):
+            delete_plan(ADVANCES, other, writer.company)
 
 
 def test_the_same_advance_twice_is_noticed(writer):

@@ -16,6 +16,7 @@ from .api import Request, Upload, ZohoClient
 from .config import Company
 from .i18n import Text, seconds, t
 from .masters import (
+    IN_A_REPORT,
     OPEN_REPORTS,
     OWN_FIELDS,
     SOURCE_TYPES,
@@ -1072,7 +1073,7 @@ def form_for(module: Module, record: dict, copy: bool = False) -> FormSpec:
     if module.key == "ze_reports" and not copy:
         in_hand(record)
         return FORMS["ze_report_head"]
-    if module.key in ("ze_advances", "ze_trips") and not copy:
+    if module.key in ("ze_advances", "ze_trips") and not copy and not never_asked(module, record):
         in_hand(record, module=module)
     if module.key == "items":
         ordinary(record)
@@ -1124,6 +1125,15 @@ def ordinary(item: dict) -> None:
     }
     if found := next((kind for kind, fits in kinds.items() if fits), ""):
         raise InputError(t("Das ist {}, bitte in Zoho selbst bearbeiten", found))
+
+
+def never_asked(module: Module, record: dict) -> bool:
+    """An advance in a company without approvals: Zoho approves it at once, and it can still be changed.
+
+    The record says so in can_edit, which is not documented. Where the field is missing, Zoho decides.
+    """
+    open_still = record.get("status") == "approved" and record.get("advance_status") not in IN_A_REPORT
+    return module.key == "ze_advances" and open_still and record.get("can_edit") is not False
 
 
 def in_hand(record: dict, *documented: str, module: Module | None = None) -> tuple[str, ...]:
@@ -3767,11 +3777,19 @@ def _ze_advance(form: FormSpec, values: dict, lines: list[dict], masters: Master
     if body.get("custom_fields"):
         expect["custom_fields"] = _still_there(body["custom_fields"])
     extra, notes = [], []
+    if not through and not old:
+        del expect["account_id"]  # Zoho then takes one by itself
+        notes.append(t("Ohne Konto setzt Zoho selbst eines ein, zum Beispiel Petty Cash."))
     if foreign:
         base = masters.base_currency().label
         extra.append((t("Entspricht"), t("{} {} zum Kurs {}", show_amount(amount * rate), base, show_rate(rate))))
     if not old:
-        notes.append(t("Eingereicht wird der Vorschuss erst mit F9 und Einreichen."))
+        notes.append(
+            t(
+                "Eingereicht wird der Vorschuss erst mit F9 und Einreichen. Verlangt die Firma keine Genehmigung, "
+                "genehmigt Zoho ihn sofort."
+            )
+        )
     if through:
         other = through.data.get("currency_code")
         if other and other != currency.label:
@@ -5052,7 +5070,10 @@ def delete_plan(module: Module, record: dict, company: Company) -> Plan:
         notes += in_hand(record, "draft", "rejected")
         notes.append(t("Die Auslagen bleiben in Zoho und gehören danach zu keinem Bericht mehr."))
     if module.key == "ze_advances":
-        in_hand(record, module=module)
+        if never_asked(module, record):
+            notes.append(t("Zoho löscht einen genehmigten Vorschuss nur, wenn die Firma keine Genehmigung verlangt."))
+        else:
+            in_hand(record, module=module)
         if record.get("account_id"):
             notes.append(t("Geld, das schon ausgezahlt ist, kommt dadurch nicht zurück."))
     if module.key == "ze_trips":

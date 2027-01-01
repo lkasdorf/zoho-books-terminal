@@ -50,6 +50,10 @@ SHORT_LISTS = (
 # reports, advances and trips of Zoho Expense that are still, or again, in the hands of the person
 OPEN_REPORTS = ("draft", "recalled", "rejected")
 TRIP_OVER = ("closed", "cancelled", "rejected")
+IN_A_REPORT = (
+    "applied",
+    "reported",
+)  # what an advance says once it is in a report: as documented, and as on the web page
 
 
 @dataclass(frozen=True)
@@ -468,7 +472,7 @@ class Masters:
     def _open_advances(self, report: dict | None = None) -> list[Choice]:
         """Advances that are paid out and not set off yet, the oldest first. For a report: those that fit it."""
         rows = self._rows("advancepayments", "advance_payments|advances", {"status": "unapplied"}, "expense")
-        free = [r for r in rows if r.get("status") == "approved" and r.get("advance_status") != "applied"]
+        free = [r for r in rows if r.get("status") == "approved" and r.get("advance_status") not in IN_A_REPORT]
         free = [r for r in free if report is None or advance_fits(r, report)]
         found = [Choice(str(r["advance_payment_id"]), advance_label(r), r) for r in free]
         return sorted(found, key=lambda c: str(c.data.get("date") or ""))

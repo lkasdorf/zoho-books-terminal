@@ -13,7 +13,7 @@ from .config import Company
 from .expense_reports import about, advanced, approved_by, moved_already, rows_of, step, who_decides
 from .forms import FormField, FormSpec, in_hand, need, preview_of, short, status_in, worth, write_field
 from .i18n import t
-from .masters import OPEN_REPORTS, Masters, advance_label
+from .masters import IN_A_REPORT, OPEN_REPORTS, Masters, advance_label
 from .modules import MODULES
 from .values import InputError, show, show_amount, show_date, to_decimal
 from .writes import Plan
@@ -73,7 +73,7 @@ def about_advance(advance: dict) -> tuple[tuple[str, str], ...]:
 
 def is_applied(advance: dict) -> bool:
     """Set off against a report. The list says it with one word, the record names the reports too."""
-    return advance.get("advance_status") == "applied" or bool(advance.get("expense_reports"))
+    return advance.get("advance_status") in IN_A_REPORT or bool(advance.get("expense_reports"))
 
 
 def is_free(advance: dict) -> bool:

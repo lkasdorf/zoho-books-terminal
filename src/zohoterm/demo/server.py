@@ -233,6 +233,7 @@ MOVED = {
     "recurringexpenses": "update_recurring_expense",
 }
 IN_HAND = ("draft", "recalled", "rejected")  # what the person can still change in Zoho Expense
+PETTY_CASH = "A1003"  # the account of an advance that names none
 # what a part of a trip must say, by the way to travel
 RIDE = ("departure_city", "departure_date", "arrival_city")
 LEGS = {
@@ -412,6 +413,7 @@ class Books:
         self.company = company
         self.base = COMPANIES[company].currency
         self.today = today
+        self.approves_advances = True  # a setting of Zoho Expense, without it a new advance is approved at once
         self.next_id = 5000
         self.next_entry = 0  # what a payment has given to one bill or invoice
         self.next_rate = 0
@@ -917,7 +919,7 @@ class Books:
                 raise Refusal(400, 3011, f"This report is {record['status']}. It cannot be deleted.")
             self._put_into(None, self.in_report(record_id))
             self._take_out(record_id)
-        if path in ("advancepayments", "trips") and record["status"] not in IN_HAND:
+        if path in ("advancepayments", "trips") and record["status"] not in IN_HAND and not self.never_asked(record):
             raise Refusal(400, 3030, f"This record is {record['status']}. It cannot be deleted.")
         del self.table(product, path)[record_id]
         self._settle_orders(path, record)
@@ -2657,7 +2659,7 @@ class Books:
         return f"{front}{max((int(n[len(front) :]) for n in rows if n.startswith(front)), default=0) + 1:05}"
 
     def _advance(self, body: dict, old: dict | None) -> dict:
-        if old and old["status"] not in IN_HAND:
+        if old and old["status"] not in IN_HAND and not self.never_asked(old):
             raise Refusal(400, 3031, f"This advance is {old['status']}. It cannot be edited.")
         self._must(body, "date", "amount", "currency_id", "user_id")
         self._known("users", body["user_id"], "User", "expense")
@@ -2668,27 +2670,28 @@ class Books:
             raise Refusal(400, 15, "Please ensure that the text has less characters.")
         user = self.table("expense", "users")[body["user_id"]]
         trip = self.table("expense", "trips").get(body.get("trip_id") or "", {})
+        through = body.get("account_id", "" if old else PETTY_CASH)  # Zoho takes one by itself
         kept = {
             k: v
             for k, v in (old or {}).items()
             if k in ("advance_payment_id", "status", "approver_id", "approver_name")
         }
         return {
-            "status": "draft",
+            "status": "draft" if self.approves_advances else "approved",
             "advance_status": "unapplied",
             "reference_number": "",
             "notes": "",
-            "account_id": "",
             "trip_id": "",
             "approver_id": "",
             "approver_name": "",
             **kept,
             **body,
+            "account_id": through,
             "exchange_rate": _num(body.get("exchange_rate")) or 1.0,
             "user_name": user["name"],
             "user_email": user["email"],
             "currency_code": self._name("settings/currencies", body["currency_id"], "currency_code"),
-            "account_name": self._name("chartofaccounts", body.get("account_id"), "account_name"),
+            "account_name": self._name("chartofaccounts", through, "account_name"),
             "trip_number": trip.get("trip_number", ""),
             "trip_name": trip.get("trip_name", ""),
         }
@@ -2786,6 +2789,12 @@ class Books:
         self.mails.append({f"{what}_id": record[self.ids[("expense", path)]], "action": action, "comments": reason})
         record["last_modified_time"] = self._stamp()
         return f"The {what} has been updated."
+
+    @staticmethod
+    def never_asked(record: dict) -> bool:
+        """An advance that Zoho approved at once, as nobody has to. It can still be changed until it is in a report."""
+        free = record["status"] == "approved" and record.get("advance_status") == "unapplied"
+        return free and not record["approver_id"]
 
     def advances_in(self, report: dict) -> list[dict]:
         """The advances that are set off against this report, and how much of each it has used up."""
@@ -3739,7 +3748,8 @@ class _Handler(BaseHTTPRequestHandler):
                 if report
                 else {}
             )
-            return {**record, "expense_reports": [row] if row else []}
+            free = record["status"] in IN_HAND or books.never_asked(record)
+            return {**record, "can_edit": free, "expense_reports": [row] if row else []}
         if module.path == "vendorpayments":
             number = books.booked.get((record["paid_through_account_id"], record["payment_id"]), "")
             return {**record, "imported_transactions": books.imported(number)}

@@ -273,7 +273,7 @@ Expenses from other days than those of the report are pointed out but not refuse
 
 **Advances (list 7.5):** F6 enters an advance: for whom, how much, from which account and for which trip. You are already filled in, and a file can be attached as a receipt. The program transfers nothing, it only records that the money has been paid. F7 with “Not applied” shows what is still open.
 
-- **Submit and decide:** F9 “Submit”, “Recall”, “Approve” and “Reject” work as with reports. An advance can be changed and deleted until it is submitted.
+- **Submit and decide:** F9 “Submit”, “Recall”, “Approve” and “Reject” work as with reports. An advance can be changed and deleted until it is submitted. If Zoho approves a new advance at once, as it does where advances need no approval, that is possible until it is applied to a report. Without an account Zoho puts in one of its own, such as Petty Cash.
 - **Apply to a report:** code `V` or F9 on a report that is not submitted offers the open advances of the same person in the same currency. From the other side, `V` on an advance in list 7.5 asks for the report. Zoho always takes the whole advance. If it is larger than the report, the preview says by how much. After that only the rest is reimbursed.
 - **Remove from the report:** F9 on the report or on the advance, as long as the report is not submitted. The advance is open again after that.
 - **Record the return:** F9 on an approved advance that is not applied asks for the day, the account and the reason. Zoho only knows the return of the whole advance, which is void after that, and this cannot be undone.

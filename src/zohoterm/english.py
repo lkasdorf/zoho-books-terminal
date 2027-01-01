@@ -2412,7 +2412,17 @@ ENGLISH: dict[str, str] = {
     "Zurückgezahlt am": "Returned on",
     "Referenz der Rückzahlung": "Reference of the return",
     "Grund der Rückzahlung": "Reason for the return",
-    "Eingereicht wird der Vorschuss erst mit F9 und Einreichen.": "The advance is submitted only with F9 and Submit.",
+    "Eingereicht wird der Vorschuss erst mit F9 und Einreichen. Verlangt die Firma keine Genehmigung, genehmigt Zoho "
+    "ihn sofort.": (
+        "The advance is submitted only with F9 and Submit. If the company asks for no approval, Zoho approves it at "
+        "once."
+    ),
+    "Ohne Konto setzt Zoho selbst eines ein, zum Beispiel Petty Cash.": (
+        "Without an account Zoho puts one in by itself, for example Petty Cash."
+    ),
+    "Zoho löscht einen genehmigten Vorschuss nur, wenn die Firma keine Genehmigung verlangt.": (
+        "Zoho deletes an approved advance only if the company asks for no approval."
+    ),
     "Das Konto läuft in {}, der Vorschuss in {}. Was Zoho dann bucht, ist nicht dokumentiert.": "The account is in "
     "{}, the advance in {}. What Zoho books then is not documented.",
     "Sind Expense und Books verbunden, kann der Vorschuss danach auch in Books auf diesem Konto stehen. Den Umsatz "
