@@ -17,6 +17,7 @@ HELP = {
   F9  Aktionen (A)      F10 Belege (T), in Masken die Zwischenablage
   F11 Alle Felder (W)   F12 Zurück, auch Esc
   S   Sortieren in allen Listen und Berichten, noch einmal dieselbe Spalte dreht um
+  F6  in der Saldenliste (6.3): auch die Konten ohne Saldo
   Strg+G Suche überall  Strg+E Export  Strg+Q Ende
   Buchstaben in Klammern gehen mit Strg, falls das Terminal eine F-Taste selbst braucht.
   F2 in der Firmenauswahl oder im Menü stellt die Sprache um, ebenso 8.6.
@@ -86,6 +87,7 @@ HELP = {
   F9  Actions (A)       F10 Receipts (T), in forms the clipboard
   F11 All fields (W)    F12 Back, also Esc
   S   Sort any list or report, the same column once more turns it around
+  F6  in the trial balance (6.3): also the accounts without a balance
   Ctrl+G Search all     Ctrl+E Export  Ctrl+Q Quit
   Letters in brackets work with Ctrl, in case the terminal keeps an F key to itself.
   F2 on the company screen or in the menu changes the language, and so does 8.6.

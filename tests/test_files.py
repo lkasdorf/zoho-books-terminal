@@ -3,6 +3,7 @@
 import base64
 import os
 import subprocess
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -13,12 +14,14 @@ from test_forms import CASES, fixed_day, plan  # noqa: F401, the day of the inve
 from test_i18n import english, left_over  # noqa: F401
 from test_ui import Driver, fill_bill, ui, writing  # noqa: F401
 from zohoterm import clipboard, files
+from zohoterm.api import Upload
+from zohoterm.forms import FORMS, build, load
 from zohoterm.modules import MODULES
 from zohoterm.ui.booking import FormScreen, PreviewScreen
 from zohoterm.ui.dialogs import FileDialog, ReceiptDialog
 from zohoterm.ui.lists import ReceiptScreen
 from zohoterm.values import WINDOWS, InputError
-from zohoterm.writes import BOOKED
+from zohoterm.writes import BOOKED, GateError
 
 run_for_real = clipboard._run  # conftest.py closes it for every test
 PNG = b"\x89PNG\r\n\x1a\n picture"
@@ -206,14 +209,63 @@ def test_a_receipt_goes_with_every_form_that_has_the_field(writer, zoho, tmp_pat
     file.write_bytes(b"%PDF-1.4")
     values, lines = CASES[key]
     made = plan(writer, key, {**values, "receipt": str(file)}, lines)
-    assert "beleg.pdf" in made.notes[-1] and "receipt" not in made.request.body
+    assert "beleg.pdf" in made.preview[-1][1] and "receipt" not in made.request.body
     gate = writer.gate
     booked = gate.execute(made, gate.review(made), "muster")
     assert booked.status == BOOKED and not booked.differences
-    second = made.then(booked.record)
-    done = gate.execute(second, gate.review(second), "muster")
+    done = booked.receipt
     assert done.status == BOOKED and not done.differences and len(zoho.writes()) == 2
-    assert [d["file_name"] for d in done.record["documents"]] == ["beleg.pdf"]
+    assert [d["file_name"] for d in booked.record["documents"]] == ["beleg.pdf"]
+    # each has its own entry in the log, and the booking is known there also without its receipt
+    assert len({booked.number, done.number}) == len(gate.log.bookings()) == 2
+    assert gate.review(plan(writer, key, values, lines)).earlier
+
+
+def test_the_confirmation_is_for_this_very_file(writer, zoho, tmp_path):
+    file = tmp_path / "beleg.pdf"
+    made = []
+    for content in (b"%PDF-1.4", b"%PDF-1.5"):
+        file.write_bytes(content)
+        made.append(plan(writer, "expense", {**CASES["expense"][0], "receipt": str(file)}, CASES["expense"][1]))
+    first, other = made
+    with pytest.raises(GateError, match="seit der Vorschau"):
+        writer.gate.execute(other, writer.gate.review(first), "muster")
+    assert zoho.writes() == []
+
+
+@pytest.mark.parametrize("why", ["another file", "another record", "a warning", "it differs"])
+def test_only_what_was_shown_goes_without_a_word_of_its_own(writer, zoho, tmp_path, why):
+    file = tmp_path / "beleg.pdf"
+    file.write_bytes(b"%PDF-1.4")
+    made = plan(writer, "expense", {**CASES["expense"][0], "receipt": str(file)}, CASES["expense"][1])
+
+    def step(record):
+        usual = made.receipt.plan(record)
+        return {
+            "another file": replace(usual, request=replace(usual.request, upload=Upload("receipt", "x.pdf", b"x"))),
+            "another record": replace(usual, record_id="4711"),
+            "a warning": replace(usual, notes=("Der vorhandene Beleg wird ersetzt",)),
+        }.get(why, usual)
+
+    odd = replace(made, receipt=replace(made.receipt, plan=step))
+    if why == "it differs":
+        odd = replace(odd, expect={**odd.expect, "reference_number": "anders"})
+    booked = writer.gate.execute(odd, writer.gate.review(odd), "muster")
+    assert booked.status == BOOKED and booked.receipt is None and len(zoho.writes()) == 1
+
+
+def test_a_change_says_before_that_the_receipt_is_replaced(writer, tmp_path):
+    for name in ("alt.pdf", "neu.pdf"):
+        (tmp_path / name).write_bytes(name.encode())
+    values, lines = CASES["expense"]
+    made = plan(writer, "expense", {**values, "receipt": str(tmp_path / "alt.pdf")}, lines)
+    old = writer.gate.execute(made, writer.gate.review(made), "muster").record
+    values, lines = load(FORMS["expense"], old, writer.masters)
+    values |= {"reference_number": "NEU", "receipt": str(tmp_path / "neu.pdf")}
+    change = build(FORMS["expense"], values, lines, writer.masters, writer.company, old)
+    assert any("alt.pdf" in note for note in change.notes)
+    done = writer.gate.execute(change, writer.gate.review(change), "muster")
+    assert done.receipt.status == BOOKED and [d["file_name"] for d in done.record["documents"]] == ["neu.pdf"]
 
 
 def test_a_receipt_goes_with_a_booking_from_a_line_of_the_bank(writer, zoho, tmp_path):
@@ -221,10 +273,9 @@ def test_a_receipt_goes_with_a_booking_from_a_line_of_the_bank(writer, zoho, tmp
     file.write_bytes(b"%PDF-1.4")
     made = from_line(writer, "9007", WAYS["expense"], {"receipt": str(file)}, [{"account": "2090"}])
     booked = writer.gate.execute(made, writer.gate.review(made), "muster")
-    second = made.then(booked.record)
-    done = writer.gate.execute(second, writer.gate.review(second), "muster")
+    done = booked.receipt
     assert booked.status == done.status == BOOKED and not done.differences
-    assert [d["file_name"] for d in done.record["documents"]] == ["beleg.pdf"]
+    assert [d["file_name"] for d in booked.record["documents"]] == ["beleg.pdf"]
 
 
 def places(ui) -> list[str]:  # noqa: F811
@@ -263,9 +314,7 @@ async def test_f4_chooses_a_file_for_the_field(writing, zoho, downloads):  # noq
     await ui.keys("f12")
     assert isinstance(ui.screen, FormScreen) and field.value.endswith("maut.jpg")
     await ui.keys("f2")
-    assert "maut.jpg" in ui.shown("#warnings")
-    await ui.type("muster", "enter")
-    await ui.keys("f12")
+    assert "maut.jpg" in ui.shown("#fields-view")
     await ui.type("muster", "enter")
     assert "GEBUCHT" in ui.shown("#warnings") and len(zoho.writes()) == 2
 
@@ -281,7 +330,7 @@ async def test_f10_takes_a_picture_into_the_form(writing, zoho, monkeypatch, tmp
     (saved,) = (tmp_path / "demo" / "export").iterdir()
     assert ui.screen.query_one("#f-receipt", Input).value == str(saved) and saved.name in ui.message()
     await ui.keys("f2")
-    assert saved.name in ui.shown("#warnings")
+    assert saved.name in ui.shown("#fields-view")
 
 
 async def test_f10_twice_attaches_a_picture_after_booking(writing, zoho, monkeypatch):  # noqa: F811

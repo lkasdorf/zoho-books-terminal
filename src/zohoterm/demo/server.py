@@ -292,6 +292,12 @@ def _spelled(expense: dict, line: dict | None = None) -> dict:
     return {**expense, **said, "last_modified_time": " ", **({"line_item": line} if line else {})}
 
 
+def _only_text(expense: dict) -> str:
+    """What an expense of Zoho Expense says in a list: its own text, else the one of its only line."""
+    lines = expense.get("line_items") or []
+    return expense.get("description") or (lines[0].get("description") or "" if len(lines) == 1 else "")
+
+
 class Books:
     """The records of one organisation and what Zoho works out from them."""
 
@@ -2012,13 +2018,14 @@ class Books:
             if row["total"] > 23000 and not row["documents"]
         ]
 
-    def handle_report(self, report: dict, action: str, body: dict) -> str:
+    def handle_report(self, report: dict, action: str, body: dict, form: bool = False) -> str:
         """One of the requests below a report. What it answers is a message only."""
         status, rows = report["status"], self.in_report(report["report_id"])
         if action in ("addexpenses", "removeexpenses", "submit") and status not in ("draft", "recalled"):
             raise Refusal(400, 3013, f"This report is {status}.")
         if action in ("addexpenses", "removeexpenses"):
-            self._must(body, "expense_ids")
+            if not form or not body.get("expense_ids"):  # the real Zoho does not take them as JSON
+                raise Refusal(400, 4, "Invalid value passed for expense_ids")
             picked = self._picked(body["expense_ids"].split(","), report["report_id"])
             self._put_into(report if action == "addexpenses" else None, picked)
             said = "The expenses have been added." if action == "addexpenses" else "The expenses have been removed."
@@ -2039,8 +2046,8 @@ class Books:
                 raise Refusal(400, 3016, "Only a submitted report can be recalled.")
             report["status"], said = "recalled", "The report has been recalled."
         elif action in ("approve", "reject"):
-            if status != "submitted":
-                raise Refusal(400, 3017, f"This report is {status}. Only a submitted one can be approved or rejected.")
+            if status not in ("submitted", "rejected" if action == "approve" else "approved"):
+                raise Refusal(400, 3017, f"This report is {status}. It cannot be approved or rejected.")
             users = self.table("expense", "users")
             if not users.get(report["approver_id"], {}).get("is_current_user"):
                 raise Refusal(400, 3018, "You are not the approver of this report.")
@@ -2049,11 +2056,14 @@ class Books:
                 report.update(approver_id=following, approver_name=users[following]["name"], next_approver_name="")
             else:
                 report["status"] = "approved" if action == "approve" else "rejected"
-            self.mails.append({"report_id": report["report_id"], "to": report["submitter_email"], **body})
+            heard = body if form else {}  # the real Zoho drops a reason that comes as JSON
+            self.mails.append({"report_id": report["report_id"], "to": report["submitter_email"], **heard})
             said = f"The report has been {'approved' if action == 'approve' else 'rejected'}."
         elif action == "reimburse/cancel":
             if status != "reimbursed":
                 raise Refusal(400, 3021, "This report is not reimbursed.")
+            if not form or not body.get("comments"):  # as the real Zoho, which does not see it in JSON
+                raise Refusal(400, 113037, "Enter the reason for canceling the reimbursement.")
             for row in report.pop("reimbursements", []):
                 self._let_go(row["employee_reimbursement_id"])
             report["status"], said = "approved", "The reimbursement has been cancelled."
@@ -2338,10 +2348,13 @@ class Books:
         if name == "trialbalance":
             if custom:  # as the real one: only what moved in the period
                 sums = self._balances(start, end)
-            groups: dict[str, list] = {}
+            # as the real one: all five sections, and in them only accounts with a balance
+            groups: dict[str, list] = {name: [] for name in ("Assets", "Liabilities", "Equities", "Income", "Expense")}
+            sections = {"liability": "Liabilities", "payable": "Liabilities", "credit": "Liabilities"}
+            sections |= {"equity": "Equities", "income": "Income", "expense": "Expense", "sold": "Expense"}
             for a in self.table("books", "chartofaccounts").values():
                 if value := sums.get(a["account_id"]):
-                    groups.setdefault(a["account_type"], []).append(
+                    groups[sections.get(a["account_type"].split("_")[-1], "Assets")].append(
                         {
                             "name": a["account_name"],
                             "account_code": a["account_code"],
@@ -2352,7 +2365,7 @@ class Books:
             return {
                 "trialbalance": [
                     {
-                        "name": "Summe Saldenliste",
+                        "name": "Total",  # as the real one, without total_label
                         "net_debit_total": round(sum(max(v, 0) for v in sums.values()), 2),
                         "net_credit_total": round(sum(max(-v, 0) for v in sums.values()), 2),
                         "account_transactions": [{"name": k, "account_transactions": v} for k, v in groups.items()],
@@ -2499,7 +2512,7 @@ class _Handler(BaseHTTPRequestHandler):
                 )
                 for part in message.iter_parts()
             }
-        if kind.startswith("application/x-www-form-urlencoded"):
+        if self._is_form():
             return {k: v[0] for k, v in parse_qs(raw.decode()).items()}, {}
         return None, {}
 
@@ -2543,6 +2556,9 @@ class _Handler(BaseHTTPRequestHandler):
             self._answer(status, answer, "application/pdf", name)
         else:
             self._answer(status, answer)
+
+    def _is_form(self) -> bool:
+        return self.headers.get("Content-Type", "").startswith("application/x-www-form-urlencoded")
 
     do_GET = do_POST = do_PUT = do_DELETE = _handle
 
@@ -2653,7 +2669,7 @@ class _Handler(BaseHTTPRequestHandler):
             books.reimburse(record, body or {})
             return 200, {**ok, "expense_report_reimbursed": self._detail(books, module, record)}, ""
         if module.path == "expensereports" and self.command == "POST":
-            return 200, {**ok, "message": books.handle_report(record, action, body or {})}, ""
+            return 200, {**ok, "message": books.handle_report(record, action, body or {}, self._is_form())}, ""
         if module.path == "invoices" and action == "email":
             if self.command == "GET":
                 return 200, {**ok, "data": books.mail_draft(record)}, ""
@@ -2901,6 +2917,7 @@ class _Handler(BaseHTTPRequestHandler):
             sums = {"total": total, "reimbursable_total": back, "amount_to_be_reimbursed": left}
             hidden = ("account_id", "exchange_rate", "reference_number")  # not documented there
             paid = [{k: v for k, v in r.items() if k not in hidden} for r in record.get("reimbursements") or []]
+            rows = [{**row, "description": _only_text(row)} for row in rows]
             return {**record, "expenses": rows, "reimbursements": paid, **sums}
         if module.path == "vendorpayments":
             number = books.booked.get((record["paid_through_account_id"], record["payment_id"]), "")
@@ -3046,6 +3063,8 @@ class _Handler(BaseHTTPRequestHandler):
         slim = [{k: v for k, v in r.items() if k not in left_out} for r in rows]
         if module.path == "recurringexpenses":
             slim = [_spelled(row) for row in slim]
+        if module.key == "ze_expenses":  # the text of the only line stands in the list as well
+            slim = [{**row, "description": _only_text(r)} for row, r in zip(slim, rows, strict=True)]
         if module.key in ("bills", "expenses", "invoices", "purchaseorders"):
             slim = [{**row, "has_attachment": bool(r["documents"])} for row, r in zip(slim, rows, strict=True)]
         return self._page(slim, module.list_key, params)

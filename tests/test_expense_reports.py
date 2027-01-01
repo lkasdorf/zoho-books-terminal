@@ -6,7 +6,7 @@ from textual.widgets import DataTable, Input
 from test_forms import CASES, book, fixed_day, plan  # noqa: F401, the day of the invented books
 from test_ui import Driver, ui, writing  # noqa: F401
 from zohoterm import expense_reports as reports
-from zohoterm.demo.server import Fault
+from zohoterm.demo.server import Fault, Refusal
 from zohoterm.forms import FORMS, build, delete_plan, form_for, load, read_field, status_plan
 from zohoterm.modules import MODULES
 from zohoterm.session import Query, load_page, load_record
@@ -21,7 +21,7 @@ from zohoterm.ui.booking import (
 from zohoterm.ui.dialogs import MenuDialog
 from zohoterm.ui.lists import ListScreen, RecordScreen
 from zohoterm.values import InputError
-from zohoterm.writes import BOOKED, REFUSED, UNCLEAR, GateError
+from zohoterm.writes import BOOKED, REFUSED, UNCLEAR, GateError, differences
 
 REPORTS, EXPENSES = MODULES["ze_reports"], MODULES["ze_expenses"]
 NEW = {"report_name": "Fahrt nach Mwanza", "start_date": "2.6.26", "end_date": "5.6.26"}
@@ -79,6 +79,14 @@ def test_a_report_without_expenses_names_none(writer):
     made = plan(writer, "ze_report", NEW)
     assert "expenses" not in made.request.body and "description" not in made.request.body
     assert dict(made.preview)["Auslagen"] == "keine" and done(writer, made)["expenses"] == []
+
+
+def test_a_name_that_zoho_gives_itself_is_explained(writer):
+    """Zoho Expense can be set to name the reports, and then it passes over the name that was sent."""
+    expect = {"report_name": plan(writer, "ze_report", NEW).expect["report_name"]}
+    assert differences(expect, {"report_name": NEW["report_name"]}) == []
+    (told,) = differences(expect, {"report_name": "Erika Muster June 2026"})
+    assert told.startswith("Name: Zoho hat den Bericht 'Erika Muster June 2026' genannt") and "automatisch" in told
 
 
 @pytest.mark.parametrize(
@@ -187,6 +195,7 @@ def test_expenses_go_into_a_report_and_out_again(writer, zoho):
     ids = [line["expense"].id for line in free(writer, "B-9", "B-10")]
     made = reports.add_plan(report(writer), free(writer, "B-9", "B-10"), writer.company)
     assert (made.request.path, made.request.body) == ("expensereports/R2/addexpenses", {"expense_ids": ",".join(ids)})
+    assert made.request.form
     shown = dict(made.preview)
     assert shown["Bisher im Bericht"].startswith("2,") and shown["Danach im Bericht"].startswith("4,")
     record = done(writer, made)
@@ -496,12 +505,38 @@ async def test_f6_belongs_to_reports_that_still_take_expenses(writing, june):  #
     assert isinstance(ui.screen, RecordScreen) and "Neue Auslage" not in str(ui.screen.active_bindings)
 
 
+async def test_the_list_of_expenses_shows_text_and_the_whole_name_of_the_report(writing, june):  # noqa: F811
+    ui, name = writing, "Demo Nutzer Juni 2026 und Anfang Juli"  # noqa: F811
+    books = june.of("muster")
+    books.table("expense", "expensereports")["R2"]["report_name"] = name
+    for row in books.in_report("R2"):
+        row["report_name"] = name
+    await ui.go("7.1")
+    row = next(cells for cells in ui.rows() if "B-7" in cells)
+    assert "Auslage" in row and name in row
+    wide = {c.label.plain: c.width for c in ui.screen.query_one("#table", DataTable).ordered_columns}
+    assert wide["Bericht"] >= len(name)
+
+
+def test_the_simulated_zoho_refuses_the_expenses_as_json(june):
+    """The real one did so, although its documentation shows them like that."""
+    books = june.of("muster")
+    with pytest.raises(Refusal, match="Invalid value passed for expense_ids"):
+        report = books.record("expense", "expensereports", "R2")
+        books.handle_report(report, "removeexpenses", {"expense_ids": "X1"})
+
+
 async def test_an_expense_leaves_its_report_from_its_own_list(writing, june):  # noqa: F811
     ui = writing  # noqa: F811
+    rows = june.of("muster").in_report("R2")
+    expense_id = next(row["expense_id"] for row in rows if row["reference_number"] == "B-7")
     await ui.go("7.1")
     at(ui, "B-7")
     await ui.keys("f9")
     await choose(ui, "Aus dem Bericht nehmen")
+    await ui.keys("f11")
+    sent = f"POST expense/expensereports/R2/removeexpenses\nAls Formular: expense_ids={expense_id}"
+    assert ui.shown("#technical") == sent
     await confirm(ui)
     at(ui, "B-7")
     await ui.keys("f9")

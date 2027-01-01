@@ -575,22 +575,21 @@ def test_the_due_date_follows_the_terms(writer, terms, due):
     assert "due_date" not in follow_up(FORMS["bill"], "vendor", typed, writer.masters)
 
 
-def test_a_receipt_follows_as_a_step_of_its_own(writer, zoho, tmp_path):
+def test_a_receipt_goes_with_the_booking(writer, zoho, tmp_path):
     file = tmp_path / "beleg.pdf"
     file.write_bytes(b"%PDF-1.4")
     values, lines = CASES["bill"]
     made = plan(writer, "bill", {**values, "receipt": str(file)}, lines)
-    assert "beleg.pdf" in made.notes[-1] and "receipt" not in made.request.body
+    assert "beleg.pdf" in made.preview[-1][1] and "receipt" not in made.request.body
     outcome = book(writer, made)
-    step = made.then(outcome.record)
-    assert step.request.upload.name == "beleg.pdf" and book(writer, step).differences == []
+    assert outcome.receipt.status == BOOKED and outcome.receipt.differences == []
     old = writer.client.get(f"bills/{outcome.record_id}")["bill"]
     values, lines = load(FORMS["bill"], old, writer.masters)
     only = build(FORMS["bill"], {**values, "receipt": str(file)}, lines, writer.masters, writer.company, old)
     assert only.request.upload  # nothing else changed, so the bill itself is left alone
     lines[0]["description"] = "Neu"
     both = build(FORMS["bill"], {**values, "receipt": str(file)}, lines, writer.masters, writer.company, old)
-    assert both.request.method == "PUT" and both.then
+    assert both.request.method == "PUT" and both.receipt and "schon dran" in both.notes[-1]
     with pytest.raises(InputError, match="nicht gefunden"):
         plan(writer, "bill", {**CASES["bill"][0], "receipt": str(tmp_path / "fehlt.pdf")}, CASES["bill"][1])
     file.write_bytes(b"")

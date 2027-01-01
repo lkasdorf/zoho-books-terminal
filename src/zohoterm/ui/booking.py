@@ -17,13 +17,16 @@ from textual.widget import AwaitMount
 from textual.widgets import DataTable, Input, Label, Static
 
 from .. import clipboard
+from ..api import Request
 from ..expense_reports import (
     ADD,
+    CANCEL,
     REIMBURSE,
     REJECT,
     SUBMIT,
     about,
     add_plan,
+    cancel_plan,
     in_period,
     mine,
     own,
@@ -962,6 +965,23 @@ class RejectScreen(FormScreen):
         return reject_plan(self.report, values, self.session.masters, self.session.company)
 
 
+class CancelScreen(FormScreen):
+    """Why a recorded reimbursement is taken back."""
+
+    def __init__(self, report: dict):
+        super().__init__(CANCEL)
+        self.report = report
+
+    def headline(self) -> str:
+        return t("{}: Erstattung zurücknehmen", show(self.report.get("report_name")))
+
+    def body(self) -> list:
+        return [about_report(self.report), *super().body()]
+
+    def make_plan(self, values: dict, lines: list[dict]) -> Plan:
+        return cancel_plan(self.report, values, self.session.company)
+
+
 class ReimburseScreen(FormScreen):
     """When and from which account the person got the money back. The sum is that of the report."""
 
@@ -977,6 +997,15 @@ class ReimburseScreen(FormScreen):
 
     def make_plan(self, values: dict, lines: list[dict]) -> Plan:
         return reimburse_plan(self.report, values, self.session.masters, self.session.company)
+
+
+def fields(values: dict) -> str:
+    return "&".join(f"{key}={value}" for key, value in values.items())
+
+
+def in_address(request: Request) -> str:
+    """What a request carries in its address."""
+    return f"?{fields(request.params)}" if request.params else ""
 
 
 class PreviewScreen(BaseScreen):
@@ -1103,17 +1132,22 @@ class PreviewScreen(BaseScreen):
         lines = [
             f"[bold {color}]{(t('gesendet') if sent else t(outcome.status)).upper()}[/]  {escape(outcome.message)}"
         ]
+        # the receipt was confirmed with it, and only what stands in the way asks for a step of its own
+        then = self.plan.receipt.plan if self.plan.receipt else self.plan.then
         if outcome.record_id:
             lines.append(t("Zoho-ID {}", escape(outcome.record_id)))
         lines.append(t("Kontrolle: {}", escape(outcome.check)))
         lines += [f"[bold red]{t('Abweichung: {}', escape(d))}[/]" for d in outcome.differences]
         if outcome.status not in (BOOKED, REFUSED):
             lines.append(f"[bold yellow]{t(UNSENT if self.plan.sends else UNSURE)}[/]")
-        if self.plan.then and outcome.status == BOOKED:
+        if outcome.receipt:
+            lines += ["", *self.became_of_receipt(outcome.receipt)]
+            then = self.plan.then
+        if then and outcome.status == BOOKED:
             problem = t("Die Buchung ließ sich nicht zurücklesen")
             try:
                 if outcome.record:
-                    outcome.next_plan = self.plan.then(outcome.record)
+                    outcome.next_plan = then(outcome.record)
             except InputError as exc:
                 problem = str(exc)
             if outcome.next_plan is None:
@@ -1141,12 +1175,28 @@ class PreviewScreen(BaseScreen):
         if outcome.status == BOOKED:
             self.session.masters.reload()
 
+    def became_of_receipt(self, outcome: Outcome) -> list[str]:
+        name, done = self.plan.receipt.upload.name, outcome.status == BOOKED
+        color = "green" if done and not outcome.differences else "red" if outcome.status == REFUSED else "yellow"
+        what = t("Beleg {} angehängt", name) if done else t("Beleg {}: {}", name, t(outcome.status))
+        lines = [f"[bold {color}]{escape(what)}[/]  {escape(outcome.message)}"]
+        lines.append(t("Kontrolle: {}", escape(outcome.check)))
+        lines += [f"[bold red]{t('Abweichung: {}', escape(d))}[/]" for d in outcome.differences]
+        if outcome.status == REFUSED:
+            lines.append(f"[bold yellow]{t('Die Buchung steht ohne den Beleg. F10 hängt ihn an.')}[/]")
+        elif not done:
+            lines.append(f"[bold yellow]{t('Bitte in Zoho nachsehen, ob der Beleg dort hängt.')}[/]")
+        if outcome.number:
+            lines.append(f"[dim]{t('Protokoll {}', escape(outcome.number))}[/]")
+        return lines
+
     def can_attach(self) -> bool:
         return bool(
             self.outcome
             and self.outcome.status == BOOKED
             and self.outcome.record
             and self.outcome.next_plan is None  # that is the receipt already
+            and not (self.outcome.receipt and self.outcome.receipt.status not in (BOOKED, REFUSED))
             and self.module.attachment
             and self.plan.target == target_of(self.module)  # and not something below it, such as a refund
             and not self.plan.deletes
@@ -1164,9 +1214,13 @@ class PreviewScreen(BaseScreen):
 
     def action_body(self) -> None:
         view, req = self.query_one("#technical", Static), self.plan.request
-        text = f"{req.method} {req.product}/{req.path}\n" + json.dumps(req.body, indent=1, ensure_ascii=False)
-        if req.upload:
-            text += t("\nDatei {}, Feld {}, {} Bytes", req.upload.name, req.upload.field, len(req.upload.content))
+        text = f"{req.method} {req.product}/{req.path}{in_address(req)}"
+        if req.form:
+            text += "\n" + t("Als Formular: {}", fields(req.body))
+        elif req.body is not None:
+            text += "\n" + json.dumps(req.body, indent=1, ensure_ascii=False)
+        if file := req.upload or (self.plan.receipt and self.plan.receipt.upload):
+            text += t("\nDatei {}, Feld {}, {} Bytes", file.name, file.field, len(file.content))
         view.update(escape(text))
         view.display = not view.display
 
@@ -1261,7 +1315,8 @@ class BatchPreview(PreviewScreen):
         view.update(
             escape(
                 "\n".join(
-                    f"{r.method} {r.product}/{r.path} {json.dumps(r.body, ensure_ascii=False) if r.body else ''}"
+                    f"{r.method} {r.product}/{r.path}{in_address(r)} "
+                    + (json.dumps(r.body, ensure_ascii=False) if r.body else "")
                     for r in requests
                 )
             )

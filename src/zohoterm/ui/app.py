@@ -6,6 +6,7 @@ import asyncio
 import json
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from datetime import date, timedelta
 
 from rich.markup import escape
@@ -482,6 +483,7 @@ class ReportScreen(Sortable, BaseScreen):
         *key("f7", "period", "Zeitraum", "ctrl+f"),
         *SORT,
         *key("f4", "account", "Konto"),
+        *key("f6", "whole", "Alle Konten"),
         *key("ctrl+e", "export", "Export"),
     ]
 
@@ -493,11 +495,28 @@ class ReportScreen(Sortable, BaseScreen):
         self.start = start or begins.get(self.report.shape, self.end.replace(month=1, day=1))
         self.account = account
         self.later = 0  # so many of the latest months are out of view
+        self.whole = False  # the trial balance also with the accounts that have no balance
         self.changed = False  # a record opened from here
 
     @property
     def needs_account(self) -> bool:
         return self.report.shape in ("account", "statement", "party", "payer")
+
+    def check_action(self, action: str, parameters: tuple) -> bool | None:
+        return action != "whole" or self.report.shape == "balance"
+
+    @property
+    def active_bindings(self) -> dict:
+        """F6 says what it does next."""
+        keys = super().active_bindings
+        if self.whole and "f6" in keys:
+            keys["f6"] = keys["f6"]._replace(binding=replace(keys["f6"].binding, description=t("Nur mit Saldo")))
+        return keys
+
+    def action_whole(self) -> None:
+        self.whole = not self.whole
+        self.refresh_bindings()
+        self.action_reload()
 
     @property
     def side(self) -> Side | None:
@@ -517,7 +536,7 @@ class ReportScreen(Sortable, BaseScreen):
             Static(
                 {
                     "tree": t("Enter auf einem Konto öffnet das Kontoblatt"),
-                    "balance": t("Enter auf einem Konto öffnet das Kontoblatt"),
+                    "balance": t("Enter auf einem Konto öffnet das Kontoblatt, F6 zeigt auch Konten ohne Saldo"),
                     "months": t("Enter auf einem Konto öffnet das Kontoblatt. Cent und Kontonummern stehen im Export"),
                     "statement": t("Enter öffnet die Buchung, F7 ändert den Zeitraum, F4 das Konto"),
                     "party": t("Enter öffnet die Buchung, F7 ändert den Zeitraum, F4 wählt einen anderen Kontakt"),
@@ -543,7 +562,7 @@ class ReportScreen(Sortable, BaseScreen):
             self.action_reload()
 
     def action_reload(self) -> None:
-        account, session = self.account, self.session
+        account, session, whole = self.account, self.session, self.whole
         if self.needs_account and not account:
             self.say(t("F4 wählt den Kontakt") if self.side else t("F4 wählt das Konto"), "warn")
             return
@@ -566,6 +585,7 @@ class ReportScreen(Sortable, BaseScreen):
                 self.end,
                 account.id if account else "",
                 account.label if account else "",
+                whole,
             ),
             shown,
         )
