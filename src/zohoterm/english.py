@@ -2396,8 +2396,10 @@ ENGLISH: dict[str, str] = {
     "opens it again.",
     "Danach lässt sich die Reise wieder ändern und neu einreichen.": "After that the trip can be changed and "
     "submitted again.",
-    "Was aus Vorschüssen zu dieser Reise wird, ist nicht dokumentiert. Bitte danach in 7.5 nachsehen.": "What "
-    "becomes of advances for this trip is not documented. Please check in 7.5 afterwards.",
+    "Vorschüsse zu dieser Reise bleiben stehen. Kommt das Geld zurück, erfasst F9 in 7.5 die Rückzahlung.": "Advances "
+    "for this trip stay as they are. If the money comes back, F9 in 7.5 records the return.",
+    "Zoho setzt Beginn und Ende der Reise auf den heutigen Tag.": "Zoho sets the start and the end of the trip to "
+    "today.",
     "Das lässt sich in Zoho nicht zurücknehmen.": "This cannot be undone in Zoho.",
     "Vorschuss dazu erfassen": "New advance for this trip",
     "Vorschüsse, nicht zurückgezahlt": "Advances not returned",

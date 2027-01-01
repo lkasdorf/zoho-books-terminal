@@ -165,10 +165,13 @@ def cancel_plan(trip: dict, values: dict, company: Company) -> Plan:
     """Call a trip off."""
     to_cancel(trip)
     need(CANCEL, values, [])
-    notes = [t("Das lässt sich in Zoho nicht zurücknehmen.")]
+    notes = [
+        t("Das lässt sich in Zoho nicht zurücknehmen."),
+        t("Zoho setzt Beginn und Ende der Reise auf den heutigen Tag."),
+    ]
     if trip.get(ADVANCES) != 0:  # not named at all: there may be some
         notes.append(
-            t("Was aus Vorschüssen zu dieser Reise wird, ist nicht dokumentiert. Bitte danach in 7.5 nachsehen.")
+            t("Vorschüsse zu dieser Reise bleiben stehen. Kommt das Geld zurück, erfasst F9 in 7.5 die Rückzahlung.")
         )
     return step(
         trip,

@@ -2786,6 +2786,8 @@ class Books:
         reason = (body if trip and form else params).get("comments", "")
         if action == "cancel" and not reason:
             raise Refusal(400, 3034, "Enter the reason for cancelling the trip.")
+        if action == "cancel":  # the real one does that too, and leaves the advances alone
+            record.update(start_date=self.today.isoformat(), end_date=self.today.isoformat())
         self.mails.append({f"{what}_id": record[self.ids[("expense", path)]], "action": action, "comments": reason})
         record["last_modified_time"] = self._stamp()
         return f"The {what} has been updated."
