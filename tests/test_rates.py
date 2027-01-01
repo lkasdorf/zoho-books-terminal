@@ -194,7 +194,55 @@ def test_the_form_gets_the_values_of_a_rate(writer):
     assert rate_values(currency(writer)["rates"][0]) == {"effective_date": date(2026, 5, 16), "rate": Decimal("2500.0")}
 
 
+@pytest.fixture
+def fetched(writer, zoho):
+    """A company that lets Zoho fetch the rates: its list of currencies says 0."""
+    zoho.of("muster").fetched = {"C-USD": 2590.5, "C-EUR": 2800.25}
+    writer.masters.reload("currencies")
+    return zoho
+
+
+def asked(zoho):
+    return sum("exchangerates" in s.path for s in zoho.seen)
+
+
+def test_the_list_names_the_rates_that_zoho_fetches(writer, fetched):
+    rows = {r["currency_code"]: r["exchange_rate"] for r in load_page(writer, CURRENCIES, Query()).rows}
+    assert (rows["USD"], rows["EUR"], rows["TZS"]) == (2590.5, 2800.25, None)
+
+
+def test_a_form_takes_the_rate_that_zoho_fetches(writer, fetched):
+    found = {c.label: c.data["exchange_rate"] for c in writer.masters.choices("currencies")}
+    assert found["USD"] == 2590.5 and asked(fetched) == 2
+    writer.masters.reload()
+    assert writer.masters.find("currencies", "EUR").data["exchange_rate"] == 2800.25 and asked(fetched) == 2
+    writer.masters.reload("currencies")
+    assert writer.masters.choices("currencies") and asked(fetched) == 4
+
+
+def test_without_an_answer_the_form_asks_for_the_rate(writer, fetched):
+    fetched.faults.append(Fault("http_500", "GET", "exchangerates", times=20))
+    writer.client.pause = 0
+    assert [c.data.get("exchange_rate") for c in writer.masters.choices("currencies")] == [None, None, None]
+
+
+def test_a_rate_that_zoho_fetches_has_no_day(writer, fetched):
+    found = currency(writer)
+    assert rates.about(found, "TZS") == "USD US Dollar, 1 USD = 2.590,50 TZS, von Zoho geholt"
+    assert rates.own_rates(found) == [] and found["exchange_rate"] == 2590.5
+
+
 # --- on the screen ---
+
+
+async def test_a_rate_that_zoho_fetches_cannot_be_changed(writing, zoho):  # noqa: F811
+    ui = writing  # noqa: F811
+    zoho.of("muster").fetched = {"C-USD": 2590.5, "C-EUR": 2800.25}
+    await ui.go("4.5")
+    at(ui, "2.590,50")
+    await ui.keys("f9")
+    await choose(ui, "Kurs ändern")
+    assert isinstance(ui.screen, ListScreen) and "Zoho holt den Kurs selbst" in ui.message()
 
 
 async def test_rates_from_the_list_and_the_currency(writing, zoho):  # noqa: F811

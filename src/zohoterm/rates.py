@@ -13,6 +13,7 @@ from .api import Request, ZohoClient
 from .config import Company
 from .forms import FormField, FormSpec, _num, need, what_changed
 from .i18n import t
+from .masters import day_of, in_force, rate_path, rates_of
 from .modules import MODULES
 from .values import InputError, show, show_amount, show_date, to_decimal
 from .writes import Plan, Trace, Traced
@@ -29,25 +30,6 @@ ONE_RATE = FormSpec(
 )
 FAR = Decimal("0.1")  # a rate that differs more from the one before it is worth a word
 DIGITS = Context(prec=10)  # so that 1/2590 can be typed
-
-
-def path_of(currency: dict) -> str:
-    return f"{CURRENCIES.path}/{currency['currency_id']}/exchangerates"
-
-
-def rates_of(client: ZohoClient, currency: dict) -> list[dict]:
-    """The newest first."""
-    rows = list(client.pages(path_of(currency), "exchange_rates"))
-    return sorted(rows, key=day_of, reverse=True)
-
-
-def day_of(row: dict) -> str:
-    return str(row.get("effective_date") or "")[:10]
-
-
-def in_force(rows: list[dict], day: date) -> dict | None:
-    """The rate that counts on this day."""
-    return next((row for row in rows if day_of(row) <= day.isoformat()), None)
 
 
 def with_rates(client: ZohoClient, currency: dict) -> dict:
@@ -74,7 +56,8 @@ def worth(currency: dict, rate, base: str) -> str:
 
 
 def rate_line(currency: dict, row: dict, base: str) -> str:
-    return t("{} ab {}", worth(currency, row.get("rate"), base), show_date(day_of(row)))
+    told = worth(currency, row.get("rate"), base)
+    return t("{} ab {}", told, show_date(day_of(row))) if day_of(row) else t("{}, von Zoho geholt", told)
 
 
 def about(currency: dict, base: str) -> str:
@@ -93,6 +76,11 @@ def name_of(currency: dict) -> str:
 def can_have_rates(currency: dict) -> None:
     if currency.get("is_base_currency"):
         raise InputError(t("{} ist die Basiswährung und hat keinen Kurs", currency.get("currency_code")))
+
+
+def own_rates(currency: dict) -> list[dict]:
+    """The rates that somebody has entered. One that Zoho has fetched has no day, and nobody can change it."""
+    return [row for row in currency.get("rates") or [] if day_of(row) and _number_of(row)]
 
 
 def _same(row: dict, rate: Decimal) -> bool:
@@ -166,7 +154,7 @@ def rate_plan(currency: dict, values: dict, base: str, company: Company, old: di
             return Traced(False, t("{}: {} erwartet, {} gefunden", t("Kurs"), exact(rate), exact(row.get("rate"))))
         return Traced(True, t("zurückgelesen, stimmt überein"))
 
-    path = path_of(currency)
+    path = rate_path(currency)
     changed = what_changed(ONE_RATE, rate_values(old), values) if old else []
     return Plan(
         company.key,
@@ -208,7 +196,7 @@ def rate_undo_plan(currency: dict, old: dict, base: str, company: Company) -> Pl
     return Plan(
         company.key,
         t("{} löschen", ONE_RATE.title),
-        Request("DELETE", f"{path_of(currency)}/{_number_of(old)}"),
+        Request("DELETE", f"{rate_path(currency)}/{_number_of(old)}"),
         (
             (t("Währung"), name_of(currency)),
             (t("Gültig ab"), show_date(day_of(old))),

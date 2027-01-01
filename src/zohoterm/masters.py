@@ -5,7 +5,10 @@ from __future__ import annotations
 import re
 import threading
 import unicodedata
+from collections.abc import Iterable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
+from datetime import date
 
 from .api import ApiError, ZohoClient
 from .i18n import t
@@ -123,20 +126,71 @@ def trip_label(trip: dict) -> str:
     return t("{} ({} bis {})", words, *days) if all(days) else words
 
 
+# --- exchange rates ---
+
+
+def rate_path(currency: dict) -> str:
+    return f"settings/currencies/{currency['currency_id']}/exchangerates"
+
+
+def rates_of(client: ZohoClient, currency: dict) -> list[dict]:
+    """The newest first. If Zoho fetches the rates by itself, there is only the one of today, without a day."""
+    rows = list(client.pages(rate_path(currency), "exchange_rates"))
+    return sorted(rows, key=lambda row: day_of(row) or "9999", reverse=True)
+
+
+def day_of(row: dict) -> str:
+    return str(row.get("effective_date") or "")[:10]
+
+
+def in_force(rows: list[dict], day: date) -> dict | None:
+    """The rate that counts on this day."""
+    return next((row for row in rows if day_of(row) <= day.isoformat()), None)
+
+
+def _rate_of_today(client: ZohoClient, currency: dict) -> dict:
+    if currency.get("is_base_currency"):
+        return {}
+    try:
+        return in_force(rates_of(client, currency), date.today()) or {}
+    except ApiError:
+        return {}  # the currency is still worth showing, and the forms ask for a rate
+
+
+def with_todays_rates(client: ZohoClient, rows: Iterable[dict], known: dict[str, dict] | None = None) -> list[dict]:
+    """The list of currencies says 0 if Zoho fetches the rates by itself. Then only the rates of each one tell."""
+    rows, known = list(rows), {} if known is None else known
+    silent = [r for r in rows if not to_decimal(r.get("exchange_rate"))]
+    if unasked := [r for r in silent if str(r["currency_id"]) not in known]:
+        with ThreadPoolExecutor(4) as pool:
+            found = list(pool.map(lambda row: _rate_of_today(client, row), unasked))
+        known |= {str(row["currency_id"]): rate for row, rate in zip(unasked, found, strict=True) if rate}
+
+    def told(row: dict) -> dict:
+        rate = known.get(str(row["currency_id"])) or {}
+        return {**row, "exchange_rate": rate.get("rate"), "effective_date": rate.get("effective_date")}
+
+    return [row if to_decimal(row.get("exchange_rate")) else told(row) for row in rows]
+
+
 class Masters:
     """Loads each list once per session; reload() forgets them."""
 
     def __init__(self, client: ZohoClient):
         self.client = client
         self._cache: dict[str, list[Choice]] = {}
+        self._rates: dict[str, dict] = {}  # by currency, each took a request of its own
         self._lock = threading.RLock()
 
     def reload(self, kind: str = "") -> None:
+        """After a booking all lists are forgotten, but not the exchange rates: no document changes them."""
         with self._lock:
             if kind:
                 self._cache.pop(kind, None)
             else:
                 self._cache.clear()
+            if kind == "currencies":
+                self._rates.clear()
 
     def choices(self, kind: str, values: dict | None = None) -> list[Choice]:
         """The choices for a lookup. Lists that depend on the form (open bills) are never kept."""
@@ -289,7 +343,7 @@ class Masters:
     def _load_currencies(self) -> list[Choice]:
         return [
             Choice(str(r["currency_id"]), str(r.get("currency_code") or ""), r)
-            for r in self._rows("settings/currencies", "currencies")
+            for r in with_todays_rates(self.client, self._rows("settings/currencies", "currencies"), self._rates)
         ]
 
     def _load_items(self) -> list[Choice]:
@@ -461,6 +515,7 @@ class Prepared(Masters):
 
     def __init__(self, masters: Masters, ready: dict[str, list[Choice]]):
         self.client, self._cache, self._lock, self._ready = masters.client, masters._cache, masters._lock, ready
+        self._rates = masters._rates
 
     def choices(self, kind: str, values: dict | None = None) -> list[Choice]:
         return self._ready[kind] if kind in self._ready else super().choices(kind, values)

@@ -33,6 +33,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Fixed
 
+- If Zoho fetches the exchange rates of a company by itself, its list of currencies names them as 0. The list (4.5) and all forms now show and take the rate of today. Such a rate cannot be edited or deleted, and F9 says so.
 - Tax rates with decimals were shown rounded in the choices, 7.5 % as 8 %. They now appear as they are in Zoho. The program always calculated with the exact rate.
 - A document with a tax rate that is inactive in Zoho keeps its percentage when you open it here. Before, the preview calculated its total without tax.
 - The view of an asset showed only what the list already says. It now has everything Zoho keeps about it.

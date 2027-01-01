@@ -2509,6 +2509,10 @@ ENGLISH: dict[str, str] = {
     "{}: Kurs ändern": "{}: edit exchange rate",
     "{}, noch ohne Kurs": "{}, no exchange rate yet",
     "{} ab {}": "{} from {}",
+    "{}, von Zoho geholt": "{}, fetched by Zoho",
+    "{}: Zoho holt den Kurs selbst. Ändern und löschen lassen sich nur eigene Kurse": (
+        "{}: Zoho fetches the exchange rate itself. Only rates of your own can be edited and deleted"
+    ),
     "Kurs davor": "Rate before it",
     "Danach gilt wieder": "Valid again after that",
     "was eine Einheit in der Basiswährung kostet": "what one unit costs in the base currency",

@@ -454,6 +454,7 @@ class Books:
                 asset["booked"] = False  # by the journals
                 self._write_down(asset)
         self.rates: dict[str, list[dict]] = {}  # by currency
+        self.fetched: dict[str, float] = {}  # the rates of today, if this company lets Zoho fetch them
         for currency in self.table("books", "settings/currencies").values():
             for row in data.exchange_rates(today, currency):
                 self.exchange_rate(currency, row)
@@ -3599,6 +3600,9 @@ class _Handler(BaseHTTPRequestHandler):
     def _rates(self, books: Books, currency: dict, rate_id: str, params: dict, body: dict, ok: dict) -> tuple:
         """The exchange rates below a currency."""
         rows = books.rates.get(currency["currency_id"]) or []
+        if not rate_id and self.command == "GET" and currency["currency_id"] in books.fetched:
+            today = [{"exchange_rate_id": "", "effective_date": "", "rate": books.fetched[currency["currency_id"]]}]
+            return 200, {**ok, **self._page(today, "exchange_rates", params)}, ""
         if not rate_id and self.command == "GET":
             rows = [r for r in rows if r["effective_date"] >= params.get("from_date", "")]
             rows = sorted(rows, key=lambda r: r["effective_date"], reverse=params.get("sort_order") == "D")
@@ -3873,6 +3877,8 @@ class _Handler(BaseHTTPRequestHandler):
         if module.path == TAXES:
             left_out = {*DETAIL_ONLY, "created_time", "last_modified_time"}
         slim = [{k: v for k, v in r.items() if k not in left_out} for r in rows]
+        if module.path == "settings/currencies" and books.fetched:
+            slim = [{**row, "exchange_rate": 0.0, "effective_date": ""} for row in slim]
         if module.path == "recurringexpenses":
             slim = [_spelled(row) for row in slim]
         if module.path == "fixedassets":
