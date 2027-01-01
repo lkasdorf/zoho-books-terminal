@@ -14,10 +14,17 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - Settings (8.8): the word that confirms bookings can be chosen for each company, for example `GO`. Without a choice it is the short word of the company, as before. `DELETE`, `DUPLICATE` and `SEND` are still added, and `zoho-terminal release` still asks for the short word. If you choose a word of your own, the preview names the company in front of it.
 - The header of the main menu shows the version of the program and the Zoho user the login belongs to, as far as the window has room.
 - A website in English and German: <https://lkasdorf.github.io/zoho-books-terminal/>. It is built from `site/` with every change to `main`.
+- Tax rates (4.4): enter, change, copy and delete them. A change also asks whether drafts and recurring documents take over the new rate. If Zoho makes the old rate inactive and creates a new one in its place, the result says so. Tax groups are still edited in Zoho itself.
 
 ### Changed
 
 - The guided setup asks for the short word of a company and for the word that confirms bookings separately. Enter takes the short word for both.
+- A new document no longer takes over a tax rate that is inactive in Zoho, for example from a copy. The form says so and F4 shows the active ones.
+
+### Fixed
+
+- Tax rates with decimals were shown rounded in the choices, 7.5 % as 8 %. They now appear as they are in Zoho. The program always calculated with the exact rate.
+- A document with a tax rate that is inactive in Zoho keeps its percentage when you open it here. Before, the preview calculated its total without tax.
 
 ## [0.12.0] - 2027-01-01
 

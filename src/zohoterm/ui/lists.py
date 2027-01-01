@@ -797,7 +797,8 @@ class RecordActions:
         if module.key == "invoices" and (unpaid(row) or not row):
             out.append(("9", t("Zahlungserinnerung senden")))
         # among the bookings of the bank only what has a form here belongs to this list
-        if module.deletable and (module.key not in ("banktransactions", "ze_reports") or self.has_form(module, row)):
+        partly = module.key in ("banktransactions", "ze_reports", "taxes")
+        if module.deletable and (not partly or self.has_form(module, row)):
             out.append(("4", t("Löschen")))
         return out
 

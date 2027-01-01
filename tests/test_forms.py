@@ -202,6 +202,7 @@ CASES = {
             {"task_name": "Reise", "rate": "0", "billable": "nein"},
         ),
     ),
+    "tax": ({"tax_name": "VAT reduced", "tax_percentage": "7,5", "tax_type": "einfach"}, ()),
 }
 
 
@@ -230,7 +231,8 @@ def test_every_form_books_and_reads_back(writer, zoho, key):
     assert outcome.status == BOOKED, outcome.message
     assert outcome.differences == [] and outcome.record, outcome.check
     assert len(zoho.writes()) == 1 and made.preview
-    assert set(CASES) == set(FORMS) - {"project_head"}  # that one only changes what is there, see test_projects.py
+    # those two only change what is there, see test_projects.py and test_taxes.py
+    assert set(CASES) == set(FORMS) - {"project_head", "tax_change"}
 
 
 # --- traps of the real Zoho ---
