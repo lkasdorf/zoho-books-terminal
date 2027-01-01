@@ -269,15 +269,10 @@ def submit_plan(report: dict, values: dict, client: ZohoClient, company: Company
 # --- the other side: approve, reject ---
 
 
-def _to_decide(report: dict, *others: str) -> tuple[str, ...]:
-    """Refuse what nobody has to decide. The website of Zoho also turns a decision round, its interface may not."""
-    status = report.get("status")
-    if status == "submitted":
-        return ()
-    words = (show(status, "status"), show("submitted", "status"))
-    if status not in others:
-        raise InputError(t("Der Bericht ist {}. Das geht nur, solange er eingereicht ist", words[0]))
-    return (t("Der Bericht ist {}. Dokumentiert ist dieser Schritt nur für: {}. Zoho kann ablehnen.", *words),)
+def _to_decide(report: dict, other: str) -> None:
+    """Refuse what nobody has to decide. A decision can be turned round, Zoho only does not document it."""
+    if (status := report.get("status")) not in ("submitted", other):
+        raise InputError(t("Der Bericht ist {}. Das geht nur, solange er eingereicht ist", show(status, "status")))
 
 
 def _who_decides(report: dict, masters: Masters) -> list[str]:
@@ -314,9 +309,10 @@ def _contents(report: dict) -> tuple[tuple[str, str], ...]:
 
 def approve_plan(report: dict, masters: Masters, company: Company) -> Plan:
     """Say yes to a report. If somebody else has to approve it too, it goes on to that person."""
-    doubt, rows = _to_decide(report, "rejected"), rows_of(report)
+    _to_decide(report, "rejected")
+    rows = rows_of(report)
     days = [str(report.get(key) or "")[:10] for key in ("start_date", "end_date")]
-    notes = [*doubt, *_who_decides(report, masters)]
+    notes = _who_decides(report, masters)
     if report.get("policy_violated") is True:
         notes.append(t("Laut Zoho verstößt der Bericht gegen die Richtlinie der Firma."))
     notes += [*_without_receipt(rows), *outside(rows, *days)]
@@ -342,7 +338,7 @@ def approve_plan(report: dict, masters: Masters, company: Company) -> Plan:
 
 def reject_plan(report: dict, values: dict, masters: Masters, company: Company) -> Plan:
     """Send a report back, with the reason. An approval can be withdrawn that way too."""
-    doubt = _to_decide(report, "approved")
+    _to_decide(report, "approved")
     need(REJECT, values, [])
     return _plan(
         report,
@@ -350,11 +346,11 @@ def reject_plan(report: dict, values: dict, masters: Masters, company: Company) 
         "reject",
         {"comments": values["comments"]},
         company,
+        form=True,  # as JSON, Zoho rejects the report but drops the reason without a word
         preview=(*_contents(report), *preview_of(REJECT, values, [])),
         table=_table(rows_of(report)),
         expect={"status": status_in("rejected")},
         notes=(
-            *doubt,
             *_who_decides(report, masters),
             t("Der Bericht geht zurück an die Person, die ihn eingereicht hat. Zoho benachrichtigt sie."),
         ),
@@ -504,6 +500,7 @@ def cancel_plan(report: dict, values: dict, company: Company) -> Plan:
         "reimburse/cancel",
         {"comments": values["comments"]},
         company,
+        form=True,  # as JSON, Zoho asks for the reason again
         preview=(
             *_contents(report),
             *((t("Erstattet"), paid_text(row)) for row in noted),

@@ -2046,8 +2046,8 @@ class Books:
                 raise Refusal(400, 3016, "Only a submitted report can be recalled.")
             report["status"], said = "recalled", "The report has been recalled."
         elif action in ("approve", "reject"):
-            if status != "submitted":
-                raise Refusal(400, 3017, f"This report is {status}. Only a submitted one can be approved or rejected.")
+            if status not in ("submitted", "rejected" if action == "approve" else "approved"):
+                raise Refusal(400, 3017, f"This report is {status}. It cannot be approved or rejected.")
             users = self.table("expense", "users")
             if not users.get(report["approver_id"], {}).get("is_current_user"):
                 raise Refusal(400, 3018, "You are not the approver of this report.")
@@ -2056,12 +2056,13 @@ class Books:
                 report.update(approver_id=following, approver_name=users[following]["name"], next_approver_name="")
             else:
                 report["status"] = "approved" if action == "approve" else "rejected"
-            self.mails.append({"report_id": report["report_id"], "to": report["submitter_email"], **body})
+            heard = body if form else {}  # the real Zoho drops a reason that comes as JSON
+            self.mails.append({"report_id": report["report_id"], "to": report["submitter_email"], **heard})
             said = f"The report has been {'approved' if action == 'approve' else 'rejected'}."
         elif action == "reimburse/cancel":
             if status != "reimbursed":
                 raise Refusal(400, 3021, "This report is not reimbursed.")
-            if not body.get("comments"):  # as the real Zoho, its documentation does not mention it
+            if not form or not body.get("comments"):  # as the real Zoho, which does not see it in JSON
                 raise Refusal(400, 113037, "Enter the reason for canceling the reimbursement.")
             for row in report.pop("reimbursements", []):
                 self._let_go(row["employee_reimbursement_id"])

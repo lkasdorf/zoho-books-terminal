@@ -25,6 +25,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - The preview for voiding an invoice with hours, or a bill with a purchase order, now says what Zoho does: the hours stay invoiced and the order stays billed. Before, it only said that this is not documented.
 - The preview for deleting a bill with a purchase order says that Zoho lists the order as open again as soon as no bill for it is left.
 - Reports of Zoho Expense (7.2): if Zoho gives a report a name of its own, the result now says that and why. Before, it only said that the name differs.
+- Reports of Zoho Expense (7.2): the previews for rejecting an approved report and for approving a rejected one no longer say that Zoho may refuse. Zoho accepts both.
 - Payment reminder (code `9`) on a draft invoice now says what to do first: send it or mark it as sent.
 
 ### Fixed
@@ -35,7 +36,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - A new project (5.1) had nobody working on it in Zoho, so Zoho refused hours on it ("This staff is not associated with this project"). The chosen person is now put on the project.
 - Projects (5.1): changing a project that nobody works on stopped with "Project does not exist".
 - Trial balance (6.3): the last line said "Total Total".
-- Reports of Zoho Expense (7.2): "Undo the reimbursement" now asks for the reason. Zoho insists on one and refused without it.
+- Reports of Zoho Expense (7.2): "Undo the reimbursement" now asks for the reason. Zoho insists on one and refused without it. The program sends it the way Zoho's own web page does.
+- Reports of Zoho Expense (7.2): the reason for rejecting a report did not reach Zoho. Zoho rejected the report and showed an empty reason.
 - Reports of Zoho Expense (7.2): Zoho refused to take expenses out of a report ("Invalid value passed for expense_ids"). The program now sends the numbers the way Zoho's own web page does, also when it puts expenses into a report.
 
 ## [0.11.0] - 2026-12-31
