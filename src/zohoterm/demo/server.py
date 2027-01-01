@@ -2696,7 +2696,7 @@ class _Handler(BaseHTTPRequestHandler):
             "declined",
             "active",
             "inactive",
-            *(("draft",) if module.path == "creditnotes" else ()),
+            *(("draft",) if module.path in ("creditnotes", "invoices") else ()),
             *(("stop", "resume") if module.path in RECURRING else ()),
             *(("billed", "cancelled") if module.path == "purchaseorders" else ()),
         ):

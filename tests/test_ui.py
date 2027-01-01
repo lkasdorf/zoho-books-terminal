@@ -2480,6 +2480,29 @@ async def test_remind_from_the_due_list(writing, zoho):
     assert isinstance(ui.screen, ListScreen) and next(r for r in ui.rows() if number in r)[-1] == today
 
 
+async def test_the_bar_stays_on_its_record(ui, zoho):
+    """A new one above must not put another record under the next key."""
+    await ui.go("1.1")
+    await ui.keys("down", "down")
+    table, invoices = ui.screen.query_one("#table", DataTable), zoho.of("muster").table("books", "invoices")
+    numbers = [row[2] for row in ui.rows()]
+    newest = next(r for r in invoices.values() if r["invoice_number"] == numbers[0])
+    invoices["NEU"] = {**newest, "invoice_id": "NEU", "invoice_number": "RE-NEU", "date": "2099-01-01"}
+    await ui.keys("f5")
+    assert ui.rows()[0][2] == "RE-NEU" and ui.rows()[table.cursor_row][2] == numbers[2]
+
+
+async def test_the_bar_goes_to_the_record_that_was_booked(writing):
+    ui = writing
+    await ui.go("1.6")
+    await ui.keys("f6")
+    ui.screen.query_one("#f-contact_name", Input).value = "Zebra Handel"
+    await ui.keys("f2")
+    await ui.type("muster", "enter", "f12")
+    table = ui.screen.query_one("#table", DataTable)
+    assert table.cursor_row > 0 and "Zebra Handel" in ui.rows()[table.cursor_row]
+
+
 async def test_nothing_to_remind_of(ui, zoho):
     await ui.go("3.4")
     row = next(i for i, r in enumerate(ui.rows()) if r[3] == "Zu zahlen")

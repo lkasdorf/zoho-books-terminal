@@ -207,6 +207,7 @@ ENGLISH: dict[str, str] = {
     "Diese Rechnung ist noch ein Entwurf: erst senden (Code 7) oder mit F9 als versendet markieren": (
         "This invoice is still a draft: send it first (code 7), or mark it as sent with F9"
     ),
+    "Datiert erst auf den {}: Ist wirklich dieser Beleg gemeint?": "Dated only {}: is this really the one you mean?",
     "Diese Rechnung ist noch nicht überfällig.": "This invoice is not overdue yet.",
     "Die letzte Erinnerung ging erst am {} hinaus.": "The last reminder was sent only on {}.",
     "Zoho zählt keine neue Erinnerung": "Zoho counts no new reminder",

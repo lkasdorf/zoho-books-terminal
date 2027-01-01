@@ -360,6 +360,13 @@ def unpaid(record: dict) -> bool:
     return (to_decimal(record.get("balance")) or 0) > 0 and record.get("status") not in ("draft", "void", "paid")
 
 
+def dated_ahead(record: dict) -> str:
+    """Drafts may be entered months ahead, and the newest stands on top of the list: easily taken for another."""
+    if (days_until(record.get("date")) or 0) <= 0:
+        return ""
+    return t("Datiert erst auf den {}: Ist wirklich dieser Beleg gemeint?", show_date(record["date"]))
+
+
 def is_linked(row: dict) -> bool:
     """A booking with a line of the bank behind it."""
     return str(row.get("status") or "").lower() in ("matched", "categorized")

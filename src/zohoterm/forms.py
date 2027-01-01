@@ -28,6 +28,7 @@ from .values import (
     PRODUCT,
     InputError,
     clean_path,
+    dated_ahead,
     file_problem,
     is_linked,
     is_void,
@@ -3864,11 +3865,13 @@ def status_plan(module: Module, action: StatusAction, record: dict, company: Com
     if module.key == "purchaseorders" and wanted != "cancelled":
         reached = status_in(*OPENED) if wanted == "open" else status_in(wanted, "closed")
     notes = [action.note] if action.note else []
+    if wanted == "sent" and (ahead := dated_ahead(record)):
+        notes.append(ahead)
     if wanted == "void" and _is_set_off(module, record):
         notes.append(t(SET_OFF_NOTE))
     if wanted == "void" and refunded(module, record):
         notes.append(t(REFUNDED_NOTE))
-    if wanted == "void" and _bills_hours(module, record):
+    if wanted in ("void", "draft") and _bills_hours(module, record):
         notes.append(t(HOURS_NOTE))
     if wanted == "void" and module.key == "bills" and record.get("purchaseorder_ids"):
         notes.append(t(ORDER_NOTE))

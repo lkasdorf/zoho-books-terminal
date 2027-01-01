@@ -14,7 +14,18 @@ from .config import Company
 from .forms import FormField, FormSpec, is_billed, need, target_of, write_field
 from .i18n import t
 from .modules import Module
-from .values import InputError, days_until, find_mails, is_void, show, show_amount, show_date, show_days, unpaid
+from .values import (
+    InputError,
+    dated_ahead,
+    days_until,
+    find_mails,
+    is_void,
+    show,
+    show_amount,
+    show_date,
+    show_days,
+    unpaid,
+)
 from .writes import Plan, Search
 
 MAIL = FormSpec(
@@ -221,6 +232,8 @@ def mail_plan(module: Module, record: dict, draft: dict, values: dict, company: 
         notes.append(t("Die Bestellung ist noch ein Entwurf. Mit dem Versand ist sie offen."))
     elif waiting:
         notes.append(t("Die Rechnung ist noch ein Entwurf. Mit dem Versand wird sie gültig und zählt in den Büchern."))
+    if ahead := dated_ahead(record):
+        notes.append(ahead)
     if quote and (days_until(record.get("expiry_date")) or 0) < 0:
         notes.append(t("Das Angebot galt nur bis {}.", show_date(record["expiry_date"])))
     if quote and record.get("status") in ("accepted", "declined", "invoiced"):
