@@ -999,9 +999,13 @@ class ReimburseScreen(FormScreen):
         return reimburse_plan(self.report, values, self.session.masters, self.session.company)
 
 
+def fields(values: dict) -> str:
+    return "&".join(f"{key}={value}" for key, value in values.items())
+
+
 def in_address(request: Request) -> str:
     """What a request carries in its address."""
-    return "?" + "&".join(f"{key}={value}" for key, value in request.params.items()) if request.params else ""
+    return f"?{fields(request.params)}" if request.params else ""
 
 
 class PreviewScreen(BaseScreen):
@@ -1211,7 +1215,9 @@ class PreviewScreen(BaseScreen):
     def action_body(self) -> None:
         view, req = self.query_one("#technical", Static), self.plan.request
         text = f"{req.method} {req.product}/{req.path}{in_address(req)}"
-        if req.body is not None:
+        if req.form:
+            text += "\n" + t("Als Formular: {}", fields(req.body))
+        elif req.body is not None:
             text += "\n" + json.dumps(req.body, indent=1, ensure_ascii=False)
         if file := req.upload or (self.plan.receipt and self.plan.receipt.upload):
             text += t("\nDatei {}, Feld {}, {} Bytes", file.name, file.field, len(file.content))

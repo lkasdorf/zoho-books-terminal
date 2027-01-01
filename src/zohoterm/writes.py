@@ -228,6 +228,8 @@ class Plan:
     def digest(self) -> str:
         req = self.request
         content = [self.company, req.method, req.product, req.path, req.params, req.body]
+        if req.form:
+            content.append("form")
         if req.upload:
             content += [req.upload.name, hashlib.sha256(req.upload.content).hexdigest()]
         text = json.dumps(content, sort_keys=True, ensure_ascii=False, default=str)
@@ -518,6 +520,7 @@ class Gate:
                     "pfad": req.path,
                     "parameter": req.params,
                     "inhalt": req.body,
+                    **({"formular": True} if req.form else {}),
                     "datei": upload,
                 },
                 vorher=plan.before,

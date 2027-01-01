@@ -54,6 +54,7 @@ class Request:
     params: dict = field(default_factory=dict)
     body: dict | None = None
     upload: Upload | None = None
+    form: bool = False  # the body goes as the fields of a form, not as JSON
 
 
 _ISSUER = object()
@@ -250,7 +251,7 @@ class ZohoClient:
         self.written += 1
         kwargs: dict = {}
         if req.body is not None:
-            kwargs["json"] = req.body
+            kwargs["data" if req.form else "json"] = req.body
         if req.upload:
             kwargs["files"] = {req.upload.field: (req.upload.name, req.upload.content, req.upload.mime)}
         url, query = self._url(req.product, req.path), self._query(req.product, req.params)

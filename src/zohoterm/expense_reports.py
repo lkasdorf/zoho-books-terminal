@@ -133,22 +133,17 @@ def _table(rows: list[dict]) -> tuple[tuple[str, ...], ...]:
     )
 
 
-def _plan(report: dict, action: str, path: str, body: dict | None, company: Company, **more) -> Plan:
-    number, params = str(report["report_id"]), more.pop("params", {})
+def _plan(report: dict, action: str, path: str, body: dict, company: Company, form: bool = False, **more) -> Plan:
+    number = str(report["report_id"])
     return Plan(
         company.key,
         action,
-        Request("POST", f"{REPORTS.path}/{number}/{path}", REPORTS.product, params, body),
+        Request("POST", f"{REPORTS.path}/{number}/{path}", REPORTS.product, body=body, form=form),
         target=target_of(REPORTS),
         record_id=number,
         before=report,
         **more,
     )
-
-
-def in_address(numbers: list[str]) -> dict:
-    """Zoho reads them from the address. Its documentation shows them in the content, where it refuses them."""
-    return {"expense_ids": ",".join(numbers)}
 
 
 def add_plan(report: dict, lines: list[dict], company: Company) -> Plan:
@@ -167,9 +162,9 @@ def add_plan(report: dict, lines: list[dict], company: Company) -> Plan:
         report,
         t("Auslagen in den Bericht legen"),
         "addexpenses",
-        None,
+        {"expense_ids": ",".join(numbers)},
         company,
-        params=in_address(numbers),
+        form=True,  # as JSON, the way its documentation shows it, Zoho refuses them
         preview=(
             *about(report),
             (t("Bisher im Bericht"), worth(had)),
@@ -190,9 +185,9 @@ def remove_plan(report: dict, expense: dict, company: Company) -> Plan:
         report,
         t("Auslage aus dem Bericht nehmen"),
         "removeexpenses",
-        None,
+        {"expense_ids": number},
         company,
-        params=in_address([number]),
+        form=True,
         preview=(*about(report), (t("Danach im Bericht"), worth(rest))),
         table=_table([expense]),
         expect={"expenses": hold([str(row["expense_id"]) for row in rest], (number,))},
