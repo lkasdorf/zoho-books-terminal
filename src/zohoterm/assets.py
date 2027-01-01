@@ -36,7 +36,7 @@ SALE = FormSpec(
     "fixedassets",
     (
         FormField("line", "Position", "choice", True, hint="auf der Rechnung des Verkaufs, F4 Auswahl"),
-        FormField("account", "Gewinn oder Verlust auf", "lookup", True, "result_accounts"),
+        FormField("account", "Gewinn/Verlust auf", "lookup", True, "result_accounts"),
         REASON,
     ),
 )

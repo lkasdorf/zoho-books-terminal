@@ -1983,7 +1983,7 @@ ENGLISH: dict[str, str] = {
     "Anschaffungskosten": "Purchase cost",
     "Ausgebucht am": "Written off on",
     "Position": "Line",
-    "Gewinn oder Verlust auf": "Gain or loss to",
+    "Gewinn/Verlust auf": "Gain or loss to",
     "Erlös": "Proceeds",
     "Gewinn, etwa": "Gain, about",
     "Verlust, etwa": "Loss, about",
