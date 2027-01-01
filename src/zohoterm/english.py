@@ -50,6 +50,7 @@ ENGLISH: dict[str, str] = {
     "Tags": "Tags",
     "Bedingungen": "Terms",
     "PDF-Vorlage": "PDF template",
+    "leer, Zoho setzt seine Vorgabe ein, falls es eine gibt": "empty, Zoho puts in its default if there is one",
     "Text in Zeile {}": "text in line {}",
     "Steuer in Zeile {}": "tax in line {}",
     "Journal {} vom {}": "journal {} of {}",

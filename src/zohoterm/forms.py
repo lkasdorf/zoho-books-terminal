@@ -4919,6 +4919,8 @@ def build(
     receipt = _receipt(module, values["receipt"], company) if values.get("receipt") else None
     draft = BUILDERS[form.key](form, values, lines, masters, old)
     preview = preview_of(form, {k: v for k, v in values.items() if k != "receipt"}, draft.extra)
+    if not old and "terms" not in draft.body and any(f.key == "terms" for f in form.fields):
+        preview = (*preview, (t("Bedingungen"), t("leer, Zoho setzt seine Vorgabe ein, falls es eine gibt")))
     if receipt:
         name, size = receipt.upload.name, show_amount(len(receipt.upload.content), 0)
         preview = (*preview, (t("Beleg"), t("{} ({} Bytes), wird gleich nach der Buchung angehängt", name, size)))

@@ -1088,6 +1088,17 @@ def test_a_line_without_an_account_goes_to_the_sales(writer, zoho):
     assert {line["account_id"] for line in outcome.record["line_items"]} == {"A4000"}
 
 
+def test_terms_left_empty_are_the_default_of_zoho(writer, zoho):
+    values, lines = CASES["estimate"]
+    assert dict(plan(writer, "estimate", values, lines).preview)["Bedingungen"] == "Festpreis"
+    made = plan(writer, "estimate", {k: v for k, v in values.items() if k != "terms"}, lines)
+    assert "terms" not in made.request.body and "setzt seine Vorgabe ein" in dict(made.preview)["Bedingungen"]
+    # a change that empties them sends them empty
+    values, lines = load(FORMS["estimate"], quote(writer, zoho), writer.masters)
+    made = build(FORMS["estimate"], {**values, "terms": ""}, lines, writer.masters, writer.company, quote(writer, zoho))
+    assert made.request.body["terms"] == "" and "Vorgabe" not in str(made.preview)
+
+
 def test_a_quote_without_an_end(writer, zoho):
     values, lines = CASES["estimate"]
     made = plan(writer, "estimate", {k: v for k, v in values.items() if k != "expiry_date"}, lines)
