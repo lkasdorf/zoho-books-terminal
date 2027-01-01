@@ -8,8 +8,10 @@ from decimal import Decimal
 from pathlib import Path
 
 from rich.markup import escape
+from rich.text import Text
 from textual.app import ComposeResult
 from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.coordinate import Coordinate
 from textual.message import Message
 from textual.widget import AwaitMount
 from textual.widgets import DataTable, Input, Label, Static
@@ -56,7 +58,7 @@ from ..masters import Choice, Prepared
 from ..modules import MODULES, Module
 from ..taccounts import of_lines
 from ..values import InputError, clean_path, show, show_amount, show_date, to_decimal
-from ..writes import BOOKED, REFUSED, Outcome, Plan, Review
+from ..writes import BOOKED, REFUSED, Batch, Outcome, Plan, Review
 from .base import BaseScreen, Dialog, TAccounts, key
 from .dialogs import ChoiceDialog, FileDialog, LongTextDialog, ReceiptDialog
 
@@ -85,6 +87,7 @@ LOOKUPS = {
 
 # after a lost answer
 UNSURE = "Es ist nicht sicher, ob gebucht wurde. Erst in Zoho nachsehen, nicht noch einmal buchen."
+HELD = "nicht gesendet"  # of a batch: the booking before it was not clean
 UNSENT = "Es ist nicht sicher, ob die Mail hinausging. Erst in Zoho nachsehen, nicht noch einmal senden."
 
 
@@ -1191,3 +1194,76 @@ def attach(screen: BaseScreen, module: Module, record: dict, done=None) -> None:
 
     session = screen.session
     screen.app.push_screen(ReceiptDialog(session.settings.export_path, session.receipts), chosen)
+
+
+class BatchPreview(PreviewScreen):
+    """Several bookings in one table with one confirmation, and afterwards what became of each of them."""
+
+    def __init__(self, batch: Batch):
+        super().__init__(batch, None)
+
+    def look(self) -> Review:
+        return self.session.gate.review_all(self.plan)
+
+    def send(self, review: Review, typed: str) -> list[Outcome]:
+        return self.session.gate.execute_all(self.plan, review, typed)
+
+    def can_attach(self) -> bool:
+        return False
+
+    def rest(self) -> str:
+        """What is said about those that were not sent."""
+        return t("Danach wurde angehalten. Der Rest ist nicht gesendet.")
+
+    def booked(self, outcomes: list[Outcome]) -> None:
+        self.booking = self.app.booking = False
+        self.outcome = outcomes
+        self.query_one("#word").display = False
+        plans = self.plan.plans
+        became = [outcome.status for outcome in outcomes] + [HELD] * (len(plans) - len(outcomes))
+        head, *rows = self.plan.table
+        table = ((t("Ergebnis"), *head), *((t(status), *row) for status, row in zip(became, rows, strict=True)))
+        self.show_table(table)
+        for i, status in enumerate(became):
+            color = {BOOKED: "green", REFUSED: "red"}.get(status, "yellow")
+            cell = Text(t(status), style=f"bold {color}")
+            self.query_one("#plan-lines", DataTable).update_cell_at(Coordinate(i, 0), cell)
+        done = sum(outcome.status == BOOKED for outcome in outcomes)
+        color = "green" if done == len(plans) and not any(o.differences for o in outcomes) else "yellow"
+        lines = [f"[bold {color}]{t('{} von {} Einträgen gebucht', done, len(plans))}[/]"]
+        if len(outcomes) < len(plans):
+            lines.append(self.rest())
+        end = outcomes[-1]  # only the last one can be anything but booked as planned
+        if end.status != BOOKED or end.differences or not (end.record or end.gone):
+            where = ", ".join(self.plan.table[len(outcomes)][:3])
+            lines.append(f"[bold]{escape(where)}[/]: {escape(end.message)}")
+            lines.append(t("Kontrolle: {}", escape(end.check)))
+            lines += [f"[bold red]{t('Abweichung: {}', escape(d))}[/]" for d in end.differences]
+            if end.status not in (BOOKED, REFUSED):
+                lines.append(f"[bold yellow]{t(UNSURE)}[/]")
+        elif done:
+            lines.append(t("Kontrolle: {}", t("jeder Eintrag zurückgelesen, alles stimmt überein")))
+        numbers = [outcome.number for outcome in outcomes if outcome.number]
+        if numbers:
+            span = numbers[0] if len(numbers) == 1 else f"{numbers[0]} {t('bis')} {numbers[-1]}"
+            lines.append(f"[dim]{t('Protokoll {}', escape(span))}[/]")
+        self.query_one("#warnings", Static).update("\n".join(lines))
+        self.query_one("#warnings").display = True
+        self.query_one("#ask", Label).update(escape(t("F12 zurück")))
+        self.refresh_top()
+        self.refresh_bindings()
+        self.query_one("#plan").focus()
+        self.query_one("#warnings").scroll_visible(animate=False)
+
+    def action_body(self) -> None:
+        view = self.query_one("#technical", Static)
+        requests = (plan.request for plan in self.plan.plans)
+        view.update(
+            escape(
+                "\n".join(
+                    f"{r.method} {r.product}/{r.path} {json.dumps(r.body, ensure_ascii=False) if r.body else ''}"
+                    for r in requests
+                )
+            )
+        )
+        view.display = not view.display

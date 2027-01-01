@@ -1030,6 +1030,20 @@ ENGLISH: dict[str, str] = {
     "Bankumsatz wieder öffnen": "Open statement line again",
     "Zuordnung zum Bankumsatz lösen": "Unmatch the statement line",
     "Buchung zum Bankumsatz löschen": "Delete the booking made from the statement line",
+    "Zwei markierte Zeilen gehören zusammen, bitte nur eine davon markieren: {}": (
+        "Two of the marked rows belong together, please mark only one of them: {}"
+    ),
+    "wird gelöscht": "will be deleted",
+    "bleibt stehen": "stays",
+    "Zoho löscht dabei die Buchungen, die aus einem Bankumsatz entstanden sind, ohne Weg zurück: {}.": (
+        "Zoho deletes the bookings that were made from a statement line, and there is no way back: {}."
+    ),
+    "Achtung: In Zoho schon mit dem Kontoauszug abgestimmt: {}.": (
+        "Attention: already reconciled with the statement in Zoho: {}."
+    ),
+    "Zoho zählt sie dann nicht mehr als offen. F7 mit Status Ausgeschlossen zeigt sie wieder.": (
+        "Zoho then no longer counts them as open. F7 with status Excluded shows them again."
+    ),
     "Was ist dieser Bankumsatz?": "What is this statement line?",
     "{} zum Bankumsatz": "{} from a statement line",
     "{} zum Bankumsatz anlegen": "Create from a statement line: {}",
@@ -1376,6 +1390,10 @@ ENGLISH: dict[str, str] = {
     ". Es ist nichts offen": ". Nothing is open",
     ". Zoho hat nichts geliefert": ". Zoho sent nothing",
     "Die Liste ist leer": "The list is empty",
+    "{} markierte Zeilen": "{} marked rows",
+    "Für die markierten Zeilen zusammen gibt es keine Aktion. Mit X nur eine markieren": (
+        "There is no action for the marked rows together. Mark only one with X"
+    ),
     "überfällig": "overdue",
     "nächste {} Tage": "next {} days",
     "später": "later",
@@ -1606,6 +1624,7 @@ ENGLISH: dict[str, str] = {
     "Danach wurde angehalten. Der Rest ist nicht gesendet und steht noch in der Woche.": (
         "It stopped there. The rest was not sent and is still in the week."
     ),
+    "Danach wurde angehalten. Der Rest ist nicht gesendet.": "It stopped there. The rest was not sent.",
     "jeder Eintrag zurückgelesen, alles stimmt überein": "every entry read back, everything matches",
     # an invoice for the hours of the timesheet
     "Stunden abrechnen": "Invoice hours",
