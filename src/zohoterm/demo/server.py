@@ -3728,7 +3728,7 @@ class _Handler(BaseHTTPRequestHandler):
             back = round(sum(e["total"] for e in rows if e["is_reimbursable"]), 2)
             used = books.advances_in(record)
             over = round(sum(row["excess_amount"] for row in used), 2)
-            left = 0.0 if record["status"] == "reimbursed" else round(books.still_owed(record) - over, 2)
+            left = round(books.still_owed(record) - over, 2)  # Zoho names it after the reimbursement too
             sums = {"total": total, "reimbursable_total": back, "amount_to_be_reimbursed": left}
             sums |= {"amount_to_be_refunded": over, "advance_total": round(sum(row["amount"] for row in used), 2)}
             sums["advance_payments"] = used

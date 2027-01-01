@@ -497,8 +497,11 @@ def owed(record: dict) -> dict:
     """The record with what is really open: Zoho goes on naming the whole amount of a void one.
 
     If the advances of a report come to more than its expenses, Zoho calls the rest a negative reimbursement. It is
-    what the person has to pay back, which Zoho names as well.
+    what the person has to pay back, which Zoho names as well. It also goes on naming the rest of a report that is
+    reimbursed.
     """
+    if record.get("status") == "reimbursed" and record.get("amount_to_be_reimbursed"):
+        record = {**record, "amount_to_be_reimbursed": 0}
     if (back := to_decimal(record.get("amount_to_be_refunded"))) is not None:
         rest = "amount_to_be_reimbursed" if back > 0 else "amount_to_be_refunded"
         record = {**record, rest: None}

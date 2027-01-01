@@ -14,7 +14,7 @@ from zohoterm.forms import read_field
 from zohoterm.session import Query, load_page
 from zohoterm.ui.booking import CancelScreen, FormScreen, PreviewScreen, ReimburseScreen, RejectScreen
 from zohoterm.ui.lists import ListScreen, RecordScreen
-from zohoterm.values import InputError
+from zohoterm.values import InputError, owed
 from zohoterm.writes import REFUSED, UNCLEAR
 
 WAITING, UNPAID = "R3", "R4"
@@ -181,7 +181,10 @@ def test_the_same_money_already_left_the_account(writer):
 
 
 def test_the_money_can_be_booked_only_once(writer, zoho):
+    assert owed(report(writer, UNPAID))["amount_to_be_reimbursed"] == 117500
     done(writer, pay(writer))
+    assert report(writer, UNPAID)["amount_to_be_reimbursed"] == 117500  # Zoho goes on naming it
+    assert owed(report(writer, UNPAID))["amount_to_be_reimbursed"] == 0
     with pytest.raises(InputError, match="Der Bericht ist erstattet. Erstatten lässt sich nur ein genehmigter"):
         pay(writer)
     with pytest.raises(InputError, match="Der Bericht ist eingereicht"):

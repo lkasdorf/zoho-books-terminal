@@ -45,6 +45,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - An advance (7.5) that is applied to a report counted as still open, because Zoho calls it “reported” and not “applied” as documented. F9 in the list now offers “Remove from report” for it.
 - “Remove advance” was missing under F9 in the list of expense reports (7.2), because Zoho does not name the advances there.
 - The amount before advances is now called “Reimbursable” and no longer “To reimburse” in expense reports (7.2), and the preview of submitting one names the applied advance.
+- An expense report (7.2) that is reimbursed no longer shows the amount as “Still to reimburse”.
 - If an advance is larger than its expense report (7.2), the report now shows under “To be paid back” what the person owes, where it showed a negative amount to reimburse.
 - The filter “Not applied” in the list of advances (7.5) stayed empty.
 - A new advance (7.5) without an account was reported as different, because Zoho puts in an account by itself. The preview now says so.
