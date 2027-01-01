@@ -391,7 +391,7 @@ The main menu shows the balance of bank and cash at the end of each of the last 
 **Large window:** from about 180 by 47 characters the main menu also shows what is waiting: overdue invoices and bills, bills due within 14 days, open statement lines and missing receipts, each with number, sum per currency and oldest date. A click opens the list with these rows. There are two views, and F4 or menu entry 8.7 switches between them:
 
 - The first one has the menu in two columns, one table with all figures, the due dates and the chart, in a wide window also the open statement lines. In a very high window a free line separates the entries.
-- The second one has the menu in one narrow column, the figures in large digits, two or three lists and the chart. It needs about 200 by 80 characters. If the window is too small for it, the first one appears.
+- The second one has the menu in one narrow column, the figures in large digits, two or three lists and the chart. It needs about 200 by 81 characters. If the window is too small for it, the first one appears.
 
 The choice is saved (`ansicht = "menue"` or `"uebersicht"` in `config.toml`). A smaller font in the terminal, usually Ctrl and minus, makes room for more, a larger one makes the menu easier to read. The figures cost additional Zoho requests for each opening, 8 with the books of the demo and more with many bank accounts or receipts. After a booking they are loaded again.
 
