@@ -28,6 +28,7 @@ MAIL = FormSpec(
         FormField("files", "Belege mitsenden", "choice", True, choices=(("true", "ja"), ("false", "nein"))),
     ),
 )
+BARE_MAIL = FormSpec("mail", "Mail", "invoices", MAIL.fields[:3])  # without receipts there is nothing to ask about
 REMINDER = FormSpec("reminder", "Zahlungserinnerung", "invoices", MAIL.fields[:3])
 CREDIT_MAIL = FormSpec("credit_mail", "Mail", "creditnotes", MAIL.fields[:3])
 LETTERS = {form.key: form for form in (MAIL, REMINDER, CREDIT_MAIL)}
@@ -205,8 +206,8 @@ def mail_plan(module: Module, record: dict, draft: dict, values: dict, company: 
         raise InputError(what or t("Eine stornierte Rechnung wird nicht versendet"))
     if not draft.get("body"):
         raise InputError(t("Zoho hat keinen Mailtext geliefert"))
+    names, values = files_of(record), {"files": "false", **values}
     need(MAIL, values, [])
-    names = files_of(record)
     with_files = values["files"] == "true"
     if with_files and not names:
         raise InputError(t("Hier hängen keine Belege zum Mitsenden"))

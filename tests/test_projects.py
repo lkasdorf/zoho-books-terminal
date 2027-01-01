@@ -157,13 +157,24 @@ def test_the_same_item_twice_is_found(writer):
     [
         ({"item_type": "inventory"}, "Lagerartikel"),
         ({"is_combo_product": True}, "Kombiartikel"),
-        ({"group_id": "G1"}, "Variante"),
+        ({"attribute_name1": "Größe", "attribute_option_name1": "L"}, "Variante"),
+        ({"has_variant": True}, "Variante"),
     ],
 )
 def test_items_with_more_to_them_are_left_to_zoho(writer, zoho, more, word):
     zoho.of("muster").table("books", "items")["I3"].update(more)
     with pytest.raises(InputError, match=word):
         form_for(ITEMS, item(writer))
+
+
+def test_a_group_alone_makes_no_variant(writer):
+    """The real Zoho sends a group with every item. One that stands alone can be changed and copied all the same."""
+    made = plan(writer, "item", {**SERVICE, "name": "Wartung"})
+    old = item(writer, done(writer, made).record_id)
+    assert old["group_id"] and old["has_variant"] is False
+    assert form_for(ITEMS, old).key == form_for(ITEMS, old, copy=True).key == "item"
+    now = done(writer, changed(writer, ITEMS, old, rate="3")).record
+    assert (now["rate"], now["group_id"]) == (3, old["group_id"])
 
 
 def test_an_item_on_an_invoice_is_put_by_and_not_deleted(writer, zoho):

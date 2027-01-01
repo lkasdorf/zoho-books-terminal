@@ -1718,6 +1718,11 @@ class Books:
             "purchase_account_name": self._name("chartofaccounts", body.get("purchase_account_id"), "account_name"),
             "vendor_name": self._name("contacts", body.get("vendor_id"), "contact_name"),
             "tax_name": self._name("settings/taxes", body.get("tax_id"), "tax_name"),
+            # as in the real Zoho: an item that stands alone has a group as well, but no attribute
+            "group_id": (old or {}).get("group_id") or f"G{self.next_id}",
+            "attribute_name1": "",
+            "attribute_option_name1": "",
+            "has_variant": False,
         }
 
     def _project(self, body: dict, old: dict | None) -> dict:

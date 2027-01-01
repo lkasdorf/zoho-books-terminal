@@ -219,7 +219,7 @@ Es zählen die Rechnungen, deren letzte Zahlung im Zeitraum liegt, zuerst die le
 
 F9 zeigt zu jedem Datensatz, was mit ihm möglich ist. Dazu gehören Statuswechsel (zum Beispiel Stornieren, ein Angebot als angenommen markieren, eine Bestellung stornieren oder eine wiederkehrende Rechnung anhalten), die Zahlung zu einer offenen Rechnung, die Umwandlung eines Angebots in eine Rechnung oder einer Bestellung in eine Eingangsrechnung, die Gutschrift zu einer Rechnung oder Eingangsrechnung, das Verrechnen und Erstatten einer Gutschrift und der Weg zurück, Belege, das PDF einer Rechnung, eines Angebots, einer Gutschrift oder einer Bestellung, der Versand per Mail und die Zahlungserinnerung.
 
-**Rechnung per Mail (Code `7` in der Liste 1.1, oder F9):** Zoho bereitet die Mail nach seiner Vorlage vor und versendet sie auch. Das Programm zeigt Empfänger, Kopie, Betreff und Text. Empfänger, Kopie und Betreff lassen sich ändern, F4 bietet die Ansprechpartner des Kunden an. Der Text kommt immer aus der Vorlage in Zoho. „Belege mitsenden“ schickt die Dateien mit, die an der Rechnung hängen, vorbelegt mit der Einstellung der Rechnung in Zoho. Die Vorschau nennt auch Absender und Anhänge, das Bestätigungswort ist `MUSTER SENDEN`. Im Lesemodus geht alles bis zur Vorschau. Ein Entwurf wird mit dem Versand gültig, die Vorschau warnt davor. Danach prüft das Programm, ob Zoho die Rechnung als versendet führt. Ging sie schon früher per Mail hinaus, beweist das nichts, dann zählt nur die Antwort von Zoho.
+**Rechnung per Mail (Code `7` in der Liste 1.1, oder F9):** Zoho bereitet die Mail nach seiner Vorlage vor und versendet sie auch. Das Programm zeigt Empfänger, Kopie, Betreff und Text. Empfänger, Kopie und Betreff lassen sich ändern, F4 bietet die Ansprechpartner des Kunden an. Der Text kommt immer aus der Vorlage in Zoho. „Belege mitsenden“ schickt die Dateien mit, die an der Rechnung hängen, vorbelegt mit der Einstellung der Rechnung in Zoho. Hängt keine daran, fehlt die Zeile. Die Vorschau nennt auch Absender und Anhänge, das Bestätigungswort ist `MUSTER SENDEN`. Im Lesemodus geht alles bis zur Vorschau. Ein Entwurf wird mit dem Versand gültig, die Vorschau warnt davor. Danach prüft das Programm, ob Zoho die Rechnung als versendet führt. Ging sie schon früher per Mail hinaus, beweist das nichts, dann zählt nur die Antwort von Zoho.
 
 **Angebot per Mail (Code `7` in der Liste 1.2, oder F9):** läuft wie der Versand einer Rechnung. Ein Entwurf gilt danach als versendet, gebucht wird nichts. Die Vorschau nennt den letzten Tag des Angebots und warnt, wenn er vorbei ist oder das Angebot schon angenommen, abgelehnt oder abgerechnet ist.
 
@@ -365,6 +365,8 @@ Unbeaufsichtigte Läufe sind nicht vorgesehen.
 | **unklar** | gesendet, aber ohne lesbare Antwort. **Erst in Zoho nachsehen, nicht noch einmal buchen** |
 
 In Zoho erscheint jede Buchung unter dem Benutzer, dem der API-Zugang gehört. Wer am Rechner saß, steht nur im Protokoll dieses Programms.
+
+`8.3` zeigt das Protokoll. Enter auf einer Buchung öffnet ihre Schritte: was gesendet wurde, den Datensatz davor und was Zoho geantwortet hat. F10 oder Strg+C kopiert sie in die Zwischenablage, oder nur den mit der Maus markierten Teil. Das Terminal muss das zulassen, das Windows-Terminal tut es.
 
 ## Wo was liegt
 

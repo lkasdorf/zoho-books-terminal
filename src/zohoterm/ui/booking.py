@@ -51,7 +51,7 @@ from ..forms import (
     write_field,
 )
 from ..i18n import many, t
-from ..mail import MAIL, REMINDER, letter_plan, people, plain, start
+from ..mail import BARE_MAIL, MAIL, REMINDER, files_of, letter_plan, people, plain, start
 from ..masters import Choice, Prepared
 from ..modules import MODULES, Module
 from ..taccounts import of_lines
@@ -755,7 +755,7 @@ class MailScreen(FormScreen):
     """Recipients and subject of a mail, below them the text that Zoho has written."""
 
     def __init__(self, module: Module, record: dict, draft: dict, form: FormSpec = MAIL):
-        super().__init__(form, start(record, draft))
+        super().__init__(BARE_MAIL if form is MAIL and not files_of(record) else form, start(record, draft))
         self.module, self.record, self.draft = module, record, draft
 
     def headline(self) -> str:

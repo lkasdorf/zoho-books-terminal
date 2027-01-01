@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+### Added
+
+- Booking log (8.3): F10 or Ctrl+C copies the steps of a booking to the clipboard, or only the part marked with the mouse.
+
+### Changed
+
+- A mail only asks about receipts to send along if the invoice, quote or order has any. Before, a "yes" without receipts stopped at the preview.
+
+### Fixed
+
+- Items (5.2) can be changed and copied again. Zoho names a group for every item, and the program took each of them for a variant of an item group.
+
 ## [0.11.0] - 2026-12-31
 
 ### Added

@@ -1353,6 +1353,8 @@ ENGLISH: dict[str, str] = {
     "F2 oder Enter wendet an, F12 bricht ab": "F2 or Enter applies, F12 cancels",
     "Enter wählt, F2 nimmt Von und Bis, F12 bricht ab": "Enter chooses, F2 takes From and To, F12 cancels",
     "F12 schließt": "F12 closes",
+    "F10 kopiert alles oder nur das Markierte, F12 schließt": "F10 copies all or only what is marked, F12 closes",
+    "In die Zwischenablage kopiert, F12 schließt": "Copied to the clipboard, F12 closes",
     # lists on the screen
     "{} lassen sich hier nicht erfassen": "{} cannot be entered here",
     "{} lassen sich hier nicht ändern": "{} cannot be changed here",

@@ -875,12 +875,16 @@ def form_for(module: Module, record: dict, copy: bool = False) -> FormSpec:
     return form
 
 
+VARIANT = ("attribute_name1", "attribute_option_name1", "has_variant")
+
+
 def ordinary(item: dict) -> None:
     """Refuse items that have more to them than this form shows."""
     kinds = {
         t("ein Lagerartikel"): item.get("item_type") == "inventory",
         t("ein Kombiartikel"): item.get("is_combo_product") is True,
-        t("eine Variante einer Artikelgruppe"): bool(item.get("group_id")),
+        # Zoho gives every item a group_id, even one that stands alone. Only a variant has an attribute such as a size.
+        t("eine Variante einer Artikelgruppe"): any(item.get(key) for key in VARIANT),
     }
     if found := next((kind for kind, fits in kinds.items() if fits), ""):
         raise InputError(t("Das ist {}, bitte in Zoho selbst bearbeiten", found))
