@@ -315,11 +315,11 @@ def test_what_speaks_against_a_reminder_is_said(muster, zoho, changes, text):
     assert text in note
 
 
-@pytest.mark.parametrize("status", ["draft", "paid"])
-def test_only_open_invoices_are_reminded_of(muster, status):
+@pytest.mark.parametrize("status, problem", [("draft", "noch ein Entwurf"), ("paid", "nur an offene Rechnungen")])
+def test_only_open_invoices_are_reminded_of(muster, status, problem):
     record = record_of(muster, "invoices", status=status)
     draft = {"to_mails_str": "a@b.example", "subject": "x", "body": "<p>x</p>"}
-    with pytest.raises(InputError, match="nur an offene Rechnungen"):
+    with pytest.raises(InputError, match=problem):
         letter_plan(REMINDER, INVOICES, record, draft, start(record, draft), muster.company)
 
 

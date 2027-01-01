@@ -55,7 +55,7 @@ from ..forms import (
     undo_plan,
 )
 from ..i18n import language, t
-from ..mail import CREDIT_MAIL, MAIL, REMINDER, fetch_draft
+from ..mail import CREDIT_MAIL, MAIL, REMINDER, fetch_draft, no_reminder
 from ..masters import OPEN_REPORTS, Choice, expense_label, report_label
 from ..modules import GLOBAL_SEARCH, LISTS, MODULES, Column, Module, label_of, module_of, parts_of
 from ..months import Month, spoken
@@ -189,7 +189,8 @@ class RecordActions:
         elif code == "9" and module.key == "invoices" and unpaid(row):
             self.write_mail(module, row, after, REMINDER)
         elif code == "9":
-            self.say(t("Erinnern lässt sich nur an offene Rechnungen"), "warn")
+            why_not = no_reminder(row) if module.key == "invoices" else ""
+            self.say(why_not or t("Erinnern lässt sich nur an offene Rechnungen"), "warn")
             after(None)
         elif code == "7":
             what = t("Per Mail gehen von hier nur Rechnungen, Angebote, Gutschriften und Bestellungen hinaus")
@@ -1038,13 +1039,22 @@ class ListScreen(Sortable, RecordActions, BaseScreen):
 
     # --- loading ---
 
-    def action_reload(self, other: bool = False) -> None:
-        """Load the list again, or another one: then the old rows go, also if Zoho refuses the new ones."""
+    def number_of(self, row: dict) -> str:
+        return str(row.get(module_of(self.module, row).id_field) or "")
+
+    def action_reload(self, other: bool = False, booked: str = "") -> None:
+        """Load the list again, or another one: then the old rows go, also if Zoho refuses the new ones.
+
+        The bar goes to the record that was just booked, otherwise it stays on the one it is on. Kept in its place it
+        would stand on another record as soon as there is a new one above, and the next key would be for that.
+        """
 
         def show_first(listing: Listing) -> None:
+            place = self.query_one("#table", DataTable).cursor_row
+            was = self.number_of(self.rows[place]) if not other and place < len(self.rows) else ""
             self.rows, self.codes, self.dropped = list(listing.rows), {}, listing.dropped
             self.last, self.more = listing, listing.more
-            self.show_rows(self.query_one("#table", DataTable).cursor_row)
+            self.show_rows(place, (booked, was))
             self.refresh_top()
             self.tell()
 
@@ -1057,8 +1067,11 @@ class ListScreen(Sortable, RecordActions, BaseScreen):
         self.show_rows()
         self.show_sums()
 
-    def show_rows(self, place: int = 0) -> None:
-        """All rows that are loaded, in the chosen order. Their codes move with them."""
+    def show_rows(self, place: int = 0, records: tuple[str, ...] = ()) -> None:
+        """All rows that are loaded, in the chosen order. Their codes move with them.
+
+        The bar goes to the first of these records that is among them, or to the place.
+        """
         table, made = self.query_one("#table", DataTable), from_list(self.module, self.rows)
         if self.order:
             new = made.ranking(*self.order)
@@ -1071,6 +1084,8 @@ class ListScreen(Sortable, RecordActions, BaseScreen):
         fill_table(table, made, marks=True)
         for row, code in self.codes.items():
             self.mark(row, code)
+        numbers = [self.number_of(row) for row in self.rows] if any(records) else []
+        place = next((numbers.index(one) for one in records if one and one in numbers), place)
         table.move_cursor(row=min(max(place, 0), max(len(self.rows) - 1, 0)))
 
     def unsorted(self) -> Table | None:
@@ -1234,7 +1249,7 @@ class ListScreen(Sortable, RecordActions, BaseScreen):
 
     def after_one(self, result=None) -> None:
         if result:
-            self.action_reload()
+            self.action_reload(booked=getattr(result, "record_id", ""))
 
     # --- keys ---
 
@@ -1341,7 +1356,7 @@ class RecordScreen(RecordActions, BaseScreen):
         def fetch() -> tuple[dict, str]:
             record = load_record(session, module, self.row)
             if module.key == "projects":
-                try:  # nor does a project name the people on it, as far as it is documented
+                try:  # the documentation does not say that a project names the people on it
                     return {**record, "users": people_of(record, session.masters)}, ""
                 except ApiError as exc:
                     return record, t("Die Mitarbeiter ließen sich nicht laden: {}", exc)

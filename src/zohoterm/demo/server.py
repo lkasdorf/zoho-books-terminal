@@ -61,7 +61,7 @@ For statements it is a guess what Zoho says when there is none, that taking one 
 lines alone, and what it says to a reconciliation that is not the last one.
 That invoiced hours can be neither changed nor deleted is a guess, and so is what Zoho says then. The same goes for
 a draft that already takes its hours, for what Zoho refuses among them, and for hours that are open again once their
-invoice drops them, is voided or is deleted.
+invoice drops them or is deleted. Once it is voided they stay invoiced, as in the real Zoho.
 For items and projects it is a guess that the record names what an item is for, its accounts and what it costs, that a
 name is taken only once, that a changed project loses the tasks and people it is not sent with, that a task with its
 number is the same one as before, that a budget of hours comes back as it was sent, and that neither a project nor a
@@ -816,8 +816,6 @@ class Books:
         }[action]
         if path in OFFSETS and action == "void":
             self._release(path, record)
-        if path == "invoices" and action == "void":
-            self._bill_hours([], record_id)
         if path in ("bills", "invoices", "estimates", *OFFSETS) and action != "void":
             self._settle(path, record)
         if path == "bills":
@@ -827,10 +825,13 @@ class Books:
     # --- orders to vendors and the bills for them ---
 
     def open_lines(self, order: dict, but: str = "") -> list[tuple[dict, float]]:
-        """The lines of an order, each with what no bill has taken of it. The bill `but` does not count."""
+        """The lines of an order, each with what no bill has taken of it. The bill `but` does not count.
+
+        A void one does: the real Zoho leaves the order as billed.
+        """
         taken: dict[str, float] = {}
         for bill in self.table("books", "bills").values():
-            if bill["status"] == "void" or bill["bill_id"] == but:
+            if bill["bill_id"] == but:
                 continue
             for line in bill["line_items"]:
                 if key := line.get("purchaseorder_item_id"):
@@ -1718,7 +1719,22 @@ class Books:
             "purchase_account_name": self._name("chartofaccounts", body.get("purchase_account_id"), "account_name"),
             "vendor_name": self._name("contacts", body.get("vendor_id"), "contact_name"),
             "tax_name": self._name("settings/taxes", body.get("tax_id"), "tax_name"),
+            # as in the real Zoho: an item that stands alone has a group as well, but no attribute
+            "group_id": (old or {}).get("group_id") or f"G{self.next_id}",
+            "attribute_name1": "",
+            "attribute_option_name1": "",
+            "has_variant": False,
         }
+
+    def people(self, project: dict) -> list[dict]:
+        """Who works on a project, with their rates and hours."""
+        rows = []
+        for row in project.get("users") or []:
+            user = self.record("books", "users", row["user_id"])
+            known = {"user_name": user["name"], **{key: user[key] for key in ("email", "user_role", "status")}}
+            hours = self.worked("project_id", project["project_id"], user_id=row["user_id"])
+            rows.append({**row, **known, "is_current_user": user["is_current_user"], **hours})
+        return rows
 
     def _project(self, body: dict, old: dict | None) -> dict:
         self._must(body, "project_name", "customer_id", "billing_type", "user_id")
@@ -1730,9 +1746,7 @@ class Books:
         if body.get("budget_type") and body["budget_type"] not in BUDGETS:
             raise Refusal(400, 4, "Invalid value passed for budget_type")
         customer = self.table("books", "contacts")[body["customer_id"]]
-        people = list(body.get("users") or [])
-        if all(row["user_id"] != body["user_id"] for row in people):
-            people.append({"user_id": body["user_id"]})
+        people = list(body.get("users") or [])  # as in the real Zoho, user_id alone puts nobody on the project
         for row in people:
             self._known("users", row["user_id"], "User")
         tasks: list[dict] = []
@@ -1821,6 +1835,9 @@ class Books:
         task = next((row for row in project["tasks"] if row["task_id"] == body["task_id"]), None)
         if task is None:
             raise Refusal(400, 1002, "Task does not exist.")
+        if all(row["user_id"] != body["user_id"] for row in self.people(project)):
+            text = "This staff is not associated with this project. Hence, this timesheet entry cannot be made."
+            raise Refusal(404, 1002, text)
         if not re.fullmatch(r"\d{4}-\d\d-\d\d", body["log_date"]):
             raise Refusal(400, 4, "Invalid value passed for log_date")
         if len(body.get("notes") or "") > 500:
@@ -2680,7 +2697,7 @@ class _Handler(BaseHTTPRequestHandler):
             "declined",
             "active",
             "inactive",
-            *(("draft",) if module.path == "creditnotes" else ()),
+            *(("draft",) if module.path in ("creditnotes", "invoices") else ()),
             *(("stop", "resume") if module.path in RECURRING else ()),
             *(("billed", "cancelled") if module.path == "purchaseorders" else ()),
         ):
@@ -2793,27 +2810,14 @@ class _Handler(BaseHTTPRequestHandler):
         """The tasks of a project and the people who work on it."""
         about = {key: project[key] for key in ("project_id", "project_name")}
         if path == ["users"] and self.command == "GET":
-            rows = []
-            for row in project.get("users") or []:
-                user = books.record("books", "users", row["user_id"])
-                known = {"user_name": user["name"], **{key: user[key] for key in ("email", "user_role", "status")}}
-                hours = books.worked("project_id", project["project_id"], user_id=row["user_id"])
-                rows.append({**row, **known, "is_current_user": user["is_current_user"], **hours})
+            if not (rows := books.people(project)):  # what the real Zoho says to this
+                raise Refusal(404, 1002, "Project does not exist.")
             return 200, {**ok, **self._page(rows, "users", params)}, ""
         if path[0] != "tasks" or len(path) > 2:
             raise Refusal(405, 5, "Method not allowed")
         tasks = project.setdefault("tasks", [])
-        if len(path) == 1 and self.command == "GET":
-            rows = [
-                {
-                    **about,
-                    "task_id": row["task_id"],
-                    "task_name": row["task_name"],
-                    **books.worked("task_id", row["task_id"]),
-                }
-                for row in tasks
-            ]
-            return 200, {**ok, **self._page(rows, "tasks", params)}, ""
+        if len(path) == 1 and self.command == "GET":  # the real Zoho answers, but without the documented "tasks"
+            return 200, {**ok, "page_context": {"page": 1, "has_more_page": False}}, ""
 
         def shown(row: dict) -> dict:
             return {**about, **{key: value for key, value in row.items() if key != "budget_hours"}}
@@ -2914,10 +2918,10 @@ class _Handler(BaseHTTPRequestHandler):
         if module.path == "items":
             return {k: v for k, v in record.items() if k not in ("last_modified_time", "documents")}
         if module.path == "projects":
-            named = {k: v for k, v in record.items() if k not in ("last_modified_time", "documents", "users")}
+            named = {k: v for k, v in record.items() if k not in ("last_modified_time", "documents")}
             tasks = [{**row, **books.worked("task_id", row["task_id"])} for row in record.get("tasks") or []]
             hours = books.worked("project_id", record["project_id"]) or {"total_hours": "00:00"}
-            return {**hours, **named, "tasks": tasks}
+            return {**hours, **named, "tasks": tasks, "users": books.people(record)}
         if module.path == "vendorcredits":
             refunds = books.refunds(module.path, record)
             total = round(sum(r["amount"] for r in refunds), 2)

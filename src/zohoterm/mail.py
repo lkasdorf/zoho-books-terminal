@@ -14,7 +14,18 @@ from .config import Company
 from .forms import FormField, FormSpec, is_billed, need, target_of, write_field
 from .i18n import t
 from .modules import Module
-from .values import InputError, days_until, find_mails, is_void, show, show_amount, show_date, show_days, unpaid
+from .values import (
+    InputError,
+    dated_ahead,
+    days_until,
+    find_mails,
+    is_void,
+    show,
+    show_amount,
+    show_date,
+    show_days,
+    unpaid,
+)
 from .writes import Plan, Search
 
 MAIL = FormSpec(
@@ -28,6 +39,7 @@ MAIL = FormSpec(
         FormField("files", "Belege mitsenden", "choice", True, choices=(("true", "ja"), ("false", "nein"))),
     ),
 )
+BARE_MAIL = FormSpec("mail", "Mail", "invoices", MAIL.fields[:3])  # without receipts there is nothing to ask about
 REMINDER = FormSpec("reminder", "Zahlungserinnerung", "invoices", MAIL.fields[:3])
 CREDIT_MAIL = FormSpec("credit_mail", "Mail", "creditnotes", MAIL.fields[:3])
 LETTERS = {form.key: form for form in (MAIL, REMINDER, CREDIT_MAIL)}
@@ -205,8 +217,8 @@ def mail_plan(module: Module, record: dict, draft: dict, values: dict, company: 
         raise InputError(what or t("Eine stornierte Rechnung wird nicht versendet"))
     if not draft.get("body"):
         raise InputError(t("Zoho hat keinen Mailtext geliefert"))
+    names, values = files_of(record), {"files": "false", **values}
     need(MAIL, values, [])
-    names = files_of(record)
     with_files = values["files"] == "true"
     if with_files and not names:
         raise InputError(t("Hier hängen keine Belege zum Mitsenden"))
@@ -220,6 +232,8 @@ def mail_plan(module: Module, record: dict, draft: dict, values: dict, company: 
         notes.append(t("Die Bestellung ist noch ein Entwurf. Mit dem Versand ist sie offen."))
     elif waiting:
         notes.append(t("Die Rechnung ist noch ein Entwurf. Mit dem Versand wird sie gültig und zählt in den Büchern."))
+    if ahead := dated_ahead(record):
+        notes.append(ahead)
     if quote and (days_until(record.get("expiry_date")) or 0) < 0:
         notes.append(t("Das Angebot galt nur bis {}.", show_date(record["expiry_date"])))
     if quote and record.get("status") in ("accepted", "declined", "invoiced"):
@@ -304,10 +318,19 @@ def credit_mail_plan(module: Module, record: dict, draft: dict, values: dict, co
     )
 
 
+def no_reminder(record: dict) -> str:
+    """Why this invoice cannot be reminded of, or nothing."""
+    if unpaid(record):
+        return ""
+    if record.get("status") == "draft":
+        return t("Diese Rechnung ist noch ein Entwurf: erst senden (Code 7) oder mit F9 als versendet markieren")
+    return t("Erinnern lässt sich nur an offene Rechnungen")
+
+
 def reminder_plan(module: Module, record: dict, draft: dict, values: dict, company: Company) -> Plan:
     """Zoho counts the reminders of an invoice, so one more shows that this one went out."""
-    if not unpaid(record):
-        raise InputError(t("Erinnern lässt sich nur an offene Rechnungen"))
+    if why_not := no_reminder(record):
+        raise InputError(why_not)
     if not draft.get("body"):
         raise InputError(t("Zoho hat keinen Mailtext geliefert"))
     need(REMINDER, values, [])

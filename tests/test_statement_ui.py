@@ -1,5 +1,8 @@
 """The screens for the statement: from the file to Zoho, and from there to the reconciliation."""
 
+from dataclasses import replace
+from datetime import date, timedelta
+
 import pytest
 from textual.widgets import DataTable, Input, Select
 
@@ -185,6 +188,17 @@ async def test_a_card_asks_for_what_is_owed(ui):  # noqa: F811
     ui.screen.query_one("#end", Input).value = "32.05.2026"
     await ui.settle()
     assert "Kein gültiges Datum" in ui.shown("#worth")
+
+
+@pytest.mark.parametrize("account, said", [("1004", "Die erste Buchung ist auf den"), ("1001", "bis heute abgestimmt")])
+async def test_a_period_that_has_not_begun(ui, account, said):  # noqa: F811
+    await ui.go("3.8")
+    await ui.type(account, "enter")
+    books, tomorrow = ui.screen.books, (date.today() + timedelta(1)).isoformat()
+    done = [{**row, "end_date": date.today().isoformat()} for row in books.done]
+    ui.screen.books = replace(books, done=done, rows=[{**row, "date": tomorrow} for row in books.rows])
+    await ui.keys("f6")
+    assert isinstance(ui.screen, ReconciliationsScreen) and said in ui.message()
 
 
 async def test_the_screens_fit_into_a_small_window(world, file):

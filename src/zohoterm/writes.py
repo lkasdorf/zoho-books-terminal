@@ -13,7 +13,7 @@ import hashlib
 import json
 import re
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from decimal import Decimal
 
@@ -143,6 +143,7 @@ class Search:
     match: Callable[[dict], bool]
     describe: Callable[[dict], str]
     product: str = "books"
+    within: str = ""  # the rows stand in a record with this name, such as the tasks of a project
 
 
 @dataclass(frozen=True)
@@ -358,8 +359,16 @@ class Gate:
         """What fits the search. With `kept`, searches that ask the same share one answer."""
         kept, asked = {} if kept is None else kept, repr((search.product, search.path, search.key, search.params))
         if asked not in kept:
-            kept[asked] = list(self.client.pages(search.path, search.key, search.params, search.product))
+            kept[asked] = list(self._rows(search))
         return [row for row in kept[asked] if search.match(row)]
+
+    def _rows(self, search: Search) -> Iterable[dict]:
+        if not search.within:
+            return self.client.pages(search.path, search.key, search.params, search.product)
+        record = self.client.get(search.path, search.params, search.product).get(search.within)
+        if not isinstance(record, dict):
+            raise ApiError(t("{}: Antwort ohne '{}'", search.path, search.within))
+        return record.get(search.key) or []
 
     def review_all(self, batch: Batch) -> Review:
         """The same look for every plan of a batch, and one confirmation that names the worst of it."""

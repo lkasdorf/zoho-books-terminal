@@ -222,7 +222,9 @@ Invoices count if their last payment lies in the period, at first the last 12 mo
 
 F9 shows what is possible with each record. This includes status changes (for example voiding, marking a quote as accepted, cancelling a purchase order or stopping a recurring invoice), the payment for an open invoice, converting a quote to an invoice or a purchase order to a bill, a credit for an invoice or a bill, applying or refunding a credit and undoing that, receipts, the PDF of an invoice, a quote, a credit or a purchase order, sending it by email and the payment reminder.
 
-**Invoice by email (code `7` in list 1.1, or F9):** Zoho prepares the email from its template and also sends it. The program shows recipients, copy, subject and text. Recipients, copy and subject can be changed, and F4 offers the contact persons of the customer. The text always comes from the template in Zoho. “Send receipts along” sends the files attached to the invoice, preset with the setting of the invoice in Zoho. The preview also names sender and attachments, and the confirmation is `MUSTER SEND`. In read mode everything works up to the preview. Sending turns a draft into a valid invoice, and the preview warns about it. Afterwards the program checks whether Zoho lists the invoice as sent. If it had already been emailed before, that proves nothing, and then only the answer from Zoho counts.
+If an invoice was marked as sent by mistake, “Void” and then “Undo void, back to draft” make it a draft again. Before marking an invoice or a quote as sent, the preview asks back if it is dated in the future.
+
+**Invoice by email (code `7` in list 1.1, or F9):** Zoho prepares the email from its template and also sends it. The program shows recipients, copy, subject and text. Recipients, copy and subject can be changed, and F4 offers the contact persons of the customer. The text always comes from the template in Zoho. “Send receipts along” sends the files attached to the invoice, preset with the setting of the invoice in Zoho. Without such files the line is missing. The preview also names sender and attachments, and the confirmation is `MUSTER SEND`. In read mode everything works up to the preview. Sending turns a draft into a valid invoice, and the preview warns about it. Afterwards the program checks whether Zoho lists the invoice as sent. If it had already been emailed before, that proves nothing, and then only the answer from Zoho counts.
 
 **Quote by email (code `7` in list 1.2, or F9):** works like sending an invoice. Sending marks a draft as sent, but nothing is booked. The preview names the last day of the quote and warns if that day has passed or if the quote is already accepted, declined or invoiced.
 
@@ -318,7 +320,7 @@ Invoiced hours are grey and locked. If an entry has begin and end in Zoho, new h
 - **Text:** the line has the name of project and task or person and the first and last day, in the language of the program. The notes of the entries are added only if you choose so, because they are often not meant for the customer.
 - **Everything else** comes from the customer's last invoice, as with any new invoice. Account, tax and tags are taken over if its lines agree on them.
 
-The hours of all users count, but not those that are marked as not billable or whose timer is still running. The preview names the hours of each line and warns if you have changed the quantity, left hours out or if a tax is missing. Right before sending, the program checks that no entry has been changed or invoiced in the meantime. Afterwards it checks that Zoho lists each one as invoiced. Zoho does not document what becomes of the hours when their invoice is voided or deleted, so look into 5.5 before you invoice them again.
+The hours of all users count, but not those that are marked as not billable or whose timer is still running. The preview names the hours of each line and warns if you have changed the quantity, left hours out or if a tax is missing. Right before sending, the program checks that no entry has been changed or invoiced in the meantime. Afterwards it checks that Zoho lists each one as invoiced. If the invoice is voided, Zoho still lists its hours as invoiced, and 5.5 does not offer them again. What becomes of them when the invoice is deleted is not documented, so look into 5.5 then.
 
 Up to the form this costs one Zoho request per 200 open entries, one per project and up to three for the last invoices. The two checks take one each.
 
@@ -368,6 +370,8 @@ Unattended runs are not planned.
 | **unclear** | sent, but without a readable answer. **Check in Zoho first, do not book again** |
 
 In Zoho, every booking appears under the user who owns the API login. Who sat at the computer is only in the log of this program.
+
+`8.3` shows the log. Enter on a booking opens its steps: what was sent, the record as it was before, and what Zoho answered. F10 or Ctrl+C copies them to the clipboard, or only the part marked with the mouse. The terminal has to let programs do that, as Windows Terminal does.
 
 ## Where things are
 

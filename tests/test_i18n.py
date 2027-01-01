@@ -45,6 +45,8 @@ from zohoterm.forms import (
     ROW_LABELS,
     SET_OFF_NOTE,
     SETTLED_NOTE,
+    VOID_HOURS_NOTE,
+    VOID_ORDER_NOTE,
     delete_plan,
     read_field,
 )
@@ -105,6 +107,7 @@ def declared() -> set[str]:
     found.update((*bank.COLUMNS, *statements.FIELDS.values(), *statements.STATES))
     found.update((*times.DAYS, times.NEW, times.CHANGED, times.DELETED, week.HELD))
     found.update((booking.UNSURE, booking.UNSENT, SET_OFF_NOTE, SETTLED_NOTE, REFUNDED_NOTE, HOURS_NOTE, ORDER_NOTE))
+    found.update((VOID_HOURS_NOTE, VOID_ORDER_NOTE))
     return found - {""}
 
 

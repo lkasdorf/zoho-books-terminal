@@ -222,7 +222,9 @@ Es zählen die Rechnungen, deren letzte Zahlung im Zeitraum liegt, zuerst die le
 
 F9 zeigt zu jedem Datensatz, was mit ihm möglich ist. Dazu gehören Statuswechsel (zum Beispiel Stornieren, ein Angebot als angenommen markieren, eine Bestellung stornieren oder eine wiederkehrende Rechnung anhalten), die Zahlung zu einer offenen Rechnung, die Umwandlung eines Angebots in eine Rechnung oder einer Bestellung in eine Eingangsrechnung, die Gutschrift zu einer Rechnung oder Eingangsrechnung, das Verrechnen und Erstatten einer Gutschrift und der Weg zurück, Belege, das PDF einer Rechnung, eines Angebots, einer Gutschrift oder einer Bestellung, der Versand per Mail und die Zahlungserinnerung.
 
-**Rechnung per Mail (Code `7` in der Liste 1.1, oder F9):** Zoho bereitet die Mail nach seiner Vorlage vor und versendet sie auch. Das Programm zeigt Empfänger, Kopie, Betreff und Text. Empfänger, Kopie und Betreff lassen sich ändern, F4 bietet die Ansprechpartner des Kunden an. Der Text kommt immer aus der Vorlage in Zoho. „Belege mitsenden“ schickt die Dateien mit, die an der Rechnung hängen, vorbelegt mit der Einstellung der Rechnung in Zoho. Die Vorschau nennt auch Absender und Anhänge, das Bestätigungswort ist `MUSTER SENDEN`. Im Lesemodus geht alles bis zur Vorschau. Ein Entwurf wird mit dem Versand gültig, die Vorschau warnt davor. Danach prüft das Programm, ob Zoho die Rechnung als versendet führt. Ging sie schon früher per Mail hinaus, beweist das nichts, dann zählt nur die Antwort von Zoho.
+Wurde eine Rechnung versehentlich als versendet markiert, machen „Stornieren“ und danach „Storno aufheben, wieder Entwurf“ sie wieder zum Entwurf. Trägt eine Rechnung oder ein Angebot ein Datum in der Zukunft, fragt die Vorschau vor dem Markieren als versendet nach.
+
+**Rechnung per Mail (Code `7` in der Liste 1.1, oder F9):** Zoho bereitet die Mail nach seiner Vorlage vor und versendet sie auch. Das Programm zeigt Empfänger, Kopie, Betreff und Text. Empfänger, Kopie und Betreff lassen sich ändern, F4 bietet die Ansprechpartner des Kunden an. Der Text kommt immer aus der Vorlage in Zoho. „Belege mitsenden“ schickt die Dateien mit, die an der Rechnung hängen, vorbelegt mit der Einstellung der Rechnung in Zoho. Hängt keine daran, fehlt die Zeile. Die Vorschau nennt auch Absender und Anhänge, das Bestätigungswort ist `MUSTER SENDEN`. Im Lesemodus geht alles bis zur Vorschau. Ein Entwurf wird mit dem Versand gültig, die Vorschau warnt davor. Danach prüft das Programm, ob Zoho die Rechnung als versendet führt. Ging sie schon früher per Mail hinaus, beweist das nichts, dann zählt nur die Antwort von Zoho.
 
 **Angebot per Mail (Code `7` in der Liste 1.2, oder F9):** läuft wie der Versand einer Rechnung. Ein Entwurf gilt danach als versendet, gebucht wird nichts. Die Vorschau nennt den letzten Tag des Angebots und warnt, wenn er vorbei ist oder das Angebot schon angenommen, abgelehnt oder abgerechnet ist.
 
@@ -318,7 +320,7 @@ Abgerechnete Stunden sind grau und gesperrt. Hat ein Eintrag in Zoho Beginn und 
 - **Text:** Die Zeile nennt das Projekt mit der Aufgabe oder dem Mitarbeiter und den ersten und letzten Tag, in der Sprache des Programms. Die Notizen der Einträge kommen nur auf Wunsch dazu, weil sie oft nicht für den Kunden gedacht sind.
 - **Alles andere** kommt wie bei jeder neuen Rechnung aus der letzten des Kunden. Konto, Steuer und Tags werden übernommen, wenn deren Zeilen darin übereinstimmen.
 
-Es zählen die Stunden aller Benutzer, aber keine, die als nicht abrechenbar markiert sind oder bei denen noch die Stoppuhr läuft. Die Vorschau nennt die Stunden jeder Zeile und weist darauf hin, wenn die Menge geändert ist, Stunden weggelassen sind oder eine Steuer fehlt. Kurz vor dem Senden prüft das Programm, dass kein Eintrag inzwischen geändert oder abgerechnet ist. Danach prüft es, dass Zoho jeden als abgerechnet führt. Was aus den Stunden wird, wenn ihre Rechnung storniert oder gelöscht wird, dokumentiert Zoho nicht. Sieh deshalb in 5.5 nach, bevor du sie noch einmal abrechnest.
+Es zählen die Stunden aller Benutzer, aber keine, die als nicht abrechenbar markiert sind oder bei denen noch die Stoppuhr läuft. Die Vorschau nennt die Stunden jeder Zeile und weist darauf hin, wenn die Menge geändert ist, Stunden weggelassen sind oder eine Steuer fehlt. Kurz vor dem Senden prüft das Programm, dass kein Eintrag inzwischen geändert oder abgerechnet ist. Danach prüft es, dass Zoho jeden als abgerechnet führt. Wird die Rechnung storniert, führt Zoho ihre Stunden weiter als abgerechnet, und 5.5 bietet sie nicht noch einmal an. Was beim Löschen der Rechnung aus ihnen wird, ist nicht dokumentiert, dann bitte in 5.5 nachsehen.
 
 Bis zur Maske kostet das einen Zoho-Abruf je 200 offene Einträge, einen je Projekt und bis zu drei für die letzten Rechnungen. Die beiden Prüfungen brauchen je einen.
 
@@ -368,6 +370,8 @@ Unbeaufsichtigte Läufe sind nicht vorgesehen.
 | **unklar** | gesendet, aber ohne lesbare Antwort. **Erst in Zoho nachsehen, nicht noch einmal buchen** |
 
 In Zoho erscheint jede Buchung unter dem Benutzer, dem der API-Zugang gehört. Wer am Rechner saß, steht nur im Protokoll dieses Programms.
+
+`8.3` zeigt das Protokoll. Enter auf einer Buchung öffnet ihre Schritte: was gesendet wurde, den Datensatz davor und was Zoho geantwortet hat. F10 oder Strg+C kopiert sie in die Zwischenablage, oder nur den mit der Maus markierten Teil. Das Terminal muss das zulassen, das Windows-Terminal tut es.
 
 ## Wo was liegt
 

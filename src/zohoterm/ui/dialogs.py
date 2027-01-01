@@ -456,7 +456,9 @@ class PeriodDialog(Dialog):
 
 
 class TextView(Dialog):
-    """Longer text to read, such as the help."""
+    """Longer text to read, such as the help. Plain text can go to the clipboard."""
+
+    BINDINGS = [*key("f10", "copy", "Kopieren", "ctrl+c")]
 
     def __init__(self, title: str, text: str, markup: bool = False):
         super().__init__()
@@ -467,7 +469,14 @@ class TextView(Dialog):
             yield Label(escape(self.title_text), classes="box-title")
             with VerticalScroll():
                 yield Static(self.text, markup=self.markup)
-            yield Static(t("F12 schließt"), classes="hint")
+            plain = t("F10 kopiert alles oder nur das Markierte, F12 schließt")
+            yield Static(t("F12 schließt") if self.markup else plain, classes="hint")
 
     def on_mount(self) -> None:
         self.query_one(VerticalScroll).focus()
+
+    def action_copy(self) -> None:
+        # what the mouse has marked comes first, the help with its markup is only good for that
+        if text := self.get_selected_text() or ("" if self.markup else self.text):
+            self.app.copy_to_clipboard(text)
+            self.query_one(".hint", Static).update(t("In die Zwischenablage kopiert, F12 schließt"))

@@ -302,16 +302,19 @@ def test_changing_an_invoice_keeps_its_hours(writer, zoho):
     assert sum(e["invoice_id"] == first.record_id for e in entries(zoho).values()) == 4
 
 
-def test_deleting_and_voiding_say_what_is_not_known(writer, zoho):
+def test_deleting_and_voiding_say_what_becomes_of_the_hours(writer, zoho):
     first = book(writer, plan_of(writer, *filled(writer, base_of(writer, "Uferwind"))))
     module, record = MODULES["invoices"], writer.client.get(f"invoices/{first.record_id}")["invoice"]
     (void,) = [a for a in module.actions if a.result["status"] == "void"]
-    made = delete_plan(module, record, writer.company)
-    for plan in (made, status_plan(module, void, record, writer.company)):
-        assert any("enthält erfasste Zeiten" in note for note in plan.notes)
+    made, voided = delete_plan(module, record, writer.company), status_plan(module, void, record, writer.company)
+    assert any("Ob Zoho sie danach wieder als offen führt" in note for note in made.notes)
+    assert any("auch nach dem Stornieren als abgerechnet" in note for note in voided.notes)
     plain = record_of(writer, "invoices", invoice_number="RE-2026-014")
     assert not any("erfasste Zeiten" in note for note in delete_plan(module, plain, writer.company).notes)
-    assert book(writer, made).status == BOOKED
+    assert book(writer, voided).status == BOOKED
+    assert any(e["invoice_id"] == first.record_id for e in entries(zoho).values())  # as seen with the real Zoho
+    gone = delete_plan(module, writer.client.get(f"invoices/{first.record_id}")["invoice"], writer.company)
+    assert book(writer, gone).status == BOOKED
     assert not any(e["invoice_id"] == first.record_id for e in entries(zoho).values())
 
 

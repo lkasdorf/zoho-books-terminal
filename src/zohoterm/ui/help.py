@@ -22,6 +22,7 @@ HELP = {
   F2 in der Firmenauswahl oder im Menü stellt die Sprache um, ebenso 8.6.
   F4 im Menü oder 8.7 wechselt die Ansicht des Menüs, wenn das Fenster groß genug ist.
   8.8 zeigt die Einstellungen, auch den Ordner, in dem die Auswahl für Belege beginnt.
+  8.3 zeigt das Buchungsprotokoll. Enter öffnet die Schritte einer Buchung, F10 (C) kopiert sie.
 
 [b]Codes vor den Zeilen[/b]
   2 Ändern  3 Kopieren  4 Löschen  5 Anzeigen  8 Belege  X Markieren
@@ -89,6 +90,7 @@ HELP = {
   F2 on the company screen or in the menu changes the language, and so does 8.6.
   F4 in the menu or 8.7 switches the view of the menu if the window is large enough.
   8.8 shows the settings, also the folder in which the list of files for receipts starts.
+  8.3 shows the booking log. Enter opens the steps of a booking, F10 (C) copies them.
 
 [b]Codes in front of the rows[/b]
   2 Edit  3 Copy  4 Delete  5 Show  8 Receipts  X Mark
