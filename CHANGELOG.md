@@ -46,6 +46,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - “Remove advance” was missing under F9 in the list of expense reports (7.2), because Zoho does not name the advances there.
 - The amount before advances is now called “Reimbursable” and no longer “To reimburse” in expense reports (7.2), and the preview of submitting one names the applied advance.
 - If an advance is larger than its expense report (7.2), the report now shows under “To be paid back” what the person owes, where it showed a negative amount to reimburse.
+- The filter “Not applied” in the list of advances (7.5) stayed empty.
 - A new advance (7.5) without an account was reported as different, because Zoho puts in an account by itself. The preview now says so.
 - Advances (7.5) of a company without approvals could not be changed or deleted, because Zoho approves them at once. Now they can be, as long as they are in no report.
 - The view of a sold asset called the sale “Sales”. The amount next to its invoice is now headed “Asset value”, because Zoho names the book value there and not the amount of the invoice.

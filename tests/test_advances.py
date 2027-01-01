@@ -185,6 +185,9 @@ def test_the_list_can_be_filtered(writer):
     assert found("Entwurf") == [DRAFT] and found("Genehmigt") == [FREE]
     assert found("Von mir zu genehmigen") == [WAITING]
     assert found("Alle", text="Kunden") == [WAITING]
+    assert sorted(found("Nicht verrechnet")) == [FREE, DRAFT, WAITING]
+    done(writer, apply(writer, FREE))
+    assert sorted(found("Nicht verrechnet")) == [DRAFT, WAITING]
 
 
 # --- handed in and decided ---

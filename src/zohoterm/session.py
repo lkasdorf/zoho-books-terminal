@@ -304,6 +304,10 @@ def _newest_first(module: Module, query: Query) -> bool:
     return query.descending if query.sort else module.order[1] == "D"
 
 
+# Asked for the one word, Zoho answers with the other.
+CALLED = {"unapplied": "unreported"}
+
+
 def _fits(module: Module, query: Query, row: dict) -> bool:
     if module.where and not module.where(row):
         return False
@@ -314,7 +318,7 @@ def _fits(module: Module, query: Query, row: dict) -> bool:
     # the recurring bills have no filter_by, only this; an advance has a second status for what became of it
     wanted = module.filters[query.filter_index][1].get("status") if module.filters else None
     said = [str(row[key]).lower() for key in ("status", "advance_status") if row.get(key)]
-    if wanted and said and wanted not in said:
+    if wanted and said and not {wanted, CALLED.get(wanted)} & set(said):
         return False
     if query.text and not module.search:
         needle = query.text.casefold()
