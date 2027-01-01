@@ -30,6 +30,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - The guided setup asks for the short word of a company and for the word that confirms bookings separately. Enter takes the short word for both.
 - A new document no longer takes over a tax rate that is inactive in Zoho, for example from a copy. The form says so and F4 shows the active ones.
 - An expense report with an advance applied can now be reimbursed here. The amount is the rest that Zoho names. Before, the program left such reports to Zoho.
+- The second view of the main menu, the one with large figures, needs a window of 81 rows instead of 79, because the menu has two more entries. In a lower window the first view appears.
 
 ### Fixed
 
