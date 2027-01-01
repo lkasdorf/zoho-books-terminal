@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+## [0.12.0] - 2027-01-01
+
 ### Added
 
 - Letters for dates as in QuickBooks: `m` and `h` for the first and the last day of the month, `y` and `r` for those of the year. In the German interface they are `m` and `e`, `j` and `r`.
@@ -343,7 +345,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - Start in read mode. Every booking is preceded by a preview, a search for duplicates and a typed confirmation. It is sent exactly once, then read back, and everything is logged.
 - Logins come from Proton Pass only and are never stored.
 
-[Unreleased]: https://github.com/lkasdorf/zoho-books-terminal/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/lkasdorf/zoho-books-terminal/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/lkasdorf/zoho-books-terminal/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/lkasdorf/zoho-books-terminal/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/lkasdorf/zoho-books-terminal/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/lkasdorf/zoho-books-terminal/compare/v0.8.0...v0.9.0
