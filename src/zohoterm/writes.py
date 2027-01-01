@@ -35,6 +35,7 @@ LABELS = {
     "due_date": "Fällig",
     "expiry_date": "Gültig bis",
     "delivery_date": "Liefertermin",
+    "shipment_date": "Liefertermin",
     "total": "Gesamt",
     "amount": "Betrag",
     "vendor_id": "Lieferant",
@@ -43,6 +44,9 @@ LABELS = {
     "account_id": "Konto",
     "bill_number": "Rechnungsnummer",
     "estimate_number": "Nummer",
+    "salesorder_number": "Nummer",
+    "estimate_id": "Angebot",
+    "salesorder_item_id": "Zeile des Auftrags",
     "purchaseorder_number": "Nummer",
     "purchaseorder_ids": "Bestellungen",
     "creditnote_number": "Nummer",
@@ -150,7 +154,8 @@ class Search:
 class Source:
     """The record a new one is made from, such as the quote behind an invoice or the credit behind a refund.
 
-    It must still be the same right before sending, and afterwards it has to show what became of it.
+    It must still be the same right before sending, and afterwards it has to show what became of it. Where the
+    documentation does not say what that is, `expect` is empty and the new record alone has to tell.
     """
 
     target: Target
@@ -620,7 +625,7 @@ class Gate:
                 outcome.check = t("in Zoho gefunden: ") + "; ".join(fresh) if fresh else missing
             else:
                 outcome.check = t("nicht prüfbar, bitte in Zoho nachsehen")
-            if plan.source:
+            if plan.source and plan.source.expect:
                 self._read_source(plan.source, outcome)
             if plan.taken:
                 self._read_taken(plan.taken, outcome)

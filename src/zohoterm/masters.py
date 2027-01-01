@@ -353,7 +353,7 @@ class Masters:
         return [Choice(str(r["contact_id"]), str(r.get("currency_code") or "")) for r in rows]
 
     def last(self, doc: str, contact_id: str, count: int = 1) -> list[dict]:
-        """The newest bills of a vendor or invoices of a customer with their lines, void ones left out."""
+        """The newest bills of a vendor, or invoices or orders of a customer, with their lines, void ones left out."""
         path, party = f"{doc}s", "vendor_id" if doc == "bill" else "customer_id"
         rows, _ = self.client.page(path, path, {party: contact_id, "sort_column": "date", "sort_order": "D"}, size=50)
         rows = [r for r in rows if r.get("status") != "void" and str(r.get(party)) == contact_id]

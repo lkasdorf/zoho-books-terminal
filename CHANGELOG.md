@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Added
 
+- Sales orders (1.9): enter, change, copy and delete them, open a draft without an email, void an order, send it by email and get its PDF. Zoho must have sales orders switched on in its settings, which takes the Professional plan or a higher one.
+- From quote to sales order: code `A` in list 1.2, or F9, opens the form of the sales order with the lines of the quote. Zoho links the two.
+- From sales order to invoice: code `R` in list 1.9, or F9, opens the invoice form with what is still open on the order. An order can be invoiced in parts. The view of an invoice names its order.
 - Settings (8.8): the word that confirms bookings can be chosen for each company, for example `GO`. Without a choice it is the short word of the company, as before. `DELETE`, `DUPLICATE` and `SEND` are still added, and `zoho-terminal release` still asks for the short word. If you choose a word of your own, the preview names the company in front of it.
 - The header of the main menu shows the version of the program and the Zoho user the login belongs to, as far as the window has room.
 - A website in English and German: <https://lkasdorf.github.io/zoho-books-terminal/>. It is built from `site/` with every change to `main`.

@@ -40,8 +40,11 @@ from ..forms import (
     form_for,
     from_estimate,
     from_order,
+    from_salesorder,
     load,
+    order_from_estimate,
     order_to_bill,
+    order_to_invoice,
     payment_for,
     people_of,
     refund_record,
@@ -112,6 +115,7 @@ CODES = {
     "B": "In Bericht legen",
     "E": "Erstatten",
     "N": "Nächster Monat",
+    "A": "In Auftrag umwandeln",
     "R": "In Rechnung umwandeln",
     "V": "Verrechnen",
     "Z": "Zuordnen",
@@ -195,13 +199,23 @@ class RecordActions:
             self.say(why_not or t("Erinnern lässt sich nur an offene Rechnungen"), "warn")
             after(None)
         elif code == "7":
-            what = t("Per Mail gehen von hier nur Rechnungen, Angebote, Gutschriften und Bestellungen hinaus")
-            self.say(what, "warn")
+            self.say(
+                t("Per Mail gehen von hier nur Rechnungen, Angebote, Aufträge, Gutschriften und Bestellungen hinaus"),
+                "warn",
+            )
             after(None)
-        elif code == "R" and module.key == "estimates" and row.get("status") == "invoiced":
+        elif code in ("A", "R") and module.key == "estimates" and row.get("status") == "invoiced":
             self.say(t("Angebot {} ist schon abgerechnet", row.get("estimate_number")), "warn")
             after(None)
-        elif code == "R" and module.key == "estimates":
+        elif code == "A" and module.key == "estimates":
+            self.to_order(module, row, after)
+        elif code == "A":
+            self.say(t("In einen Auftrag umwandeln lassen sich nur Angebote"), "warn")
+            after(None)
+        elif code == "R" and module.key == "salesorders" and (problem := order_to_invoice(row)):
+            self.say(problem, "warn")
+            after(None)
+        elif code == "R" and module.key in ("estimates", "salesorders"):
             self.to_invoice(module, row, after)
         elif code == "R" and module.key == "purchaseorders" and (problem := order_to_bill(row)):
             self.say(problem, "warn")
@@ -209,7 +223,7 @@ class RecordActions:
         elif code == "R" and module.key == "purchaseorders":
             self.to_bill(module, row, after)
         elif code == "R":
-            self.say(t("In eine Rechnung umwandeln lassen sich nur Angebote und Bestellungen"), "warn")
+            self.say(t("In eine Rechnung umwandeln lassen sich nur Angebote, Aufträge und Bestellungen"), "warn")
             after(None)
         elif code == "V" and module.key in OFFSETS and unpaid(row):
             self.set_off(module, row, after)
@@ -447,17 +461,33 @@ class RecordActions:
         self.job(prepare, ready, t("Auswahllisten werden geladen ..."))
 
     def to_invoice(self, module: Module, row: dict, after: Callable) -> None:
-        """The invoice form with this quote in it."""
+        """The invoice form with this quote in it, or with what is still open of this order."""
         session = self.session
 
         def prepare() -> tuple[dict, tuple[dict, list[dict]]]:
             record = load_record(session, module, row)
             before = session.masters.last("invoice", str(record.get("customer_id")), 2)
-            return record, from_estimate(record, before, session.masters)
+            make = from_salesorder if module.key == "salesorders" else from_estimate
+            return record, make(record, before, session.masters)
 
         def ready(found: tuple[dict, tuple[dict, list[dict]]]) -> None:
             record, (values, lines) = found
             self.app.push_screen(FormScreen("invoice", values, lines, origin=origin_of(module, record)), after)
+
+        self.job(prepare, ready, t("Auswahllisten werden geladen ..."))
+
+    def to_order(self, module: Module, row: dict, after: Callable) -> None:
+        """The form of a sales order with this quote in it."""
+        session = self.session
+
+        def prepare() -> tuple[dict, tuple[dict, list[dict]]]:
+            record = load_record(session, module, row)
+            before = session.masters.last("salesorder", str(record.get("customer_id")))
+            return record, order_from_estimate(record, before, session.masters)
+
+        def ready(found: tuple[dict, tuple[dict, list[dict]]]) -> None:
+            record, (values, lines) = found
+            self.app.push_screen(FormScreen("salesorder", values, lines, origin=origin_of(module, record)), after)
 
         self.job(prepare, ready, t("Auswahllisten werden geladen ..."))
 
@@ -757,6 +787,8 @@ class RecordActions:
         if module.mail and not is_void(row):
             out.append(("7", t(CODES["7"])))
         if module.key == "estimates" and row.get("status") != "invoiced":
+            out += [("A", t(CODES["A"])), ("R", t(CODES["R"]))]
+        if module.key == "salesorders" and (not row or not order_to_invoice(row)):
             out.append(("R", t(CODES["R"])))
         if module.key == "purchaseorders" and (not row or not order_to_bill(row)):
             out.append(("R", t("In Eingangsrechnung umwandeln")))

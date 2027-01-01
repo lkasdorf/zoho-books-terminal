@@ -29,12 +29,13 @@ HELP = {
 [b]Codes vor den Zeilen[/b]
   2 Ändern  3 Kopieren  4 Löschen  5 Anzeigen  8 Belege  X Markieren
   6 Kontoübersicht, nur bei Kunden und Lieferanten
-  7 Mail senden, nur bei Rechnungen, Angeboten, Gutschriften für Kunden und Bestellungen
+  7 Mail senden, nur bei Rechnungen, Angeboten, Aufträgen, Bestellungen und Gutschriften für Kunden
   9 Erinnern, nur bei offenen Rechnungen
+  A In Auftrag umwandeln, nur bei Angeboten
   B In Bericht legen, nur bei Auslagen in Zoho Expense (7.1)
   E Erstattung erfassen, nur bei offenen Gutschriften
   N Für den nächsten Monat anlegen, nur bei Journalen
-  R In Rechnung umwandeln, bei Angeboten und bei Bestellungen (Eingangsrechnung)
+  R In Rechnung umwandeln, bei Angeboten, Aufträgen und Bestellungen (Eingangsrechnung)
   V Mit Rechnungen verrechnen, nur bei offenen Gutschriften
   Z Zuordnen, nur bei offenen Bankumsätzen (3.6). Dort markiert X die passenden Buchungen
   Mehrere Zeilen lassen sich vorbelegen, Enter arbeitet sie von oben ab.
@@ -100,12 +101,13 @@ HELP = {
 [b]Codes in front of the rows[/b]
   2 Edit  3 Copy  4 Delete  5 Show  8 Receipts  X Mark
   6 Account overview, only for customers and vendors
-  7 Send email, only for invoices, quotes, credit notes and purchase orders
+  7 Send email, only for invoices, quotes, sales orders, purchase orders and credit notes
   9 Remind, only for open invoices
+  A Convert to sales order, only for quotes
   B Put into a report, only for employee expenses (7.1)
   E Enter a refund, only for open credits
   N Enter for the next month, only for journals
-  R Convert to invoice, for quotes and for purchase orders (bill)
+  R Convert to invoice, for quotes, sales orders and purchase orders (bill)
   V Apply to invoices or bills, only for open credits
   Z Match, only for open statement lines (3.6). There X marks the bookings that belong to it
   Several rows can be given a code, Enter works through them from the top.

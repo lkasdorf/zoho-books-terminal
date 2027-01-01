@@ -134,6 +134,7 @@ SALES_FIELDS = (
     FormField("project", "Projekt", "lookup", lookup="projects"),
     FormField("tax", "Steuer", "lookup", lookup="taxes"),
 )
+ORDERED_FIELDS = tuple(f for f in SALES_FIELDS if f.key != "account")  # no account is documented for an order
 BILL_FIELDS = (
     FormField("account", "Konto", "lookup", True, "accounts"),
     FormField("description", "Text"),
@@ -339,6 +340,26 @@ FORMS: dict[str, FormSpec] = {
                 RECEIPT,
             ),
             SALES_FIELDS,
+            "Positionen",
+        ),
+        FormSpec(
+            "salesorder",
+            "Auftrag",
+            "salesorders",
+            (
+                FormField("customer", "Kunde", "lookup", True, "customers"),
+                FormField("salesorder_number", "Nummer", hint="leer: Zoho vergibt sie"),
+                FormField("date", "Datum", "date", True, default="today"),
+                FormField("shipment_date", "Liefertermin", "date", hint="leer: ohne Termin"),
+                CURRENCY,
+                RATE,
+                TAX_MODE,
+                FormField("reference_number", "Referenz"),
+                FormField("notes", "Notiz", hint="steht auf dem Auftrag, F4 für mehrere Zeilen"),
+                FormField("terms", "Bedingungen"),
+                RECEIPT,
+            ),
+            ORDERED_FIELDS,
             "Positionen",
         ),
         FormSpec(
@@ -700,6 +721,10 @@ ORDER_NOTE = (
     "Diese Rechnung gehört zu einer Bestellung. Zoho führt die Bestellung wieder als offen, sobald keine Rechnung dazu "
     "mehr da ist."
 )
+SOLD_NOTE = (
+    "Diese Rechnung gehört zu einem Auftrag. Ob Zoho ihn danach wieder als offen führt, ist nicht dokumentiert. "
+    "Bitte in der Liste der Aufträge nachsehen."
+)
 CREDIT_FORMS = {"invoices": "creditnote", "bills": "vendorcredit"}  # what takes back a document of this module
 PAYMENTS = {"vendorpayment": ("bill", "vendor"), "customerpayment": ("invoice", "customer")}  # settles what of whom
 # what Zoho calls a booking between two accounts, and the form for it
@@ -923,6 +948,7 @@ TEXTS = ("subject_content", "notes", "terms")  # what a new invoice may repeat, 
 TAGGED = (
     "invoice",
     "estimate",
+    "salesorder",
     "purchaseorder",
     "creditnote",
     "vendorcredit",
@@ -1075,6 +1101,7 @@ def load(form: FormSpec, record: dict, masters: Masters, copy: bool = False) -> 
             "bill_number",
             "invoice_number",
             "estimate_number",
+            "salesorder_number",
             "purchaseorder_number",
             "creditnote_number",
             "vendor_credit_number",
@@ -1089,7 +1116,7 @@ def load(form: FormSpec, record: dict, masters: Masters, copy: bool = False) -> 
             values.pop(key, None)
         if "date" in values:
             values["date"] = date.today()
-        for key in ("due_date", "expiry_date", "delivery_date", "start_date", "end_date"):
+        for key in ("due_date", "expiry_date", "delivery_date", "shipment_date", "start_date", "end_date"):
             values.pop(key, None)
     known = {f.key for f in form.fields} | {"_paid"}
     return {k: v for k, v in values.items() if k in known and v not in (None, "")}, lines
@@ -1172,15 +1199,8 @@ def template(form: FormSpec, records: list[dict], masters: Masters) -> tuple[dic
     return head, [{k: v for k, v in line.items() if k in known} for line in lines]
 
 
-def from_estimate(record: dict, invoices: list[dict], masters: Masters) -> tuple[dict, list[dict]]:
-    """An invoice for this quote. What was offered comes from the quote, everything else from the last invoices.
-
-    So note and terms are those of an invoice. Only a customer without one gets the texts of the quote.
-    """
-    number = str(record.get("estimate_number") or "")
-    if record.get("status") == "invoiced":
-        raise InputError(t("Angebot {} ist schon abgerechnet", number))
-    form = FORMS["invoice"]
+def _agreed(form: FormSpec, record: dict, number: str, masters: Masters) -> tuple[dict, list[dict]]:
+    """What a quote or an order from a customer says, in the form for the document that follows from it."""
     values, lines = load(form, record, masters)
     project = _project(record, masters)
     for line in lines:
@@ -1192,12 +1212,23 @@ def from_estimate(record: dict, invoices: list[dict], masters: Masters) -> tuple
         rate = to_decimal(values["currency"].data.get("exchange_rate"))
         values |= {"exchange_rate": rate} if rate else {}
     values["reference_number"] = record.get("reference_number") or number
+    return values, lines
+
+
+def _to_invoice(record: dict, number: str, invoices: list[dict], masters: Masters) -> tuple[dict, list[dict], dict]:
+    """An invoice for this quote or order. What was agreed comes from there, everything else from the last invoices.
+
+    So note and terms are those of an invoice. Only a customer without one gets the texts of the quote or the order.
+    The third thing is what the preview has to know about all this.
+    """
+    form = FORMS["invoice"]
+    values, lines = _agreed(form, record, number, masters)
     if invoices:
         head, _ = template(form, invoices, masters)
         for key in ("notes", "terms"):
             values.pop(key, None)
         values |= {k: head[k] for k in ("notes", "terms", "_terms") if head.get(k) is not None}
-        # subject and lines are those of the quote, so nothing in them is left from an invoice
+        # subject and lines are not those of an invoice, so nothing in them is left from one
         texts = {k: v for k, v in head["_standing"]["texts"].items() if k != "subject_content"}
         values["_standing"] = head["_standing"] | {
             "texts": texts,
@@ -1205,12 +1236,77 @@ def from_estimate(record: dict, invoices: list[dict], masters: Masters) -> tuple
             "quantities": set(),
             "hours": False,
         }
-    values["_estimate"] = {
-        "record": record,
-        "worth": _worth(values, lines),
-        "texts": {} if invoices else {k: values[k] for k in ("notes", "terms") if k in values},
-    }
-    return values, lines
+    texts = {} if invoices else {k: values[k] for k in ("notes", "terms") if k in values}
+    return values, lines, {"record": record, "worth": _worth(values, lines), "texts": texts}
+
+
+def _still_to_invoice(quote: dict) -> str:
+    """The number of a quote that is not invoiced yet."""
+    number = str(quote.get("estimate_number") or "")
+    if quote.get("status") == "invoiced":
+        raise InputError(t("Angebot {} ist schon abgerechnet", number))
+    return number
+
+
+def from_estimate(record: dict, invoices: list[dict], masters: Masters) -> tuple[dict, list[dict]]:
+    """An invoice for this quote."""
+    values, lines, about = _to_invoice(record, _still_to_invoice(record), invoices, masters)
+    return values | {"_estimate": about}, lines
+
+
+def order_from_estimate(record: dict, orders: list[dict], masters: Masters) -> tuple[dict, list[dict]]:
+    """A sales order for this quote. Note and terms are those of the customer's last order, if there is one."""
+    number = _still_to_invoice(record)
+    values, lines = _agreed(FORMS["salesorder"], record, number, masters)
+    told = orders[0] if orders else record
+    texts = {k: str(told[k]) for k in ("notes", "terms") if told.get(k)}
+    for key in ("notes", "terms"):
+        values.pop(key, None)
+    about = {"record": record, "worth": _worth(values, lines), "texts": texts}
+    about["from"] = str(told.get("salesorder_number") or number)
+    return values | texts | {"_estimate": about}, lines
+
+
+def order_to_invoice(record: dict) -> str:
+    """What speaks against an invoice for this sales order, or "" if there can be one."""
+    number, status = str(record.get("salesorder_number") or ""), record.get("status")
+    if status == "draft":
+        return t("Auftrag {} ist noch ein Entwurf. Bitte zuerst per Mail senden oder mit F9 öffnen", number)
+    if status in ("invoiced", "closed"):
+        return t("Auftrag {} ist schon abgerechnet", number)
+    if status not in ("open", "overdue", "partially_invoiced"):
+        return t("Zu Auftrag {} gibt es keine Rechnung, sein Status: {}", number, show(status, "status"))
+    return ""
+
+
+def _not_invoiced(row: dict) -> Decimal:
+    """How much of a line of an order is still to be invoiced, as far as Zoho says so.
+
+    How much is invoiced is documented for the inventory of Zoho only, whether anything is for the books as well.
+    """
+    quantity, done = (to_decimal(row.get(key)) for key in ("quantity", "quantity_invoiced"))
+    if done is None:
+        done = quantity if row.get("is_invoiced") else ZERO
+    return max((quantity or ZERO) - (done or ZERO), ZERO)
+
+
+def from_salesorder(record: dict, invoices: list[dict], masters: Masters) -> tuple[dict, list[dict]]:
+    """An invoice for what is still open of this order."""
+    if problem := order_to_invoice(record):
+        raise InputError(problem)
+    number = str(record.get("salesorder_number") or "")
+    rows = [
+        {**row, "quantity": left}
+        for row in record.get("line_items") or []
+        if row.get("line_item_id") and (left := _not_invoiced(row)) > 0
+    ]
+    if not rows:
+        raise InputError(t("Zoho nennt zu Auftrag {} keine offenen Positionen", number))
+    values, lines, about = _to_invoice({**record, "line_items": rows}, number, invoices, masters)
+    for line, row in zip(lines, rows, strict=True):
+        line["_line"]["salesorder_item_id"] = str(row["line_item_id"])
+    left = {str(row["line_item_id"]): row["quantity"] for row in rows}
+    return values | {"_sold": {**about, "record": record, "left": left}}, lines
 
 
 def order_to_bill(record: dict) -> str:
@@ -1997,15 +2093,21 @@ def _bill(form: FormSpec, values: dict, lines: list[dict], masters: Masters, old
     )
 
 
-def _same_document(key: str, who: Choice, number: str | None, day: date, total: Decimal, dead: str) -> Search:
-    """Documents of this contact with the same number, or with the same total on the same day."""
+def _same_document(
+    key: str, who: Choice, number: str | None, day: date, total: Decimal, dead: str, since: str = ""
+) -> Search:
+    """Documents of this contact with the same number, or with the same total on the same day.
+
+    What is made from another record could have been made from it on any day `since` then.
+    """
     module, party = MODULES[key], "vendor" if key in ("vendorcredits", "purchaseorders") else "customer"
     name = module.name_field
 
     def same(row: dict) -> bool:
         if row.get("status") == dead or str(row.get(f"{party}_id") or who.id) != who.id:
             return False
-        return same_text(row.get(name), number) or (_within(row, day, 0) and _same_amount(row, "total", total))
+        when = str(row.get("date") or "") >= since if since else _within(row, day, 0)
+        return same_text(row.get(name), number) or (when and _same_amount(row, "total", total))
 
     return Search(
         module.path,
@@ -2089,6 +2191,161 @@ def _estimate(form: FormSpec, values: dict, lines: list[dict], masters: Masters,
         tuple(notes),
         _own_number(number, (old or {}).get("estimate_number")),
     )
+
+
+def _salesorder(form: FormSpec, values: dict, lines: list[dict], masters: Masters, old: dict | None) -> _Draft:
+    """An order from a customer. Nothing is booked with it, only with the invoice for it."""
+    currency, rate = _money(values, masters)
+    amounts = _sales_amounts(lines)
+    gross, net, tax, total = _taxes(values, lines, amounts)
+    customer, number, day = values["customer"], values.get("salesorder_number"), values["date"]
+    until = values.get("shipment_date")
+    if until and until < day:
+        raise InputError(t("Der Liefertermin liegt vor dem Datum"))
+    offered, offered_back, offer, more, source = ({}, {}, [], [], None) if old else _behind(form, values, lines)
+    persons = [
+        {k: p[k] for k in ("contact_person_id", "communication_preference") if p.get(k)}
+        for p in (old or {}).get("contact_persons_associated") or []
+    ]
+    empty = "" if old else None
+    body = {
+        **offered,
+        **_keep(
+            old,
+            "template_id",
+            "estimate_id",
+            "salesperson_id",
+            "salesperson_name",
+            "merchant_id",
+            "location_id",
+            "pricebook_id",
+            "delivery_method",
+            "billing_address_id",
+            "shipping_address_id",
+            "crm_owner_id",
+            "zcrm_potential_id",
+            *TOGETHER,
+        ),
+        "contact_persons_associated": persons or None,
+        "tags": _tags(old or {}),
+        "customer_id": customer.id,
+        "salesorder_number": number or None,
+        "date": day.isoformat(),
+        "shipment_date": until.isoformat() if until else empty,
+        "currency_id": currency.id,
+        "exchange_rate": _num(rate),
+        "is_inclusive_tax": gross,
+        "reference_number": values.get("reference_number") or "",
+        "notes": values.get("notes") or "",
+        "terms": values.get("terms") or empty,
+        "line_items": [_project_line(line, "location_id", "line_item_category") for line in lines],
+    }
+    charges = _charges(body, lines)
+    shown, later = _sums_with(charges, net, tax, total, currency, rate, masters)
+    expect = {
+        "customer_id": customer.id,
+        "salesorder_number": number,
+        "date": day.isoformat(),
+        "shipment_date": until.isoformat() if until else empty,
+        "currency_id": currency.id,
+        "line_items": [
+            {"rate": line["rate"], "quantity": line["quantity"]}
+            | ({"project_id": line["project"].id} if line.get("project") else {})
+            for line in lines
+        ],
+        **({"terms": values["terms"]} if values.get("terms") else {}),
+        **({} if charges else _expected_sum(gross, tax, net, total)),
+        **offered_back,
+    }
+    notes = [*more, *later]
+    if not old:
+        notes.insert(0, t("Der Auftrag wird als Entwurf angelegt und nicht verschickt."))
+    elif old.get("status") not in ("draft", None):
+        notes.append(t("Der Kunde kennt vielleicht den bisherigen Stand: {}", show(old["status"], "status")))
+    if is_invoiced(old or {}):
+        notes.append(t("Zu diesem Auftrag gibt es schon eine Rechnung. Sie ändert sich nicht mit."))
+    since = min(str(source.before.get("date") or "")[:10], day.isoformat()) if source else ""
+    return _Draft(
+        _clean(body),
+        _clean(expect),
+        [*offer, *shown],
+        _same_document("salesorders", customer, number, day, offered_back.get("total", total), "void", since),
+        tuple(notes),
+        _own_number(number, (old or {}).get("salesorder_number")),
+        source=source,
+    )
+
+
+def is_invoiced(order: dict) -> bool:
+    """Something of this order from a customer stands on an invoice."""
+    return order.get("status") in ("partially_invoiced", "invoiced", "closed") or bool(_invoices_of(order))
+
+
+def _invoices_of(order: dict) -> list[dict]:
+    """The invoices for an order from a customer, if Zoho names them. Only its inventory is documented with them."""
+    return [row for row in order.get("invoices") or [] if not is_void(row)]
+
+
+def _comes_from_order(invoice: dict) -> bool:
+    lines = invoice.get("line_items") or []
+    return bool(invoice.get("salesorder_id") or any(line.get("salesorder_item_id") for line in lines))
+
+
+def _sold(values: dict, lines: list[dict]) -> tuple[dict, dict, list[tuple[str, str]], list[str], Source | None]:
+    """Of the order behind an invoice: what goes along, what must be read back, preview, notes and what to watch."""
+    order = values.get("_sold")
+    if not order:
+        return {}, {}, [], [], None
+    record, left = order["record"], order["left"]
+    number, partly = str(record.get("salesorder_number") or ""), record.get("status") == "partially_invoiced"
+    if values["customer"].id != str(record.get("customer_id")):
+        raise InputError(t("Auftrag {} gehört zu {}, der Kunde muss bleiben", number, record.get("customer_name")))
+    taken: dict[str, Decimal] = {}
+    notes = []
+    for place, line in enumerate(lines, 1):
+        if key := _ordered_as(line):
+            taken[key] = taken.get(key, ZERO) + line["quantity"]
+            if taken[key] > left.get(key, ZERO):
+                more = t("Zeile {}: mehr, als an Auftrag {} noch offen ist. Zoho kann das ablehnen", place, number)
+                notes.append(more)
+    if not taken:
+        raise InputError(t("Keine Position stammt noch aus Auftrag {}, so gehört die Rechnung nicht zu ihm", number))
+    worth = f"{show_amount(record.get('total'))} {record.get('currency_code') or ''}".strip()
+    if partly and any(row.get("quantity_invoiced") is None for row in record.get("line_items") or []):
+        notes.append(
+            t("Auftrag {} ist schon teilweise abgerechnet, und Zoho nennt die Mengen nicht. Bitte jede prüfen.", number)
+        )
+    elif partly:
+        notes.append(t("Auftrag {} ist schon teilweise abgerechnet, hier steht der Rest laut Zoho.", number))
+    if there := _invoices_of(record):
+        names = ", ".join(f"{row.get('invoice_number')} ({show(row.get('status'), 'status')})" for row in there)
+        notes.append(t("Zu Auftrag {} gibt es schon: {}", number, names))
+    if any(taken.get(key, ZERO) < quantity for key, quantity in left.items()):
+        notes.append(t("Der Rest von Auftrag {} bleibt offen.", number))
+    same = _worth(values, lines) == order["worth"]
+    if not same:
+        notes.append(t("Die Positionen weichen von Auftrag {} über {} ab", number, worth))
+    texts = [
+        f.label for f in FORMS["invoice"].fields if values.get(f.key) and values[f.key] == order["texts"].get(f.key)
+    ]
+    if texts:
+        notes.append(t("Steht noch wie in {}: {}", number, ", ".join(texts)))
+    kept = (*TOGETHER, "salesperson_id", "salesperson_name")
+    body = {k: record[k] for k in kept if record.get(k) not in (None, "")}
+    if partly:  # a percentage is meant for every part, an amount may be on an invoice already
+        once = [key for key in CHARGES if _counts(body.get(key)) and "%" not in str(body[key])]
+        body = {k: v for k, v in body.items() if k not in once}
+        if once:
+            names = ", ".join(t(CHARGES[key]) for key in once)
+            notes.append(t("Nicht übernommen, weil vielleicht schon abgerechnet: {}", names))
+    if own := [str(f.get("label") or "") for f in record.get("custom_fields") or [] if f.get("value")]:
+        notes.append(t("Nicht übernommen: {}", ", ".join(own)))
+    # what an order says while the invoice for it is a draft is not documented, so the lines of the invoice have to tell
+    source = Source(target_of(MODULES["salesorders"]), record, {}, t("Auftrag {}", number))
+    whole = same and not partly and record.get("total") is not None
+    expect = {"total": to_decimal(record["total"])} if whole else {}
+    shown = [(t("Auftrag"), f"{number}, {worth}, {show(record.get('status'), 'status')}")]
+    return body, expect, shown, notes, source
 
 
 def _order(form: FormSpec, values: dict, lines: list[dict], masters: Masters, old: dict | None) -> _Draft:
@@ -2226,8 +2483,10 @@ def _names(record_id: str, name: str) -> Callable[[object], str]:
     return named
 
 
-def _behind(values: dict, lines: list[dict]) -> tuple[dict, dict, list[tuple[str, str]], list[str], Source | None]:
-    """Of the quote behind an invoice: what goes along, what must be read back, preview, notes and what to watch."""
+def _behind(
+    form: FormSpec, values: dict, lines: list[dict]
+) -> tuple[dict, dict, list[tuple[str, str]], list[str], Source | None]:
+    """Of the quote behind an invoice or an order: what goes along and must be read back, preview, notes, source."""
     quote = values.get("_estimate")
     if not quote:
         return {}, {}, [], [], None
@@ -2236,23 +2495,26 @@ def _behind(values: dict, lines: list[dict]) -> tuple[dict, dict, list[tuple[str
     if customer.id != str(record.get("customer_id")):
         raise InputError(t("Angebot {} gehört zu {}, der Kunde muss bleiben", number, record.get("customer_name")))
     body = {k: record[k] for k in (*TOGETHER, "salesperson_id", "salesperson_name") if record.get(k) not in (None, "")}
-    body["invoiced_estimate_id"] = str(record["estimate_id"])
+    invoiced = form.module == "invoices"
+    body["invoiced_estimate_id" if invoiced else "estimate_id"] = str(record["estimate_id"])
     worth, notes = f"{show_amount(record.get('total'))} {record.get('currency_code') or ''}".strip(), []
     if record.get("status") != "accepted":
         notes.append(t("Angebot {} ist nicht als angenommen markiert, sein Status: {}", number, status))
     same = _worth(values, lines) == quote["worth"]
     if not same:
         notes.append(t("Die Positionen weichen von Angebot {} über {} ab", number, worth))
-    texts = [
-        f.label for f in FORMS["invoice"].fields if values.get(f.key) and values[f.key] == quote["texts"].get(f.key)
-    ]
+    texts = [f.label for f in form.fields if values.get(f.key) and values[f.key] == quote["texts"].get(f.key)]
     if texts:
-        notes.append(t("Steht noch wie in {}: {}", number, ", ".join(texts)))
+        notes.append(t("Steht noch wie in {}: {}", quote.get("from") or number, ", ".join(texts)))
     if left := [str(f.get("label") or "") for f in record.get("custom_fields") or [] if f.get("value")]:
         notes.append(t("Nicht übernommen: {}", ", ".join(left)))
 
-    source = Source(target_of(MODULES["estimates"]), record, {"status": status_in("invoiced")}, t("Angebot {}", number))
+    # what becomes of a quote that an order was made from is not documented
+    became = {"status": status_in("invoiced")} if invoiced else {}
+    source = Source(target_of(MODULES["estimates"]), record, became, t("Angebot {}", number))
     expect = {"total": to_decimal(record.get("total"))} if same and record.get("total") is not None else {}
+    if not invoiced:
+        expect["estimate_id"] = body["estimate_id"]
     return body, expect, [(t("Angebot"), f"{number}, {worth}, {status}")], notes, source
 
 
@@ -2262,7 +2524,8 @@ def _invoice(form: FormSpec, values: dict, lines: list[dict], masters: Masters, 
     gross, net, tax, total = _taxes(values, lines, amounts)
     customer, number, day, due = values["customer"], values.get("invoice_number"), values["date"], _due(values)
     standing, standing_back, shown, notes = ({}, {}, [], []) if old else _from_last(form, values, lines)
-    offered, offered_back, offer, more, source = ({}, {}, [], [], None) if old else _behind(values, lines)
+    behind = _sold(values, lines) if values.get("_sold") else _behind(form, values, lines)
+    offered, offered_back, offer, more, source = ({}, {}, [], [], None) if old else behind
     worked, check, taken = values["_hours"].about(values, lines) if values.get("_hours") else ([], [], None)
     body = {
         **standing,
@@ -2293,6 +2556,7 @@ def _invoice(form: FormSpec, values: dict, lines: list[dict], masters: Masters, 
             {"rate": line["rate"], "quantity": line["quantity"]}
             | ({"project_id": line["project"].id} if line.get("project") else {})
             | ({"time_entry_ids": _those(ids)} if (ids := _hours_of(line)) else {})
+            | ({"salesorder_item_id": ordered} if (ordered := _ordered_as(line)) else {})
             for line in lines
         ],
         **({"terms": values["terms"]} if values.get("terms") else {}),
@@ -2302,16 +2566,22 @@ def _invoice(form: FormSpec, values: dict, lines: list[dict], masters: Masters, 
     }
     if not old:
         notes = [t("Die Rechnung wird als Entwurf angelegt und nicht verschickt."), *check, *more, *notes]
+    since = min(str(source.before.get("date") or "")[:10], day.isoformat()) if values.get("_sold") and source else ""
     return _Draft(
         _clean(body),
         _clean(expect),
         [*offer, *worked, *sums, *shown],
-        _same_document("invoices", customer, number, day, total, "void"),
+        _same_document("invoices", customer, number, day, offered_back.get("total", total), "void", since),
         (*notes, *later),
         _own_number(number, (old or {}).get("invoice_number")),
         source=source,
         taken=taken,
     )
+
+
+def _ordered_as(line: dict) -> str:
+    """The line of a customer's order that a line of an invoice belongs to."""
+    return str((line.get("_line") or {}).get("salesorder_item_id") or "")
 
 
 def _hours_of(line: dict) -> list[str]:
@@ -3713,6 +3983,7 @@ BUILDERS: dict[str, Callable[..., _Draft]] = {
     "vendorpayment": _payment,
     "invoice": _invoice,
     "estimate": _estimate,
+    "salesorder": _salesorder,
     "purchaseorder": _order,
     "creditnote": _creditnote,
     "vendorcredit": _vendorcredit,
@@ -3835,6 +4106,10 @@ def delete_plan(module: Module, record: dict, company: Company) -> Plan:
         notes.append(t(SETTLED_NOTE))
     if _bills_hours(module, record):
         notes.append(t(HOURS_NOTE))
+    if module.key == "invoices" and _comes_from_order(record):
+        notes.append(t(SOLD_NOTE))
+    if module.key == "salesorders" and is_invoiced(record):
+        notes.append(t("Zu diesem Auftrag gibt es schon eine Rechnung. Abgerechnete Aufträge löscht Zoho nicht."))
     if module.key == "bills" and record.get("purchaseorder_ids"):
         notes.append(t(ORDER_NOTE))
     if module.key == "purchaseorders" and is_billed(record):
@@ -3889,6 +4164,8 @@ def status_plan(module: Module, action: StatusAction, record: dict, company: Com
         notes.append(t(REFUNDED_NOTE))
     if wanted == "void" and _bills_hours(module, record):
         notes.append(t(VOID_HOURS_NOTE))
+    if wanted == "void" and module.key == "invoices" and _comes_from_order(record):
+        notes.append(t(SOLD_NOTE))
     if wanted == "void" and module.key == "bills" and record.get("purchaseorder_ids"):
         notes.append(t(VOID_ORDER_NOTE))
     return Plan(
