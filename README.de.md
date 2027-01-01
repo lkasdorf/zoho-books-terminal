@@ -1,6 +1,6 @@
 # zoho-terminal: Terminal-Oberfläche für Zoho Books und Zoho Expense
 
-[English](README.md)
+[Webseite](https://lkasdorf.github.io/zoho-books-terminal/de/) · [English](README.md)
 
 [![PyPI](https://img.shields.io/pypi/v/zoho-terminal)](https://pypi.org/project/zoho-terminal/)
 [![Tests](https://github.com/lkasdorf/zoho-books-terminal/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/lkasdorf/zoho-books-terminal/actions/workflows/tests.yml)
