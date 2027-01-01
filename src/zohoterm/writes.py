@@ -119,6 +119,26 @@ LABELS = {
     "tax_name": "Name",
     "tax_percentage": "Prozent",
     "tax_type": "Art",
+    "asset_name": "Name",
+    "fixed_asset_type_id": "Anlagenart",
+    "fixed_asset_type_name": "Name",
+    "asset_account_id": "Anlagekonto",
+    "asset_cost": "Anschaffungskosten",
+    "asset_purchase_date": "Gekauft am",
+    "current_asset_value": "Buchwert",
+    "depreciation_method": "Abschreibung",
+    "depreciation_percentage": "Satz in Prozent",
+    "depreciation_frequency": "Turnus",
+    "total_life": "Nutzungsdauer",
+    "computation_type": "Berechnung",
+    "depreciation_start_date": "Abschreibung ab",
+    "dep_start_value": "Startwert",
+    "salvage_value": "Restwert",
+    "expense_account_id": "Aufwand auf",
+    "depreciation_account_id": "Wertberichtigung",
+    "serial_no": "Seriennummer",
+    "warranty_expiry_date": "Garantie bis",
+    "associated_transactions": "Belege",
 }
 
 
@@ -590,6 +610,8 @@ class Gate:
             # bookings of the bank are documented with neither, then all that is about to be replaced counts
             wanted = plan.request.body or now
             known = [key for key in wanted if key in plan.before and key in now]
+        if not known:  # an asset names no time of its last change, but Zoho goes on writing it down
+            known = [key for key in ("status", "current_asset_value") if key in plan.before and key in now]
         # an invoice may have taken up the hours without touching the time of their last change
         known += [key for key in ("billed_status",) if key in plan.before and key in now]
         return any(plan.before[key] != now[key] for key in known)

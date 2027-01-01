@@ -52,6 +52,46 @@ def _accounts(base: str) -> list[dict]:
     ]
 
 
+def _asset_type(number: str, name: str, method: str, percent: float, months: int) -> dict:
+    return {
+        "fixed_asset_type_id": number,
+        "fixed_asset_type_name": name,
+        "depreciation_method": method,
+        "depreciation_percentage": percent,
+        "depreciation_frequency": "monthly",
+        "total_life": months,
+        "computation_type": "prorata_basis",
+        "expense_account_id": "A2070",
+        "expense_account_name": "2070_Abschreibung",
+        "depreciation_account_id": "A1510",
+        "depreciation_account_name": "1510_Abschreibung Fahrzeuge",
+    }
+
+
+def _asset(number: str, count: int, name: str, status: str, bought: str, cost: float, place: str) -> dict:
+    return {
+        **_asset_type("AT1", "Fahrzeuge", "straight_line", 0, 72),
+        "fixed_asset_id": number,
+        "asset_number": f"AN-{count}",
+        "asset_name": name,
+        "status": status,
+        "asset_account_id": "A1500",
+        "asset_account_name": "1500_Fahrzeuge",
+        "asset_purchase_date": bought,
+        "depreciation_start_date": bought,
+        "asset_cost": cost,
+        "dep_start_value": cost,
+        "salvage_value": 0,
+        "serial_no": "",
+        "warranty_expiry_date": "",
+        "description": "",
+        "notes": "",
+        "tags": [],
+        "custom_fields": [{"customfield_id": "AF1", "label": "Standort", "value": place}] if place else [],
+        "created_time": 1767225600000 + count,
+    }
+
+
 TAG = {"tag_id": "T1", "tag_name": "Bereich", "tag_option_id": "T1A", "tag_option_name": "Beratung"}
 
 
@@ -712,6 +752,21 @@ def books(company: str, today: date) -> dict[str, list[dict]]:
                 "is_active": True,
             },
             {"field_id": "RF2", "label": "Prüfnummer", "data_type": "string", "entity": "invoice", "is_active": True},
+            {
+                "field_id": "AF1",
+                "label": "Standort",
+                "data_type": "dropdown",
+                "entity": "fixed_asset",
+                "is_active": True,
+                "values": [{"name": "Büro"}, {"name": "Lager"}],
+            },
+            {
+                "field_id": "AF2",
+                "label": "Kennzeichen",
+                "data_type": "string",
+                "entity": "fixed_asset",
+                "is_active": True,
+            },
         ],
         "chartofaccounts": _accounts(base),
         "contacts": contacts,
@@ -869,20 +924,16 @@ def books(company: str, today: date) -> dict[str, list[dict]]:
                 "is_current_user": False,
             },
         ],
+        "fixedassettypes": [
+            _asset_type("AT1", "Fahrzeuge", "straight_line", 0, 72),
+            _asset_type("AT2", "Büroausstattung", "declining_method", 30, 60),
+        ],
         "fixedassets": []
         if company == "beispiel"
         else [
-            {
-                "fixed_asset_id": "F1",
-                "asset_number": "AN-1",
-                "asset_name": "Lieferwagen",
-                "status": "active",
-                "fixed_asset_type_name": "Fahrzeuge",
-                "asset_purchase_date": day(360),
-                "asset_cost": unit * 45,
-                "current_asset_value": unit * 38,
-                "depreciation_method": "straight_line",
-            }
+            # what has been written off so far is in the journals
+            _asset("F1", 1, "Lieferwagen", "active", day(360), unit * 45, "Lager"),
+            _asset("F2", 2, "Anhänger", "draft", day(20), unit * 6, ""),
         ],
         "estimates": _estimates(base, other, unit, rate, vat, today),
         "creditnotes": customers,
