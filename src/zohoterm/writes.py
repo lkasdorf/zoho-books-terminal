@@ -17,7 +17,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from decimal import Decimal
 
-from .api import _ISSUER, ApiError, Permit, Reply, Request, ZohoClient
+from .api import _ISSUER, ApiError, Permit, Reply, Request, Upload, ZohoClient
 from .config import WRITE
 from .i18n import t
 from .journal import BookingLog, LogError
@@ -191,6 +191,14 @@ class Trace:
 
 
 @dataclass(frozen=True)
+class Receipt:
+    """A file that goes to the new record right after the booking, shown in its preview and confirmed with it."""
+
+    upload: Upload
+    plan: Callable[[dict], Plan]  # made from the record that was read back
+
+
+@dataclass(frozen=True)
 class Plan:
     company: str  # key of the company the plan was made for
     action: str  # "Bill anlegen"
@@ -208,6 +216,7 @@ class Plan:
     text: str = ""  # the mail to read in the preview
     # the next booking, made from the record this one left; it gets its own preview and confirmation
     then: Callable[[dict], Plan] | None = None
+    receipt: Receipt | None = None
     source: Source | None = None  # what the new record is made from
     taken: Taken | None = None  # what it uses up
     entries: tuple[Entry, ...] = ()  # of a journal, shown as T accounts
@@ -223,6 +232,15 @@ class Plan:
             content += [req.upload.name, hashlib.sha256(req.upload.content).hexdigest()]
         text = json.dumps(content, sort_keys=True, ensure_ascii=False, default=str)
         return hashlib.sha256(text.encode()).hexdigest()
+
+    @property
+    def seal(self) -> str:
+        """What a confirmation is for: the booking and the receipt. The log knows a booking by its digest alone."""
+        if not self.receipt:
+            return self.digest
+        file = self.receipt.upload
+        parts = (self.digest, file.field, file.name, hashlib.sha256(file.content).hexdigest())
+        return hashlib.sha256("\n".join(parts).encode()).hexdigest()
 
 
 @dataclass(frozen=True)
@@ -264,6 +282,7 @@ class Outcome:
     gone: bool = False  # deleted, or no longer in the list it was opened from
     number: str = ""  # number of the booking in the log
     next_plan: Plan | None = None  # what plan.then made of the record
+    receipt: Outcome | None = None  # what became of the receipt that was confirmed with it
 
 
 def normalise(typed: str) -> str:
@@ -398,14 +417,42 @@ class Gate:
             word += t(" DOPPELT")
         elif plan.sends:
             word += t(" SENDEN")
-        return Review(plan.digest, word, duplicates, earlier)
+        return Review(plan.seal, word, duplicates, earlier)
 
     # --- the booking ---
 
     def execute(self, plan: Plan, review: Review, typed: str) -> Outcome:
         self._check_open(plan)
-        self._confirm(plan.digest, review, typed)
-        return self._book(plan, review)
+        self._confirm(plan.seal, review, typed)
+        outcome = self._book(plan, review)
+        if plan.receipt and outcome.status == BOOKED and outcome.record and not outcome.differences:
+            outcome.receipt = self._attach(plan, outcome)
+            if outcome.receipt and outcome.receipt.record:
+                outcome.record = outcome.receipt.record
+        return outcome
+
+    def _attach(self, plan: Plan, booked: Outcome) -> Outcome | None:
+        """The receipt that was confirmed with this booking. None if that needs a look of its own first."""
+        try:
+            step = plan.receipt.plan(booked.record)
+            to = (step.target, step.record_id, step.request.method, step.deletes, step.sends)
+            if step.request.upload != plan.receipt.upload or to != (
+                plan.target,
+                booked.record_id,
+                "POST",
+                False,
+                False,
+            ):
+                return None  # only this file, and only to this record
+            if set(step.notes) - set(plan.notes) or self.log.earlier(step.digest):
+                return None  # a warning that was not in the preview
+            self._check_open(step)
+            return self._book(step, Review(step.seal, "", [], [], spent=True), again=True)
+        except (GateError, LogError) as exc:
+            return Outcome(REFUSED, str(exc), booked.record_id, check=t("nichts gebucht"))
+        except Exception as exc:  # the booking is done, and its result must not get lost
+            text = str(exc) or type(exc).__name__
+            return Outcome(UNCLEAR, text, booked.record_id, check=t("nicht prüfbar, bitte in Zoho nachsehen"))
 
     def execute_all(self, batch: Batch, review: Review, typed: str) -> list[Outcome]:
         """Book what was shown and confirmed together, one after the other.

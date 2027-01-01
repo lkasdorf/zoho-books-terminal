@@ -156,7 +156,7 @@ def add_plan(report: dict, lines: list[dict], company: Company) -> Plan:
         report,
         t("Auslagen in den Bericht legen"),
         "addexpenses",
-        {"expense_ids": ",".join(numbers)},
+        {"expense_ids": numbers},
         company,
         preview=(
             *about(report),
@@ -178,7 +178,7 @@ def remove_plan(report: dict, expense: dict, company: Company) -> Plan:
         report,
         t("Auslage aus dem Bericht nehmen"),
         "removeexpenses",
-        {"expense_ids": number},
+        {"expense_ids": [number]},
         company,
         preview=(*about(report), (t("Danach im Bericht"), worth(rest))),
         table=_table([expense]),

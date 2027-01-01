@@ -10,16 +10,20 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 - Booking log (8.3): F10 or Ctrl+C copies the steps of a booking to the clipboard, or only the part marked with the mouse.
 - Several statement lines at once: mark bookings with `X` in 3.2, and F9 unmatches them with one preview and one confirmation. The same works for excluding lines and opening them again in 3.6. Each one is sent and read back on its own, and the first that does not go through cleanly stops the rest.
+- Trial balance (6.3): F6 also shows the active accounts without a balance, which Zoho leaves out, and F6 again hides them. The export contains what is on the screen.
 - Invoices (1.1): F9 makes a voided invoice a draft again. Together with "Void" this takes back an invoice that was marked as sent by mistake.
 - The preview asks back if you mark an invoice or a quote as sent, or send a document by email, that is dated in the future.
 
 ### Changed
 
+- A receipt chosen in a form is attached right after the booking and needs no second preview and confirmation. The preview of the booking names the file, and the result shows both steps.
+- Employee expenses (7.1): the list also shows the text of an expense and has more room for the name of its report. The view of a report shows reference and text of its expenses.
 - A mail only asks about receipts to send along if the invoice, quote or order has any. Before, a "yes" without receipts stopped at the preview.
 - Lists: after a booking the bar goes to the record that was booked, and F5 keeps it on the same record. Before, it stayed in its place and could stand on another record.
 - Lists: F9 takes the row marked with `X`, and only without a mark the one under the bar. Before, it always took the row under the bar, which moves on when you mark one.
 - The preview for voiding an invoice with hours, or a bill with a purchase order, now says what Zoho does: the hours stay invoiced and the order stays billed. Before, it only said that this is not documented.
 - The preview for deleting a bill with a purchase order says that Zoho lists the order as open again as soon as no bill for it is left.
+- Reports of Zoho Expense (7.2): if Zoho gives a report a name of its own, the result now says that and why. Before, it only said that the name differs.
 - Payment reminder (code `9`) on a draft invoice now says what to do first: send it or mark it as sent.
 
 ### Fixed
@@ -29,6 +33,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - Projects (5.1): a new task stopped at the preview with "answer without 'tasks'". The program now looks for a task of the same name in the project itself.
 - A new project (5.1) had nobody working on it in Zoho, so Zoho refused hours on it ("This staff is not associated with this project"). The chosen person is now put on the project.
 - Projects (5.1): changing a project that nobody works on stopped with "Project does not exist".
+- Trial balance (6.3): the last line said "Total Total".
+- Reports of Zoho Expense (7.2): Zoho refused to take expenses out of a report ("Invalid value passed for expense_ids"). The program now sends the numbers as a list, also when it puts expenses into a report.
 
 ## [0.11.0] - 2026-12-31
 

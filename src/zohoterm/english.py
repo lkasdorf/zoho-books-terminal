@@ -468,6 +468,13 @@ ENGLISH: dict[str, str] = {
     "Konten": "Accounts",
     "Konten, Erlöse zuerst": "Accounts, income first",
     "Konten zur Art": "Accounts for this type",
+    "Alle Konten": "All accounts",
+    "Nur mit Saldo": "With a balance only",
+    "Ohne Saldo": "Without a balance",
+    "Mit allen aktiven Konten, davon ohne Saldo: {}": "With all active accounts, of these without a balance: {}",
+    "Enter auf einem Konto öffnet das Kontoblatt, F6 zeigt auch Konten ohne Saldo": (
+        "Enter on an account opens its transactions, F6 also shows accounts without a balance"
+    ),
     "Geldkonten": "Bank and cash accounts",
     "Berichte im Entwurf": "Draft reports",
     "Offene Eingangsrechnungen": "Open bills",
@@ -781,8 +788,13 @@ ENGLISH: dict[str, str] = {
     "Neue Auslage": "New expense",
     "Der Bericht ist eingereicht und nimmt keine Auslagen mehr auf": "The report is submitted and takes no more "
     "expenses",
-    "Der Beleg {} folgt danach als zweiter Schritt und bekommt eine eigene Vorschau.": "The receipt {} follows as a "
-    "second step with its own preview.",
+    "{} ({} Bytes), wird gleich nach der Buchung angehängt": "{} ({} bytes), attached right after the booking",
+    "Beleg {} angehängt": "Receipt {} attached",
+    "Beleg {}: {}": "Receipt {}: {}",
+    "Die Buchung steht ohne den Beleg. F10 hängt ihn an.": (
+        "The booking is there without the receipt. F10 attaches it."
+    ),
+    "Bitte in Zoho nachsehen, ob der Beleg dort hängt.": "Please look in Zoho whether the receipt is attached there.",
     "Die Änderung ersetzt den ganzen Datensatz in Zoho.": "The change replaces the whole record in Zoho.",
     "Nicht mehr damit bezahlt und danach wieder offen: {}": "No longer paid with it and open again afterwards: {}",
     "Bisher": "Before",
@@ -1446,6 +1458,10 @@ ENGLISH: dict[str, str] = {
     "Danach im Bericht": "In the report after that",
     "Nicht im Zeitraum des Berichts: {}": "Not within the period of the report: {}",
     "{} von {} fehlen im Bericht": "{} of {} missing in the report",
+    "Zoho hat den Bericht '{}' genannt. In den Einstellungen von Zoho Expense ist wohl eingestellt, dass Namen "
+    "automatisch entstehen": (
+        "Zoho named the report '{}'. Zoho Expense is probably set to generate the names of reports automatically"
+    ),
     "{} noch im Bericht": "{} still in the report",
     "Die Auslage bleibt in Zoho und gehört danach zu keinem Bericht mehr.": "The expense stays in Zoho and belongs to "
     "no report after that.",

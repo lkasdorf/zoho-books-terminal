@@ -43,7 +43,7 @@ from .values import (
     to_decimal,
     unpaid,
 )
-from .writes import Plan, Search, Source, Taken, Target, booked_record, same_text
+from .writes import Plan, Receipt, Search, Source, Taken, Target, booked_record, same_text
 
 ZERO = Decimal(0)
 
@@ -2994,6 +2994,21 @@ def hold(numbers: list[str], but: tuple[str, ...] = ()) -> Callable[[object], st
     return held
 
 
+def _named(name: str) -> Callable[[object], str]:
+    """For the read-back: the name of a report. Zoho Expense can be set to give the names itself."""
+
+    def same(found) -> str:
+        if " ".join(str(found or "").split()) == name:
+            return ""
+        return t(
+            "Zoho hat den Bericht '{}' genannt. In den Einstellungen von Zoho Expense ist wohl eingestellt, dass Namen "
+            "automatisch entstehen",
+            found or t("leer"),
+        )
+
+    return same
+
+
 def _ze_report(form: FormSpec, values: dict, lines: list[dict], masters: Masters, old: dict | None) -> _Draft:
     name, start, end = " ".join(values["report_name"].split()), values["start_date"], values["end_date"]
     if end < start:
@@ -3012,7 +3027,7 @@ def _ze_report(form: FormSpec, values: dict, lines: list[dict], masters: Masters
         "expenses": [{"expense_id": number, "order": i} for i, number in enumerate(numbers, 1)] or None,
     }
     expect = {
-        "report_name": name,
+        "report_name": _named(name),
         "start_date": _on(start),
         "end_date": _on(end),
         "description": _told(text),
@@ -3745,13 +3760,12 @@ def build(
                 line.pop(spec.key, None)
     # an expense that is in no report yet may stay there
     need(form, values, lines, ("report",) if old and not old.get("report_id") else ())
-    step, after = None, ()
-    if values.get("receipt"):
-        step, name = _receipt_step(module, values["receipt"], company)
-        after = (t("Der Beleg {} folgt danach als zweiter Schritt und bekommt eine eigene Vorschau.", name),)
+    receipt = _receipt(module, values["receipt"], company) if values.get("receipt") else None
     draft = BUILDERS[form.key](form, values, lines, masters, old)
-    # the receipt is not part of this booking, so not in its preview
     preview = preview_of(form, {k: v for k, v in values.items() if k != "receipt"}, draft.extra)
+    if receipt:
+        name, size = receipt.upload.name, show_amount(len(receipt.upload.content), 0)
+        preview = (*preview, (t("Beleg"), t("{} ({} Bytes), wird gleich nach der Buchung angehängt", name, size)))
     entries = of_lines(lines) if form.key == "journal" else ()
     if not old:
         return Plan(
@@ -3763,8 +3777,9 @@ def build(
             target_of(module),
             expect=draft.expect,
             search=draft.search,
-            notes=(*draft.notes, *after),
-            then=step or draft.then,
+            notes=draft.notes,
+            then=draft.then,
+            receipt=receipt,
             source=draft.source,
             taken=draft.taken,
             entries=entries,
@@ -3772,8 +3787,8 @@ def build(
     record_id = str(old[module.id_field])
     was, was_lines = load(form, old, masters)
     changed = what_changed(form, was, values, ("receipt",))
-    if step and not changed and lines == was_lines:
-        return step(old)
+    if receipt and not changed and lines == was_lines:
+        return receipt.plan(old)
     return Plan(
         company.key,
         t("{} ändern", form.title),
@@ -3788,9 +3803,9 @@ def build(
         notes=(
             *((t("Die Änderung ersetzt den ganzen Datensatz in Zoho."),) if module.product == "books" else ()),
             *draft.notes,
-            *after,
+            *(receipt.plan(old).notes if receipt else ()),  # such as the receipt that it replaces
         ),
-        then=step,
+        receipt=receipt,
         entries=entries,
         beside=draft.beside,
     )
@@ -4234,19 +4249,23 @@ def _content(file: Path) -> bytes:
     return content
 
 
-def _receipt_step(module: Module, path: str, company: Company) -> tuple[Callable[[dict], Plan], str]:
-    """The upload that follows a booking. A bad file is refused now, before anything is booked."""
+def _receipt(module: Module, path: str, company: Company) -> Receipt:
+    """The upload that goes with a booking. It is read now: a bad file stops the booking, and a later change of it
+    does not get past the preview."""
     file = Path(path)
-    _content(file)
-    return lambda record: attachment_plan(module, record, file, company), file.name
+    upload = _upload(module, file)
+    return Receipt(upload, lambda record: attachment_plan(module, record, file, company, upload))
 
 
-def attachment_plan(module: Module, record: dict, file: Path, company: Company) -> Plan:
+def _upload(module: Module, file: Path) -> Upload:
     if not module.attachment:
         raise InputError(t("{} nehmen hier keine Belege an", module.title))
-    content = _content(file)
+    return Upload("receipt" if module.attachment == "receipt" else "attachment", file.name, _content(file))
+
+
+def attachment_plan(module: Module, record: dict, file: Path, company: Company, upload: Upload | None = None) -> Plan:
+    upload = upload or _upload(module, file)
     record_id = str(record[module.id_field])
-    field_name = "receipt" if module.attachment == "receipt" else "attachment"
     have = [str(d.get("file_name")) for d in record.get("documents") or []]
     notes = []
     if module.attachment == "receipt" and have:
@@ -4266,9 +4285,9 @@ def attachment_plan(module: Module, record: dict, file: Path, company: Company) 
             "POST",
             f"{module.path}/{record_id}/{module.attachment}",
             module.product,
-            upload=Upload(field_name, file.name, content),
+            upload=upload,
         ),
-        (*_headline(module, record), (t("Datei"), t("{} ({} Bytes)", file, show_amount(len(content), 0)))),
+        (*_headline(module, record), (t("Datei"), t("{} ({} Bytes)", file, show_amount(len(upload.content), 0)))),
         (),
         target_of(module),
         record_id,
