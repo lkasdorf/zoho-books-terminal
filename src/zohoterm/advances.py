@@ -237,7 +237,7 @@ def about_report(report: dict) -> tuple[tuple[str, str], ...]:
         *about(report),
         (t("Von wem"), str(report.get("submitter_name") or "")),
         (t("Auslagen"), worth(rows_of(report))),
-        (t("Zu erstatten"), f"{show_amount(report.get('reimbursable_total'))} {code}".strip()),
+        (t("Erstattungsfähig"), f"{show_amount(report.get('reimbursable_total'))} {code}".strip()),
         (t("Bisher verrechnet"), f"{show_amount(advanced(report))} {code}".strip()),
     )
 

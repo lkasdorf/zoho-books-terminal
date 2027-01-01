@@ -430,10 +430,10 @@ async def test_code_v_sets_an_advance_off_from_both_sides(writing, june):  # noq
     await ui.keys("f2")
     await confirm(ui)
     at(ui, "ER-00002")
-    await ui.keys("enter", "f9")
+    await ui.keys("f9")  # the list does not say that there is one, it is offered all the same
     await choose(ui, "Vorschuss lösen")
     await confirm(ui)
-    await ui.keys("f12", "f12")
+    await ui.keys("f12")
     await ui.go("7.5")
     at(ui, "VOR-2")
     await ui.keys("v", "enter")

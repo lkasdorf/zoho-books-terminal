@@ -3860,7 +3860,7 @@ class _Handler(BaseHTTPRequestHandler):
         rows = list(books.table(module.product, module.path).values())
         if module.path == "expensereports":
             rows = [self._detail(books, module, r) for r in rows]
-            for name in ("expenses", "reimbursements", "amount_to_be_reimbursed"):
+            for name in ("expenses", "reimbursements", "amount_to_be_reimbursed", "advance_total", "advance_payments"):
                 rows = [{k: v for k, v in r.items() if k != name} for r in rows]
         if module.path == "contacts":
             rows = [self._detail(books, module, r) for r in rows]

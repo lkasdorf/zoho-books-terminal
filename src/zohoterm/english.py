@@ -329,7 +329,6 @@ ENGLISH: dict[str, str] = {
     "Von": "From",
     "Bis": "To",
     "Von wem": "Submitted by",
-    "Zu erstatten": "To reimburse",
     "Beginn": "Start",
     "Wer": "Who",
     "Empfänger": "Recipient",

@@ -943,7 +943,8 @@ class RecordActions:
             ]
         if module.key == "ze_reports" and (not row or advances.can_change(row)):
             out.append(("V", t("Vorschuss verrechnen")))
-            if advanced(row):
+            # The real list says nothing about advances. Then it is offered, and the record tells whether there is one.
+            if row and (advanced(row) or "advance_total" not in row):
                 out.append(("release_advance", t("Vorschuss lösen")))
         if module.key in ("ze_advances", "ze_trips"):
             out += self.expense_steps(module, row)

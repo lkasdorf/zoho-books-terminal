@@ -264,7 +264,7 @@ def submit_plan(report: dict, values: dict, client: ZohoClient, company: Company
         preview=(
             *about(report),
             (t("Auslagen"), worth(rows)),
-            (t("Zu erstatten"), f"{show_amount(report.get('reimbursable_total'))} {report.get('currency_code') or ''}"),
+            *_paid_back(report),
             *((f.label, write_field(f, values[f.key])) for f in SUBMIT.fields if values.get(f.key)),
         ),
         table=_table(rows),
@@ -306,16 +306,22 @@ def _without_receipt(rows: list[dict]) -> list[str]:
     return [t("Ohne Beleg: {}", "; ".join(bare))] if bare else []
 
 
+def _paid_back(report: dict) -> tuple[tuple[str, str], ...]:
+    """What the person gets back. Zoho names it before the advances, so they stand next to it."""
+    code = report.get("currency_code") or ""
+    lines = [(t("Erstattungsfähig"), report.get("reimbursable_total"))]
+    if had := advanced(report):
+        lines.append((t("Verrechneter Vorschuss"), had))
+    return tuple((label, f"{show_amount(amount)} {code}".strip()) for label, amount in lines)
+
+
 def _contents(report: dict) -> tuple[tuple[str, str], ...]:
     """Whose report it is and what it comes to."""
-    code = report.get("currency_code") or ""
-    back = f"{show_amount(report.get('reimbursable_total'))} {code}".strip()
     return (
         *about(report),
         (t("Von wem"), str(report.get("submitter_name") or "")),
         (t("Auslagen"), worth(rows_of(report))),
-        (t("Zu erstatten"), back),
-        *([(t("Verrechneter Vorschuss"), f"{show_amount(had)} {code}".strip())] if (had := advanced(report)) else []),
+        *_paid_back(report),
     )
 
 

@@ -59,7 +59,7 @@ def test_a_report_is_approved(writer, zoho):
     assert (sent.method, sent.path, sent.product) == ("POST", "expensereports/R3/approve", "expense")
     shown = dict(made.preview)
     assert shown["Von wem"] == "Max Muster" and shown["Auslagen"] == "2, zusammen 63.000,00 TZS"
-    assert shown["Zu erstatten"] == "63.000,00 TZS" and len(made.table) == 3
+    assert shown["Erstattungsfähig"] == "63.000,00 TZS" and len(made.table) == 3
     (receipt,) = [n for n in made.notes if "Ohne Beleg" in n]
     assert "M-2" in receipt and "M-1" not in receipt
     assert not any("ablehnen" in n or "eigener" in n for n in made.notes)
