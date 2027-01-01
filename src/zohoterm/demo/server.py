@@ -292,6 +292,12 @@ def _spelled(expense: dict, line: dict | None = None) -> dict:
     return {**expense, **said, "last_modified_time": " ", **({"line_item": line} if line else {})}
 
 
+def _only_text(expense: dict) -> str:
+    """What an expense of Zoho Expense says in a list: its own text, else the one of its only line."""
+    lines = expense.get("line_items") or []
+    return expense.get("description") or (lines[0].get("description") or "" if len(lines) == 1 else "")
+
+
 class Books:
     """The records of one organisation and what Zoho works out from them."""
 
@@ -2019,7 +2025,9 @@ class Books:
             raise Refusal(400, 3013, f"This report is {status}.")
         if action in ("addexpenses", "removeexpenses"):
             self._must(body, "expense_ids")
-            picked = self._picked(body["expense_ids"].split(","), report["report_id"])
+            if not isinstance(body["expense_ids"], list):  # as the real Zoho, whatever its documentation says
+                raise Refusal(400, 4, "Invalid value passed for expense_ids")
+            picked = self._picked(body["expense_ids"], report["report_id"])
             self._put_into(report if action == "addexpenses" else None, picked)
             said = "The expenses have been added." if action == "addexpenses" else "The expenses have been removed."
         elif action == "submit":
@@ -2904,6 +2912,7 @@ class _Handler(BaseHTTPRequestHandler):
             sums = {"total": total, "reimbursable_total": back, "amount_to_be_reimbursed": left}
             hidden = ("account_id", "exchange_rate", "reference_number")  # not documented there
             paid = [{k: v for k, v in r.items() if k not in hidden} for r in record.get("reimbursements") or []]
+            rows = [{**row, "description": _only_text(row)} for row in rows]
             return {**record, "expenses": rows, "reimbursements": paid, **sums}
         if module.path == "vendorpayments":
             number = books.booked.get((record["paid_through_account_id"], record["payment_id"]), "")
@@ -3049,6 +3058,8 @@ class _Handler(BaseHTTPRequestHandler):
         slim = [{k: v for k, v in r.items() if k not in left_out} for r in rows]
         if module.path == "recurringexpenses":
             slim = [_spelled(row) for row in slim]
+        if module.key == "ze_expenses":  # the text of the only line stands in the list as well
+            slim = [{**row, "description": _only_text(r)} for row, r in zip(slim, rows, strict=True)]
         if module.key in ("bills", "expenses", "invoices", "purchaseorders"):
             slim = [{**row, "has_attachment": bool(r["documents"])} for row, r in zip(slim, rows, strict=True)]
         return self._page(slim, module.list_key, params)

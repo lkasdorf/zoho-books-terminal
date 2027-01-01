@@ -470,8 +470,9 @@ MODULES: dict[str, Module] = {m.key: m for m in (
     # --- Zoho Expense ---
     Module("ze_expenses", "Auslagen", "Auslage", "expenses", "expenses", "expense", "expense_id", "merchant_name",
            (_c("date", "Datum", 10, "date"), _c("merchant_name", "Händler", 24), _c("category_name", "Kategorie", 24),
-            _c("payment_mode", "Zahlart", 14), _c("reference_number", "Referenz", 18), _c("report_name", "Bericht", 24),
-            _c("status", "Status", 12, "status"), _c("currency_code", "Whg", 4), _c("total", "Betrag", 16, "amount")),
+            _c("payment_mode", "Zahlart", 14), _c("reference_number", "Referenz", 18), _c("description", "Text", 30),
+            _c("report_name", "Bericht", 40), _c("status", "Status", 12, "status"), _c("currency_code", "Whg", 4),
+            _c("total", "Betrag", 16, "amount")),
            head=(_c("date", "Datum", 0, "date"), _c("merchant_name", "Händler", 0), _c("category_name", "Kategorie", 0),
                  _c("total", "Betrag", 0, "amount"), _c("currency_code", "Währung", 0), _c("exchange_rate", "Kurs", 0, "rate"),
                  _c("payment_mode", "Zahlart", 0), _c("is_reimbursable", "Erstattungsfähig", 0),
@@ -495,8 +496,8 @@ MODULES: dict[str, Module] = {m.key: m for m in (
                  _c("reimbursable_total", "Zu erstatten", 0, "amount"), _c("description", "Zweck", 0)),
            sections=(Section("expenses", "Auslagen", (
                _c("date", "Datum", 10, "date"), _c("merchant_name", "Händler", 26), _c("category_name", "Kategorie", 26),
-               _c("payment_mode", "Zahlart", 14), _c("is_reimbursable", "Erstattungsfähig", 16),
-               _c("total", "Betrag", 16, "amount"))),
+               _c("payment_mode", "Zahlart", 14), _c("reference_number", "Referenz", 18), _c("description", "Text", 30),
+               _c("is_reimbursable", "Erstattungsfähig", 16), _c("total", "Betrag", 16, "amount"))),
                      Section("reimbursements", "Erstattet", (
                          _c("date", "Datum", 10, "date"), _c("currency_code", "Whg", 4), _c("amount", "Betrag", 16, "amount"),
                          _c("notes", "Notiz", 50)))),

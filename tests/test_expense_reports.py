@@ -8,7 +8,7 @@ from textual.widgets import DataTable, Input
 from test_forms import CASES, book, fixed_day, plan  # noqa: F401, the day of the invented books
 from test_ui import Driver, ui, writing  # noqa: F401
 from zohoterm import expense_reports as reports
-from zohoterm.demo.server import Fault
+from zohoterm.demo.server import Fault, Refusal
 from zohoterm.forms import FORMS, build, delete_plan, form_for, load, read_field, status_plan
 from zohoterm.modules import MODULES
 from zohoterm.session import Query, load_page, load_record
@@ -196,7 +196,7 @@ def test_a_deleted_report_leaves_its_expenses(writer, zoho):
 def test_expenses_go_into_a_report_and_out_again(writer, zoho):
     ids = [line["expense"].id for line in free(writer, "B-9", "B-10")]
     made = reports.add_plan(report(writer), free(writer, "B-9", "B-10"), writer.company)
-    assert (made.request.path, made.request.body) == ("expensereports/R2/addexpenses", {"expense_ids": ",".join(ids)})
+    assert (made.request.path, made.request.body) == ("expensereports/R2/addexpenses", {"expense_ids": ids})
     shown = dict(made.preview)
     assert shown["Bisher im Bericht"].startswith("2,") and shown["Danach im Bericht"].startswith("4,")
     record = done(writer, made)
@@ -204,7 +204,7 @@ def test_expenses_go_into_a_report_and_out_again(writer, zoho):
     row = next(r for r in record["expenses"] if r["reference_number"] == "B-7")
     made = reports.remove_plan(record, row, writer.company)
     assert made.request.path == "expensereports/R2/removeexpenses" and made.request.body == {
-        "expense_ids": row["expense_id"]
+        "expense_ids": [row["expense_id"]]
     }
     assert inside(done(writer, made)) == ["B-8", "B-9", "B-10"]
 
@@ -396,7 +396,7 @@ async def test_marked_expenses_go_into_a_report_with_one_booking(writing, june):
     await choose(ui, "ER-00002")
     await confirm(ui)
     (sent,) = june.writes()
-    assert sent.path == "expensereports/R2/addexpenses" and sent.body["expense_ids"].count(",") == 1
+    assert sent.path == "expensereports/R2/addexpenses" and len(sent.body["expense_ids"]) == 2
     assert isinstance(ui.screen, ListScreen) and all("ohne Bericht" not in cells for cells in ui.rows())
 
 
@@ -518,6 +518,26 @@ async def test_f6_belongs_to_reports_that_still_take_expenses(writing, june):  #
     await ui.go("7.1")
     await ui.keys("enter", "f6")
     assert isinstance(ui.screen, RecordScreen) and "Neue Auslage" not in str(ui.screen.active_bindings)
+
+
+async def test_the_list_of_expenses_shows_text_and_the_whole_name_of_the_report(writing, june):  # noqa: F811
+    ui, name = writing, "Demo Nutzer Juni 2026 und Anfang Juli"  # noqa: F811
+    books = june.of("muster")
+    books.table("expense", "expensereports")["R2"]["report_name"] = name
+    for row in books.in_report("R2"):
+        row["report_name"] = name
+    await ui.go("7.1")
+    row = next(cells for cells in ui.rows() if "B-7" in cells)
+    assert "Auslage" in row and name in row
+    wide = {c.label.plain: c.width for c in ui.screen.query_one("#table", DataTable).ordered_columns}
+    assert wide["Bericht"] >= len(name)
+
+
+def test_the_simulated_zoho_refuses_the_expenses_as_text(june):
+    """The real one did so, although its documentation shows a text with commas."""
+    books = june.of("muster")
+    with pytest.raises(Refusal, match="Invalid value passed for expense_ids"):
+        books.handle_report(books.record("expense", "expensereports", "R2"), "removeexpenses", {"expense_ids": "X1"})
 
 
 async def test_an_expense_leaves_its_report_from_its_own_list(writing, june):  # noqa: F811

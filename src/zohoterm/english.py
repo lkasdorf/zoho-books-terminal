@@ -788,8 +788,13 @@ ENGLISH: dict[str, str] = {
     "Neue Auslage": "New expense",
     "Der Bericht ist eingereicht und nimmt keine Auslagen mehr auf": "The report is submitted and takes no more "
     "expenses",
-    "Der Beleg {} folgt danach als zweiter Schritt und bekommt eine eigene Vorschau.": "The receipt {} follows as a "
-    "second step with its own preview.",
+    "{} ({} Bytes), wird gleich nach der Buchung angehängt": "{} ({} bytes), attached right after the booking",
+    "Beleg {} angehängt": "Receipt {} attached",
+    "Beleg {}: {}": "Receipt {}: {}",
+    "Die Buchung steht ohne den Beleg. F10 hängt ihn an.": (
+        "The booking is there without the receipt. F10 attaches it."
+    ),
+    "Bitte in Zoho nachsehen, ob der Beleg dort hängt.": "Please look in Zoho whether the receipt is attached there.",
     "Die Änderung ersetzt den ganzen Datensatz in Zoho.": "The change replaces the whole record in Zoho.",
     "Nicht mehr damit bezahlt und danach wieder offen: {}": "No longer paid with it and open again afterwards: {}",
     "Bisher": "Before",

@@ -973,14 +973,11 @@ async def test_a_bill_starts_from_the_last_one_of_the_vendor(writing, zoho, tmp_
     assert isinstance(ui.screen, FormScreen) and "5.900,00" in ui.shown("#sums")
     assert "Preis" not in ui.shown("#line-title")
     await ui.keys("f2")
-    assert "beleg.pdf" in ui.shown("#warnings")
-    await ui.type("muster", "enter")
-    ask = str(ui.screen.query_one("#ask").content)
-    assert "GEBUCHT" in ui.shown("#warnings") and "weiter zu" in ask and "F10" not in ask
-    await ui.keys("f12")
-    assert isinstance(ui.screen, PreviewScreen) and len(zoho.writes()) == 1
-    await ui.type("muster", "enter")
-    assert "GEBUCHT" in ui.shown("#warnings") and len(zoho.writes()) == 2
+    assert "beleg.pdf" in ui.shown("#fields-view") and "8 Bytes" in ui.shown("#fields-view")
+    await ui.type("muster", "enter")  # one word for both
+    told, ask = ui.shown("#warnings"), str(ui.screen.query_one("#ask").content)
+    assert "GEBUCHT" in told and "Beleg beleg.pdf angehängt" in told and told.count("stimmt überein") == 2
+    assert "weiter zu" not in ask and [w.method for w in zoho.writes()] == ["POST", "POST"]
     await ui.keys("f12")
     assert isinstance(ui.screen, MenuScreen)
 
@@ -1150,7 +1147,7 @@ async def test_a_due_date_typed_by_hand_stays(ui):
     assert due.value == "30.12.2027"
 
 
-async def test_a_receipt_that_vanished_is_reported(writing, zoho, tmp_path):
+async def test_a_receipt_is_sent_as_the_preview_showed_it(writing, zoho, tmp_path):
     ui, file = writing, tmp_path / "beleg.pdf"
     file.write_bytes(b"%PDF-1.4")
     await fill_bill(ui)
@@ -1158,9 +1155,24 @@ async def test_a_receipt_that_vanished_is_reported(writing, zoho, tmp_path):
     await ui.keys("f2")
     file.unlink()
     await ui.type("muster", "enter")
-    assert "GEBUCHT" in ui.shown("#warnings") and "nicht möglich" in ui.shown("#warnings")
+    assert "GEBUCHT" in ui.shown("#warnings") and "beleg.pdf angehängt" in ui.shown("#warnings")
     await ui.keys("f12")
-    assert isinstance(ui.screen, MenuScreen) and len(zoho.writes()) == 1
+    assert isinstance(ui.screen, MenuScreen) and len(zoho.writes()) == 2
+
+
+@pytest.mark.parametrize("fault, told, again", [("http_429", "F10 hängt ihn an", True), ("lost", "nachsehen", False)])
+async def test_a_booking_stands_even_if_its_receipt_does_not(writing, zoho, tmp_path, fault, told, again):
+    ui, file = writing, tmp_path / "beleg.pdf"
+    file.write_bytes(b"%PDF-1.4")
+    zoho.faults.append(Fault(fault, "POST", "attachment"))
+    await fill_bill(ui)
+    ui.screen.query_one("#f-receipt", Input).value = str(file)
+    await ui.keys("f2")
+    await ui.type("muster", "enter")
+    assert "GEBUCHT" in ui.shown("#warnings") and told in ui.shown("#warnings")
+    assert len(zoho.writes()) == 2 and ("F10" in ui.shown("#ask")) == again
+    await ui.keys("f12")
+    assert isinstance(ui.screen, MenuScreen)
 
 
 async def test_read_mode_shows_the_preview_but_no_word(ui, zoho):
@@ -2024,9 +2036,9 @@ async def test_no_second_step_after_an_unclear_booking(writing, zoho, tmp_path):
     await fill_bill(ui)
     ui.screen.query_one("#f-receipt", Input).value = str(file)
     await ui.keys("f2")
-    assert "eigene Vorschau" in ui.shown("#warnings")
+    assert "beleg.pdf" in ui.shown("#fields-view")
     await ui.type("muster", "enter")
-    assert "UNKLAR" in ui.shown("#warnings")
+    assert "UNKLAR" in ui.shown("#warnings") and "angehängt" not in ui.shown("#warnings")
     await ui.keys("f12")
     assert isinstance(ui.screen, MenuScreen) and len(zoho.writes()) == 1
 
