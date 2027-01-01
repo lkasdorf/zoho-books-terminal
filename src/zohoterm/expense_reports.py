@@ -296,7 +296,9 @@ def who_decides(report: dict, masters: Masters, word: str = "") -> list[str]:
         notes.append(t("Vorgesehen ist {}, angemeldet ist {}. Zoho kann ablehnen.", name, me.label))
     mail = str(report.get("submitter_email") or report.get("user_email") or "").casefold()
     if str(report.get("submitted_by") or "") == me.id or (mail and mail == str(me.data.get("email") or "").casefold()):
-        notes.append(word or t("Das ist ein eigener Bericht. Ob Zoho das zulässt, ist nicht dokumentiert."))
+        notes.append(
+            word or t("Das ist ein eigener Bericht. Mit Admin-Rechten ließ Zoho das zu, ohne ist es nicht ausprobiert.")
+        )
     return notes
 
 

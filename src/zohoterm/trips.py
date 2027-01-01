@@ -65,7 +65,7 @@ def parts(trip: dict) -> tuple[tuple[str, ...], ...]:
 
 
 def _own_word() -> str:
-    return t("Das ist eine eigene Reise. Ob Zoho das zulässt, ist nicht dokumentiert.")
+    return t("Das ist eine eigene Reise. Mit Admin-Rechten ließ Zoho das zu, ohne ist es nicht ausprobiert.")
 
 
 def submit_plan(trip: dict, values: dict, company: Company) -> Plan:

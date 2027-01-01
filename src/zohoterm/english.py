@@ -1578,8 +1578,8 @@ ENGLISH: dict[str, str] = {
     "submitted",
     "Vorgesehen ist {}, angemeldet ist {}. Zoho kann ablehnen.": "The approver is {}, signed in is {}. Zoho may "
     "refuse it.",
-    "Das ist ein eigener Bericht. Ob Zoho das zulässt, ist nicht dokumentiert.": "This is your own report. Whether "
-    "Zoho allows that is not documented.",
+    "Das ist ein eigener Bericht. Mit Admin-Rechten ließ Zoho das zu, ohne ist es nicht ausprobiert.": "This is your "
+    "own report. Zoho allowed that for an administrator, without these rights it has not been tried.",
     "Laut Zoho verstößt der Bericht gegen die Richtlinie der Firma.": "Zoho says that the report violates the policy "
     "of the company.",
     "Ohne Beleg: {}": "Without a receipt: {}",
@@ -2385,8 +2385,8 @@ ENGLISH: dict[str, str] = {
     "submitted",
     "Die Reise ist {}. Stornieren lässt sich nur eine, die schon eingereicht war": "The trip is {}. Only one that "
     "has been submitted can be cancelled",
-    "Das ist eine eigene Reise. Ob Zoho das zulässt, ist nicht dokumentiert.": "This is your own trip. Whether Zoho "
-    "allows that is not documented.",
+    "Das ist eine eigene Reise. Mit Admin-Rechten ließ Zoho das zu, ohne ist es nicht ausprobiert.": "This is your "
+    "own trip. Zoho allowed that for an administrator, without these rights it has not been tried.",
     "Zoho benachrichtigt die Person, die die Reise eingereicht hat.": "Zoho notifies the person who submitted the "
     "trip.",
     "Die Reise geht zurück an die Person, die sie eingereicht hat. Zoho benachrichtigt sie.": "The trip goes back to "
@@ -2450,8 +2450,8 @@ ENGLISH: dict[str, str] = {
     "that, until it is recalled or rejected.",
     "Danach lässt sich der Vorschuss wieder ändern und neu einreichen.": "After that the advance can be changed and "
     "submitted again.",
-    "Das ist ein eigener Vorschuss. Ob Zoho das zulässt, ist nicht dokumentiert.": "This is your own advance. "
-    "Whether Zoho allows that is not documented.",
+    "Das ist ein eigener Vorschuss. Mit Admin-Rechten ließ Zoho das zu, ohne ist es nicht ausprobiert.": "This is "
+    "your own advance. Zoho allowed that for an administrator, without these rights it has not been tried.",
     "Zoho benachrichtigt die Person, die den Vorschuss eingereicht hat.": "Zoho notifies the person who submitted "
     "the advance.",
     "Der Vorschuss geht zurück an die Person, die ihn eingereicht hat. Zoho benachrichtigt sie.": "The advance goes "

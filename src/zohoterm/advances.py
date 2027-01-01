@@ -82,7 +82,7 @@ def is_free(advance: dict) -> bool:
 
 
 def _own_word() -> str:
-    return t("Das ist ein eigener Vorschuss. Ob Zoho das zulässt, ist nicht dokumentiert.")
+    return t("Das ist ein eigener Vorschuss. Mit Admin-Rechten ließ Zoho das zu, ohne ist es nicht ausprobiert.")
 
 
 def submit_plan(advance: dict, values: dict, company: Company) -> Plan:
