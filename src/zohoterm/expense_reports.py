@@ -133,12 +133,12 @@ def _table(rows: list[dict]) -> tuple[tuple[str, ...], ...]:
     )
 
 
-def _plan(report: dict, action: str, path: str, body: dict, company: Company, **more) -> Plan:
+def _plan(report: dict, action: str, path: str, body: dict, company: Company, form: bool = False, **more) -> Plan:
     number = str(report["report_id"])
     return Plan(
         company.key,
         action,
-        Request("POST", f"{REPORTS.path}/{number}/{path}", REPORTS.product, body=body),
+        Request("POST", f"{REPORTS.path}/{number}/{path}", REPORTS.product, body=body, form=form),
         target=target_of(REPORTS),
         record_id=number,
         before=report,
@@ -162,8 +162,9 @@ def add_plan(report: dict, lines: list[dict], company: Company) -> Plan:
         report,
         t("Auslagen in den Bericht legen"),
         "addexpenses",
-        {"expense_ids": numbers},
+        {"expense_ids": ",".join(numbers)},
         company,
+        form=True,  # as JSON, the way its documentation shows it, Zoho refuses them
         preview=(
             *about(report),
             (t("Bisher im Bericht"), worth(had)),
@@ -184,8 +185,9 @@ def remove_plan(report: dict, expense: dict, company: Company) -> Plan:
         report,
         t("Auslage aus dem Bericht nehmen"),
         "removeexpenses",
-        {"expense_ids": [number]},
+        {"expense_ids": number},
         company,
+        form=True,
         preview=(*about(report), (t("Danach im Bericht"), worth(rest))),
         table=_table([expense]),
         expect={"expenses": hold([str(row["expense_id"]) for row in rest], (number,))},

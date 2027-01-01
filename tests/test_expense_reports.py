@@ -196,7 +196,8 @@ def test_a_deleted_report_leaves_its_expenses(writer, zoho):
 def test_expenses_go_into_a_report_and_out_again(writer, zoho):
     ids = [line["expense"].id for line in free(writer, "B-9", "B-10")]
     made = reports.add_plan(report(writer), free(writer, "B-9", "B-10"), writer.company)
-    assert (made.request.path, made.request.body) == ("expensereports/R2/addexpenses", {"expense_ids": ids})
+    assert (made.request.path, made.request.body) == ("expensereports/R2/addexpenses", {"expense_ids": ",".join(ids)})
+    assert made.request.form
     shown = dict(made.preview)
     assert shown["Bisher im Bericht"].startswith("2,") and shown["Danach im Bericht"].startswith("4,")
     record = done(writer, made)
@@ -204,7 +205,7 @@ def test_expenses_go_into_a_report_and_out_again(writer, zoho):
     row = next(r for r in record["expenses"] if r["reference_number"] == "B-7")
     made = reports.remove_plan(record, row, writer.company)
     assert made.request.path == "expensereports/R2/removeexpenses" and made.request.body == {
-        "expense_ids": [row["expense_id"]]
+        "expense_ids": row["expense_id"]
     }
     assert inside(done(writer, made)) == ["B-8", "B-9", "B-10"]
 
@@ -396,7 +397,7 @@ async def test_marked_expenses_go_into_a_report_with_one_booking(writing, june):
     await choose(ui, "ER-00002")
     await confirm(ui)
     (sent,) = june.writes()
-    assert sent.path == "expensereports/R2/addexpenses" and len(sent.body["expense_ids"]) == 2
+    assert sent.path == "expensereports/R2/addexpenses" and sent.body["expense_ids"].count(",") == 1
     assert isinstance(ui.screen, ListScreen) and all("ohne Bericht" not in cells for cells in ui.rows())
 
 
@@ -533,19 +534,25 @@ async def test_the_list_of_expenses_shows_text_and_the_whole_name_of_the_report(
     assert wide["Bericht"] >= len(name)
 
 
-def test_the_simulated_zoho_refuses_the_expenses_as_text(june):
-    """The real one did so, although its documentation shows a text with commas."""
+def test_the_simulated_zoho_refuses_the_expenses_as_json(june):
+    """The real one did so, although its documentation shows them like that."""
     books = june.of("muster")
     with pytest.raises(Refusal, match="Invalid value passed for expense_ids"):
-        books.handle_report(books.record("expense", "expensereports", "R2"), "removeexpenses", {"expense_ids": "X1"})
+        report = books.record("expense", "expensereports", "R2")
+        books.handle_report(report, "removeexpenses", {"expense_ids": "X1"})
 
 
 async def test_an_expense_leaves_its_report_from_its_own_list(writing, june):  # noqa: F811
     ui = writing  # noqa: F811
+    rows = june.of("muster").in_report("R2")
+    expense_id = next(row["expense_id"] for row in rows if row["reference_number"] == "B-7")
     await ui.go("7.1")
     at(ui, "B-7")
     await ui.keys("f9")
     await choose(ui, "Aus dem Bericht nehmen")
+    await ui.keys("f11")
+    sent = f"POST expense/expensereports/R2/removeexpenses\nAls Formular: expense_ids={expense_id}"
+    assert ui.shown("#technical") == sent
     await confirm(ui)
     at(ui, "B-7")
     await ui.keys("f9")
